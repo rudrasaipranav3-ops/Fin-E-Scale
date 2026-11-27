@@ -2860,9 +2860,15 @@ export async function runProductRecommendations(
       products.map((product) => ({
         productId: String(product.id),
 
-        productName: String(
-          product.name
-        ),
+        productName:
+          product.name !== null &&
+          product.name !== undefined &&
+          String(product.name).trim() !== ""
+            ? String(product.name).trim()
+            : `Product ${String(
+                product.externalId ??
+                  String(product.id).slice(0, 8)
+              )}`,
 
         category:
           product.category !== null &&
