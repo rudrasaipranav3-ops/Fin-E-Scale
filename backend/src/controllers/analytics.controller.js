@@ -146,12 +146,10 @@ async function callMlService(endpoint, payload) {
     `${ML_SERVICE_URL}${endpoint}`,
     {
       method: "POST",
-
       headers: {
         Accept: "application/json",
         "Content-Type": "application/json",
       },
-
       body: JSON.stringify(payload),
     }
   );
@@ -167,15 +165,88 @@ async function callMlService(endpoint, payload) {
   }
 
   if (!response.ok) {
-  const detail =
-    typeof result?.detail === "string"
-      ? result.detail
-      : result?.detail
-        ? JSON.stringify(result.detail, null, 2)
-        : `ML service request failed (${response.status}).`;
+    console.error("=================================================");
+    console.error("ML SERVICE REQUEST FAILED");
+    console.error("HTTP STATUS:", response.status);
+    console.error("ENDPOINT:", endpoint);
 
-  throw new Error(detail);
-}
+    /*
+     * FastAPI/Pydantic validation errors look like:
+     * { "detail": [ { "loc": [...], "msg": "...", "type": "..." } ] }
+     */
+    if (Array.isArray(result?.detail)) {
+      console.error(
+        `FASTAPI VALIDATION ERRORS: ${result.detail.length}`
+      );
+
+      // Log only the first 10 in full to keep Vercel logs readable
+      result.detail.slice(0, 10).forEach((error, index) => {
+        console.error(
+          `[${index}]`,
+          JSON.stringify(
+            {
+              location: error?.loc ?? [],
+              message: error?.msg ?? "Unknown validation error",
+              type: error?.type ?? "unknown",
+              input: error?.input,
+            },
+            null,
+            2
+          )
+        );
+      });
+
+      // Compact summary grouped by location (array indices collapsed)
+      const summary = {};
+
+      result.detail.forEach((error) => {
+        const location = Array.isArray(error?.loc)
+          ? error.loc
+              .map((part) => (typeof part === "number" ? "N" : part))
+              .join(".")
+          : "unknown";
+
+        summary[location] = (summary[location] || 0) + 1;
+      });
+
+      console.error("FASTAPI VALIDATION SUMMARY:");
+      console.error(JSON.stringify(summary, null, 2));
+    } else {
+      console.error(
+        "ML SERVICE RESPONSE:",
+        JSON.stringify(result, null, 2)
+      );
+    }
+
+    console.error("=================================================");
+
+    let message;
+
+    if (Array.isArray(result?.detail)) {
+      message = result.detail
+        .slice(0, 20)
+        .map((error) => {
+          const location = Array.isArray(error?.loc)
+            ? error.loc.join(".")
+            : "unknown";
+
+          return `${location}: ${error?.msg ?? "Validation error"}`;
+        })
+        .join(" | ");
+
+      if (result.detail.length > 20) {
+        message += ` | ... and ${
+          result.detail.length - 20
+        } more validation errors`;
+      }
+    } else if (typeof result?.detail === "string") {
+      message = result.detail;
+    } else {
+      message = `ML service request failed (${response.status}).`;
+    }
+
+    throw new Error(message);
+  }
 
   return result;
 }
@@ -2421,11 +2492,167 @@ const analysis = await prisma.$transaction(async (tx) => {
 }
 
 /* =========================================================
-   RUN PRODUCT RECOMMENDATIONS
+   PRODUCT RECOMMENDATION HELPERS
 ========================================================= */
 
-export async function runProductRecommendations(req, res) {
+/**
+ * Convert Prisma Json values into the exact format expected
+ * by the FastAPI recommendation schema: string[].
+ *
+ * Supported examples:
+ *
+ * ["product-id-1", "product-id-2"]
+ * "product-id-1"
+ * { item: "product-id-1" }
+ * { productId: "product-id-1" }
+ * { product_id: "product-id-1" }
+ * { name: "product-id-1" }
+ */
+function normalizeRecommendationItems(value) {
+  if (value === null || value === undefined) {
+    return [];
+  }
+
+  // Already an array
+  if (Array.isArray(value)) {
+    return value
+      .flat(Infinity)
+      .filter(
+        (item) =>
+          item !== null &&
+          item !== undefined &&
+          String(item).trim() !== ""
+      )
+      .map((item) => String(item).trim());
+  }
+
+  // Single string
+  if (typeof value === "string") {
+    const trimmed = value.trim();
+
+    return trimmed ? [trimmed] : [];
+  }
+
+  // JSON object
+  if (typeof value === "object") {
+    if (value.item !== undefined) {
+      return normalizeRecommendationItems(value.item);
+    }
+
+    if (value.productId !== undefined) {
+      return normalizeRecommendationItems(
+        value.productId
+      );
+    }
+
+    if (value.product_id !== undefined) {
+      return normalizeRecommendationItems(
+        value.product_id
+      );
+    }
+
+    if (value.id !== undefined) {
+      return normalizeRecommendationItems(value.id);
+    }
+
+    if (value.name !== undefined) {
+      return normalizeRecommendationItems(
+        value.name
+      );
+    }
+
+    return Object.values(value)
+      .flat(Infinity)
+      .filter(
+        (item) =>
+          item !== null &&
+          item !== undefined &&
+          String(item).trim() !== ""
+      )
+      .map((item) => String(item).trim());
+  }
+
+  return [];
+}
+
+
+/**
+ * Convert nullable customer names into valid strings.
+ *
+ * FastAPI requires:
+ *
+ * customerName: str
+ *
+ * but Prisma allows Customer.name to be nullable.
+ */
+function normalizeCustomerName(customer) {
+  if (
+    customer?.name !== null &&
+    customer?.name !== undefined &&
+    String(customer.name).trim() !== ""
+  ) {
+    return String(customer.name).trim();
+  }
+
+  if (
+    customer?.externalId !== null &&
+    customer?.externalId !== undefined &&
+    String(customer.externalId).trim() !== ""
+  ) {
+    return `Customer ${String(customer.externalId).trim()}`;
+  }
+
+  return `Customer ${String(customer.id).slice(0, 8)}`;
+}
+
+
+/* =========================================================
+   RUN PRODUCT RECOMMENDATIONS
+
+   POST /api/analytics/recommendations/run
+
+   Pipeline:
+
+   PostgreSQL
+        ↓
+   Prisma
+        ↓
+   Customer / Product / Order Data
+        ↓
+   Market Basket Rules
+        ↓
+   Feature Normalization
+        ↓
+   FastAPI Recommendation Service
+        ↓
+   Recommendation Validation
+        ↓
+   PostgreSQL
+        ↓
+   Dashboard
+========================================================= */
+
+export async function runProductRecommendations(
+  req,
+  res
+) {
   try {
+    console.log(
+      "\n================================================="
+    );
+
+    console.log(
+      "PRODUCT RECOMMENDATION RUN START"
+    );
+
+    console.log(
+      "================================================="
+    );
+
+    /* -------------------------------------------------------
+       AUTHENTICATION
+    ------------------------------------------------------- */
+
     const userId = req.user?.id;
 
     if (!userId) {
@@ -2435,229 +2662,690 @@ export async function runProductRecommendations(req, res) {
       });
     }
 
+    console.log(
+      "Recommendation user:",
+      userId
+    );
+
+
     /* -------------------------------------------------------
-       LOAD DATA
+       LOAD CUSTOMERS
     ------------------------------------------------------- */
 
-    const customers = await prisma.customer.findMany({
-      where: { userId },
-      select: {
-        id: true,
-        name: true,
-      },
-    });
+    const customers =
+      await prisma.customer.findMany({
+        where: {
+          userId,
+        },
 
-    const products = await prisma.product.findMany({
-  where: { userId },
-  select: {
-    id: true,
-    name: true,
-    category: true,
-  },
-});
+        select: {
+          id: true,
+          externalId: true,
+          name: true,
+        },
+      });
 
-    const orders = await prisma.order.findMany({
-      where: {
-        userId,
-        status: COMPLETED_ORDER_STATUS,
-      },
-      include: {
-        items: true,
-      },
-    });
+
+    /* -------------------------------------------------------
+       LOAD PRODUCTS
+    ------------------------------------------------------- */
+
+    const products =
+      await prisma.product.findMany({
+        where: {
+          userId,
+        },
+
+        select: {
+          id: true,
+          externalId: true,
+          name: true,
+          category: true,
+        },
+      });
+
+
+    /* -------------------------------------------------------
+       LOAD COMPLETED ORDERS
+    ------------------------------------------------------- */
+
+    const orders =
+      await prisma.order.findMany({
+        where: {
+          userId,
+          status: COMPLETED_ORDER_STATUS,
+        },
+
+        select: {
+          id: true,
+          customerId: true,
+
+          items: {
+            select: {
+              productId: true,
+            },
+          },
+        },
+      });
+
+
+    /* -------------------------------------------------------
+       LOAD MARKET BASKET RULES
+    ------------------------------------------------------- */
 
     const rules =
       await prisma.marketBasketRule.findMany({
         where: {
           userId,
         },
+
+        select: {
+          id: true,
+          antecedent: true,
+          consequent: true,
+          support: true,
+          confidence: true,
+          lift: true,
+        },
+
+        orderBy: {
+          lift: "desc",
+        },
       });
 
-    if (
-      customers.length === 0 ||
-      products.length === 0 ||
-      orders.length === 0
-    ) {
+
+    console.log(
+      "Recommendation source data:",
+      {
+        customers: customers.length,
+        products: products.length,
+        orders: orders.length,
+        marketBasketRules: rules.length,
+      }
+    );
+
+
+    /* -------------------------------------------------------
+       BASIC DATA VALIDATION
+    ------------------------------------------------------- */
+
+    if (customers.length === 0) {
       return res.status(400).json({
         success: false,
         message:
-          "Insufficient data to generate recommendations.",
+          "No customers are available. Upload customer transaction data first.",
       });
     }
 
+    if (products.length === 0) {
+      return res.status(400).json({
+        success: false,
+        message:
+          "No products are available. Upload product transaction data first.",
+      });
+    }
+
+    if (orders.length === 0) {
+      return res.status(400).json({
+        success: false,
+        message:
+          "No completed orders are available to generate recommendations.",
+      });
+    }
+
+
     /* -------------------------------------------------------
        LOAD LATEST CUSTOMER SEGMENTS
-       (most recent segmentation run wins per customer)
     ------------------------------------------------------- */
 
     const segmentRecords =
       await prisma.customerSegment.findMany({
-        where: { userId },
+        where: {
+          userId,
+        },
+
         select: {
           customerId: true,
           segmentName: true,
+          createdAt: true,
         },
+
         orderBy: {
           createdAt: "desc",
         },
       });
 
+
+    /*
+     * Keep only the newest segmentation result
+     * for each customer.
+     */
     const customerSegments = {};
 
     for (const record of segmentRecords) {
-      if (!(record.customerId in customerSegments)) {
+      if (
+        !Object.prototype.hasOwnProperty.call(
+          customerSegments,
+          record.customerId
+        )
+      ) {
         customerSegments[record.customerId] =
           record.segmentName ?? null;
       }
     }
 
+
     /* -------------------------------------------------------
-       BUILD FASTAPI REQUEST
+       BUILD CUSTOMER PAYLOAD
+    ------------------------------------------------------- */
+
+    const normalizedCustomers =
+      customers.map((customer) => ({
+        customerId: String(customer.id),
+
+        customerName:
+          normalizeCustomerName(customer),
+
+        segment:
+          customerSegments[customer.id] ??
+          null,
+      }));
+
+
+    /* -------------------------------------------------------
+       BUILD PRODUCT PAYLOAD
+    ------------------------------------------------------- */
+
+    const normalizedProducts =
+      products.map((product) => ({
+        productId: String(product.id),
+
+        productName: String(
+          product.name
+        ),
+
+        category:
+          product.category !== null &&
+          product.category !== undefined
+            ? String(product.category)
+            : null,
+      }));
+
+
+    /* -------------------------------------------------------
+       BUILD ORDER → PRODUCT TRANSACTIONS
+    ------------------------------------------------------- */
+
+    const normalizedOrders = [];
+
+    for (const order of orders) {
+      if (
+        !order.customerId ||
+        !Array.isArray(order.items)
+      ) {
+        continue;
+      }
+
+      for (const item of order.items) {
+        if (!item.productId) {
+          continue;
+        }
+
+        normalizedOrders.push({
+          customerId: String(
+            order.customerId
+          ),
+
+          productId: String(
+            item.productId
+          ),
+        });
+      }
+    }
+
+
+    /* -------------------------------------------------------
+       BUILD MARKET BASKET RULE PAYLOAD
+    ------------------------------------------------------- */
+
+    const normalizedRules =
+      rules
+        .map((rule) => {
+          const antecedents =
+            normalizeRecommendationItems(
+              rule.antecedent
+            );
+
+          const consequents =
+            normalizeRecommendationItems(
+              rule.consequent
+            );
+
+          const confidence =
+            Number(rule.confidence);
+
+          const lift =
+            Number(rule.lift);
+
+          /*
+           * Ignore malformed rules instead of allowing
+           * one bad JSON record to cause a FastAPI 422.
+           */
+          if (
+            antecedents.length === 0 ||
+            consequents.length === 0 ||
+            !Number.isFinite(confidence) ||
+            !Number.isFinite(lift)
+          ) {
+            console.warn(
+              "Skipping malformed market basket rule:",
+              rule.id
+            );
+
+            return null;
+          }
+
+          return {
+            antecedents,
+            consequents,
+            confidence,
+            lift,
+          };
+        })
+        .filter(Boolean);
+
+
+    /* -------------------------------------------------------
+       BUILD FINAL FASTAPI PAYLOAD
     ------------------------------------------------------- */
 
     const payload = {
-      customers: customers.map((c) => ({
-        customerId: c.id,
-        customerName: c.name,
-        segment: customerSegments[c.id] ?? null,
-      })),
+      customers:
+        normalizedCustomers,
 
-      products: products.map((p) => ({
-  productId: p.id,
-  productName: p.name,
-  category: p.category ?? null,
-})),
+      products:
+        normalizedProducts,
 
-      orders: orders.flatMap((order) =>
-        order.items.map((item) => ({
-          customerId: order.customerId,
-          productId: item.productId,
-        }))
-      ),
+      orders:
+        normalizedOrders,
 
-      marketBasketRules: rules.map((rule) => ({
-        antecedents: rule.antecedent,
-        consequents: rule.consequent,
-        confidence: rule.confidence,
-        lift: rule.lift,
-      })),
+      marketBasketRules:
+        normalizedRules,
     };
+
+
+    /* -------------------------------------------------------
+       DEBUG SUMMARY
+    ------------------------------------------------------- */
+
+    console.log(
+      "========== RECOMMENDATION PAYLOAD =========="
+    );
+
+    console.log(
+      JSON.stringify(
+        {
+          customers:
+            payload.customers.length,
+
+          products:
+            payload.products.length,
+
+          orders:
+            payload.orders.length,
+
+          marketBasketRules:
+            payload.marketBasketRules.length,
+
+          sampleCustomer:
+            payload.customers[0] ?? null,
+
+          sampleProduct:
+            payload.products[0] ?? null,
+
+          sampleOrder:
+            payload.orders[0] ?? null,
+
+          sampleMarketBasketRule:
+            payload.marketBasketRules[0] ??
+            null,
+        },
+        null,
+        2
+      )
+    );
+
+    console.log(
+      "============================================="
+    );
+
+
+    /* -------------------------------------------------------
+       VALIDATE PAYLOAD BEFORE FASTAPI
+    ------------------------------------------------------- */
+
+    const invalidCustomer =
+      payload.customers.find(
+        (customer) =>
+          typeof customer.customerId !==
+            "string" ||
+          typeof customer.customerName !==
+            "string"
+      );
+
+    if (invalidCustomer) {
+      throw new Error(
+        "Invalid customer payload generated before calling ML service."
+      );
+    }
+
+
+    const invalidProduct =
+      payload.products.find(
+        (product) =>
+          typeof product.productId !==
+            "string" ||
+          typeof product.productName !==
+            "string"
+      );
+
+    if (invalidProduct) {
+      throw new Error(
+        "Invalid product payload generated before calling ML service."
+      );
+    }
+
+
+    const invalidOrder =
+      payload.orders.find(
+        (order) =>
+          typeof order.customerId !==
+            "string" ||
+          typeof order.productId !==
+            "string"
+      );
+
+    if (invalidOrder) {
+      throw new Error(
+        "Invalid order payload generated before calling ML service."
+      );
+    }
+
+
+    const invalidRule =
+      payload.marketBasketRules.find(
+        (rule) =>
+          !Array.isArray(
+            rule.antecedents
+          ) ||
+          !Array.isArray(
+            rule.consequents
+          ) ||
+          rule.antecedents.some(
+            (item) =>
+              typeof item !== "string"
+          ) ||
+          rule.consequents.some(
+            (item) =>
+              typeof item !== "string"
+          ) ||
+          !Number.isFinite(
+            rule.confidence
+          ) ||
+          !Number.isFinite(
+            rule.lift
+          )
+      );
+
+    if (invalidRule) {
+      throw new Error(
+        "Invalid market basket rule payload generated before calling ML service."
+      );
+    }
+
 
     /* -------------------------------------------------------
        CALL FASTAPI
     ------------------------------------------------------- */
 
-    const mlResult = await callMlService(
-      "/api/ml/recommendations/generate",
-      payload
+    console.log(
+      "Calling FastAPI recommendation service..."
     );
 
-    if (!mlResult.success) {
-      throw new Error("Recommendation service failed.");
+    const mlResult =
+      await callMlService(
+        "/api/ml/recommendations/generate",
+        payload
+      );
+
+
+    console.log(
+      "========== RAW RECOMMENDATION RESPONSE =========="
+    );
+
+    console.log(
+      JSON.stringify(
+        mlResult,
+        null,
+        2
+      )
+    );
+
+    console.log(
+      "=================================================="
+    );
+
+
+    /* -------------------------------------------------------
+       VALIDATE ML RESPONSE
+    ------------------------------------------------------- */
+
+    if (!mlResult) {
+      throw new Error(
+        "Recommendation ML service returned an empty response."
+      );
     }
 
-    if (!Array.isArray(mlResult.recommendations)) {
+    if (mlResult.success !== true) {
+      throw new Error(
+        "Recommendation ML service did not return success=true."
+      );
+    }
+
+    if (
+      !Array.isArray(
+        mlResult.recommendations
+      )
+    ) {
       throw new Error(
         "Invalid recommendation response: recommendations must be an array."
       );
     }
 
+
     /* -------------------------------------------------------
        VALIDATE DATABASE OWNERSHIP
     ------------------------------------------------------- */
 
-    const validCustomerIds = new Set(
-      customers.map((customer) => customer.id)
-    );
+    const validCustomerIds =
+      new Set(
+        customers.map(
+          (customer) =>
+            customer.id
+        )
+      );
 
-    const validProductIds = new Set(
-      products.map((product) => product.id)
-    );
+    const validProductIds =
+      new Set(
+        products.map(
+          (product) =>
+            product.id
+        )
+      );
+
 
     /* -------------------------------------------------------
-       BUILD RECOMMENDATION ROWS
+       BUILD DATABASE RECOMMENDATION ROWS
     ------------------------------------------------------- */
 
-    const recommendationRows = [];
+    const recommendationRows =
+      [];
 
-    const datasetId = await getLatestDatasetId(userId);
+    const datasetId =
+      await getLatestDatasetId(
+        userId
+      );
 
-    for (const customer of mlResult.recommendations) {
-      if (!validCustomerIds.has(customer.customerId)) {
-        throw new Error(
-          `Invalid customer ID returned by ML service: ${customer.customerId}`
+
+    for (
+      const customerRecommendation
+      of mlResult.recommendations
+    ) {
+      if (
+        !customerRecommendation ||
+        !validCustomerIds.has(
+          customerRecommendation.customerId
+        )
+      ) {
+        console.warn(
+          "Skipping recommendation for unknown customer:",
+          customerRecommendation?.customerId
         );
+
+        continue;
       }
 
-      if (!Array.isArray(customer.recommendedProducts)) {
-        throw new Error(
-          `Invalid recommendations for customer: ${customer.customerId}`
+
+      if (
+        !Array.isArray(
+          customerRecommendation.recommendedProducts
+        )
+      ) {
+        console.warn(
+          "Skipping invalid recommendation list for customer:",
+          customerRecommendation.customerId
         );
+
+        continue;
       }
 
-      for (const recommendation of customer.recommendedProducts) {
-        if (!validProductIds.has(recommendation.productId)) {
-          throw new Error(
-            `Invalid product ID returned by ML service: ${recommendation.productId}`
+
+      for (
+        const recommendation
+        of customerRecommendation.recommendedProducts
+      ) {
+        if (
+          !recommendation ||
+          !validProductIds.has(
+            recommendation.productId
+          )
+        ) {
+          console.warn(
+            "Skipping recommendation for unknown product:",
+            recommendation?.productId
           );
+
+          continue;
         }
 
-        const score = Number(recommendation.score);
 
-        if (!Number.isFinite(score)) {
-          throw new Error(
-            `Invalid recommendation score for product: ${recommendation.productId}`
+        const score =
+          Number(
+            recommendation.score
           );
+
+
+        if (
+          !Number.isFinite(
+            score
+          )
+        ) {
+          console.warn(
+            "Skipping recommendation with invalid score:",
+            recommendation.productId
+          );
+
+          continue;
         }
+
 
         const reason =
-          typeof recommendation.reason === "string" &&
+          typeof recommendation.reason ===
+            "string" &&
           recommendation.reason.trim()
             ? recommendation.reason.trim()
-            : null;
+            : "Recommended based on customer purchase behavior.";
+
 
         recommendationRows.push({
           userId,
+
           datasetId,
-          customerId: customer.customerId,
-          productId: recommendation.productId,
+
+          customerId:
+            customerRecommendation.customerId,
+
+          productId:
+            recommendation.productId,
+
           score,
-          algorithm: mlResult.algorithm,
+
+          algorithm:
+            mlResult.algorithm ??
+            "market_basket_recommendation",
+
           reason,
-          generatedAt: new Date(),
+
+          generatedAt:
+            new Date(),
         });
       }
     }
-    console.log(
-  "RECOMMENDATION PRODUCT CATEGORIES:",
-  products.map((p) => ({
-    id: p.id,
-    name: p.name,
-    category: p.category,
-  }))
-);
+
 
     /* -------------------------------------------------------
-       ATOMICALLY REPLACE PREVIOUS RECOMMENDATIONS
+       ATOMICALLY REPLACE OLD RECOMMENDATIONS
     ------------------------------------------------------- */
 
-    await prisma.$transaction(async (tx) => {
-      await tx.productRecommendation.deleteMany({
-        where: {
-          userId,
-        },
-      });
+    await prisma.$transaction(
+      async (tx) => {
+        await tx.productRecommendation.deleteMany(
+          {
+            where: {
+              userId,
+            },
+          }
+        );
 
-      if (recommendationRows.length > 0) {
-        await tx.productRecommendation.createMany({
-          data: recommendationRows,
-        });
+
+        if (
+          recommendationRows.length >
+          0
+        ) {
+          await tx.productRecommendation.createMany(
+            {
+              data:
+                recommendationRows,
+            }
+          );
+        }
       }
-    });
+    );
+
 
     /* -------------------------------------------------------
        SUCCESS
     ------------------------------------------------------- */
+
+    console.log(
+      "Recommendation rows saved:",
+      recommendationRows.length
+    );
+
+    console.log(
+      "PRODUCT RECOMMENDATION RUN SUCCESS"
+    );
+
 
     return res.status(200).json({
       success: true,
@@ -2666,9 +3354,13 @@ export async function runProductRecommendations(req, res) {
         "Product Recommendations generated successfully.",
 
       data: {
-        algorithm: mlResult.algorithm,
+        algorithm:
+          mlResult.algorithm ??
+          "market_basket_recommendation",
 
-        modelVersion: mlResult.modelVersion,
+        modelVersion:
+          mlResult.modelVersion ??
+          "1.0",
 
         recommendationCount:
           recommendationRows.length,
@@ -2680,16 +3372,58 @@ export async function runProductRecommendations(req, res) {
           new Date().toISOString(),
       },
     });
+
   } catch (error) {
     console.error(
-      "Recommendation controller error:",
+      "\n================================================="
+    );
+
+    console.error(
+      "PRODUCT RECOMMENDATION RUN FAILED"
+    );
+
+    console.error(
+      "================================================="
+    );
+
+    console.error(
+      "Error:",
       error
     );
 
+    console.error(
+      "Message:",
+      error?.message
+    );
+
+
+    /*
+     * callMlService() already extracts FastAPI's
+     * Pydantic validation detail.
+     */
+    if (error?.message) {
+      console.error(
+        "ML / Validation detail:",
+        error.message
+      );
+    }
+
+
     return res.status(500).json({
       success: false,
+
       message:
         "Unable to generate product recommendations.",
+
+      /*
+       * Only expose detailed information during
+       * development.
+       */
+      error:
+        process.env.NODE_ENV ===
+        "development"
+          ? error?.message
+          : undefined,
     });
   }
 }
