@@ -95,6 +95,20 @@ type DashboardTab =
   | "recommendations"
   | "forecasting";
 
+const DASHBOARD_TABS: DashboardTab[] = [
+  "overview",
+  "segmentation",
+  "churn",
+  "clv",
+  "basket",
+  "recommendations",
+  "forecasting",
+];
+
+function isDashboardTab(value: string): value is DashboardTab {
+  return DASHBOARD_TABS.includes(value as DashboardTab);
+}
+
 type SidebarItem = {
   id: DashboardTab;
   label: string;
@@ -391,6 +405,22 @@ export default function DashboardPage() {
   const [notificationActionId, setNotificationActionId] = useState<string | null>(null);
   const [notificationError, setNotificationError] = useState("");
   const notificationsPanelRef = useRef<HTMLDivElement>(null);
+
+  /*
+   * Deep links such as /dashboard?tab=recommendations arrive
+   * from the Explore page. Read the requested tab once on
+   * mount so those cards open the right dashboard section
+   * instead of a non-existent /dashboard/<module> route.
+   */
+  useEffect(() => {
+    const requestedTab = new URLSearchParams(
+      window.location.search
+    ).get("tab");
+
+    if (requestedTab && isDashboardTab(requestedTab)) {
+      setActiveTab(requestedTab);
+    }
+  }, []);
 
   const verifySession = useCallback(async () => {
     try {
@@ -848,11 +878,11 @@ export default function DashboardPage() {
       )}
 
       <aside
-        className={`fixed inset-y-0 left-0 z-40 w-[min(300px,calc(100vw-1rem))] border-r border-white/10 bg-[#070b18]/95 p-4 backdrop-blur-2xl sm:w-[285px] sm:p-5 transition-transform duration-200 ease-out lg:translate-x-0 ${
+        className={`fixed inset-y-0 left-0 z-40 flex h-dvh overflow-hidden w-[min(300px,calc(100vw-1rem))] flex-col border-r border-white/10 bg-[#070b18] p-4 backdrop-blur-2xl sm:w-[285px] sm:p-5 transition-transform duration-200 ease-out lg:translate-x-0 ${
           sidebarOpen ? "translate-x-0" : "-translate-x-full"
         }`}
       >
-        <div className="flex items-center justify-between">
+        <div className="flex shrink-0 items-center justify-between">
           <div className="flex items-center gap-3">
             <div className="flex h-11 w-11 items-center justify-center rounded-xl border border-violet-500/30 bg-violet-500/10">
               <BrainCircuit className="h-6 w-6 text-violet-400" />
@@ -873,65 +903,63 @@ export default function DashboardPage() {
           </button>
         </div>
 
-        <nav className="mt-7 space-y-1.5 sm:mt-9 sm:space-y-2">
-          {sidebarItems.map((item) => {
-            const Icon = item.icon;
-            const active = activeTab === item.id;
+        <div className="mt-7 flex min-h-0 flex-1 flex-col sm:mt-9">
+          <nav className="min-h-0 flex-1 space-y-1.5 overflow-y-auto pr-1 sm:space-y-2">
+            {sidebarItems.map((item) => {
+              const Icon = item.icon;
+              const active = activeTab === item.id;
 
-            return (
-              <button
-                key={item.id}
-                type="button"
-                onClick={() => {
-                  setActiveTab(item.id);
-                  setSidebarOpen(false);
-                }}
-                className={`flex w-full items-center gap-3 rounded-xl px-4 py-3 text-left text-sm transition ${
-                  active
-                    ? "border border-violet-500/20 bg-violet-500/10 text-violet-300"
-                    : "text-gray-400 hover:bg-white/5 hover:text-white"
-                }`}
-              >
-                <Icon className="h-5 w-5" />
-                <span className="flex-1">{item.label}</span>
-                {active && <ChevronRight className="h-4 w-4" />}
-              </button>
-            );
-          })}
-        </nav>
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => {
+                    setActiveTab(item.id);
+                    setSidebarOpen(false);
+                  }}
+                  className={`flex w-full items-center gap-3 rounded-xl px-4 py-3 text-left text-sm transition ${
+                    active
+                      ? "border border-violet-500/20 bg-violet-500/10 text-violet-300"
+                      : "text-gray-400 hover:bg-white/5 hover:text-white"
+                  }`}
+                >
+                  <Icon className="h-5 w-5" />
+                  <span className="flex-1">{item.label}</span>
+                  {active && <ChevronRight className="h-4 w-4" />}
+                </button>
+              );
+            })}
+          </nav>
 
-        <div className="absolute bottom-5 left-5 right-5">
-          <div className="mb-3 rounded-xl border border-white/10 bg-white/[0.03] p-4">
-            <p className="truncate text-sm font-medium">{user.name}</p>
-            <p className="mt-1 truncate text-xs text-gray-400">{user.email}</p>
+          <div className="mt-4 shrink-0 border-t border-white/10 pt-3">
+            <button
+              type="button"
+              onClick={() => {
+                router.push("/settings");
+                setSidebarOpen(false);
+              }}
+              className="mb-2 flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-sm text-white/70 transition hover:bg-white/5 hover:text-white"
+            >
+              <Settings className="h-4 w-4" />
+              <span>Settings</span>
+            </button>
+
+            <button
+              type="button"
+              disabled={loggingOut}
+              onClick={() => void handleLogout()}
+              className="flex w-full items-center justify-center gap-2 rounded-xl border border-red-500/20 bg-red-500/[0.06] px-4 py-3 text-sm text-red-300 transition hover:bg-red-500/10 disabled:opacity-60"
+            >
+              {loggingOut ? (
+                <Loader2 className="h-4 w-4 animate-spin" />
+              ) : (
+                <LogOut className="h-4 w-4" />
+              )}
+              {loggingOut ? "Logging out..." : "Logout"}
+            </button>
           </div>
-
-          <button
-            type="button"
-            onClick={() => {
-              router.push("/settings");
-              setSidebarOpen(false);
-            }}
-            className="mb-2 flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-sm text-white/70 transition hover:bg-white/5 hover:text-white"
-          >
-            <Settings className="h-4 w-4" />
-            <span>Settings</span>
-          </button>
-
-          <button
-            type="button"
-            disabled={loggingOut}
-            onClick={() => void handleLogout()}
-            className="flex w-full items-center justify-center gap-2 rounded-xl border border-red-500/20 bg-red-500/[0.06] px-4 py-3 text-sm text-red-300 transition hover:bg-red-500/10 disabled:opacity-60"
-          >
-            {loggingOut ? (
-              <Loader2 className="h-4 w-4 animate-spin" />
-            ) : (
-              <LogOut className="h-4 w-4" />
-            )}
-            {loggingOut ? "Logging out..." : "Logout"}
-          </button>
         </div>
+
       </aside>
 
       <div className="relative z-10 min-h-screen min-w-0 overflow-x-clip lg:pl-[285px]">
@@ -4749,10 +4777,17 @@ function RecommendationModule({
       if (existing) {
         existing.count += 1;
       } else {
+        // Customer.name / email are nullable in the database.
+        // Normalize them so sorting and filtering never call
+        // toLowerCase()/localeCompare() on null.
+        const email = row.customer.email?.trim() ?? "";
+        const name =
+          row.customer.name?.trim() || email || "Unknown customer";
+
         seen.set(row.customer.id, {
           id: row.customer.id,
-          name: row.customer.name,
-          email: row.customer.email,
+          name,
+          email,
           count: 1,
         });
       }

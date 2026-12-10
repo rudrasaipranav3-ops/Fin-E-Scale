@@ -54,7 +54,7 @@ const modules: AnalyticsModule[] = [
       "Discover meaningful customer groups using AI-powered clustering and behavioral analytics.",
     icon: Users,
     algorithm: "K-Means Clustering",
-    href: "/dashboard/segmentation",
+    href: "/dashboard?tab=segmentation",
   },
   {
     number: "02",
@@ -63,7 +63,7 @@ const modules: AnalyticsModule[] = [
       "Identify customers at risk of leaving and uncover the behavioral factors driving churn.",
     icon: HeartCrack,
     algorithm: "XGBoost",
-    href: "/dashboard/churn",
+    href: "/dashboard?tab=churn",
   },
   {
     number: "03",
@@ -72,7 +72,7 @@ const modules: AnalyticsModule[] = [
       "Estimate the future value of every customer and prioritize high-value relationships.",
     icon: TrendingUp,
     algorithm: "Regression",
-    href: "/dashboard/clv",
+    href: "/dashboard?tab=clv",
   },
   {
     number: "04",
@@ -81,7 +81,7 @@ const modules: AnalyticsModule[] = [
       "Discover products frequently purchased together and reveal valuable cross-selling opportunities.",
     icon: ShoppingBasket,
     algorithm: "Apriori",
-    href: "/dashboard/basket",
+    href: "/dashboard?tab=basket",
   },
   {
     number: "05",
@@ -90,7 +90,7 @@ const modules: AnalyticsModule[] = [
       "Deliver personalized product suggestions using customer behavior and purchase history.",
     icon: Target,
     algorithm: "Collaborative Filtering",
-    href: "/dashboard/recommendations",
+    href: "/dashboard?tab=recommendations",
   },
   {
     number: "06",
@@ -99,7 +99,7 @@ const modules: AnalyticsModule[] = [
       "Forecast future demand and revenue trends using historical e-commerce sales data.",
     icon: ChartNoAxesCombined,
     algorithm: "XGBoost / Time Series",
-    href: "/dashboard/forecast",
+    href: "/dashboard?tab=forecasting",
   },
 ];
 

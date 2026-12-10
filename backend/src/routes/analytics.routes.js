@@ -5,9 +5,12 @@ import {
   runCustomerChurnPrediction,
   runCustomerCLVPrediction,
   runMarketBasketAnalysis,
-  runProductRecommendations,
   runSalesForecast,
 } from "../controllers/analytics.controller.js";
+
+import {
+  runProductRecommendations,
+} from "../controllers/recommendation.controller.js";
 
 import {
   authenticate,
