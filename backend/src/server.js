@@ -49,6 +49,31 @@ const allowedOrigins = [
   .filter(Boolean)
   .map((url) => url.replace(/\/+$/, ""));
 
+/*
+ * Vercel assigns every deployment its own URL, for example:
+ *
+ *   https://fin-e-scale-e6x978q1r-rsp4.vercel.app
+ *   https://fin-e-scale-git-main-rsp4.vercel.app
+ *
+ * Those hostnames are generated at deploy time and cannot be
+ * listed ahead of time. They are matched by pattern instead.
+ *
+ * The pattern is deliberately scoped to this project name AND
+ * this Vercel team slug ("rsp4"), so unrelated vercel.app
+ * sites cannot make credentialed requests to this API.
+ */
+
+const allowedOriginPatterns = [
+  /^https:\/\/fin-e-scale(?:-[a-z0-9-]+)?-rsp4\.vercel\.app$/i,
+];
+
+function isAllowedOrigin(origin) {
+  return (
+    allowedOrigins.includes(origin) ||
+    allowedOriginPatterns.some((pattern) => pattern.test(origin))
+  );
+}
+
 const corsOptions = {
   origin(origin, callback) {
     /*
@@ -65,7 +90,7 @@ const corsOptions = {
       return callback(null, true);
     }
 
-    if (allowedOrigins.includes(origin)) {
+    if (isAllowedOrigin(origin)) {
       return callback(null, true);
     }
 
