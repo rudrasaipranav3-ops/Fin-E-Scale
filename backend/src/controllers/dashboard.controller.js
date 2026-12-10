@@ -2475,3 +2475,374 @@ export const getForecastAnalytics = async (req, res) => {
     });
   }
 };
+
+/* =========================================================
+   CUSTOMER SEARCH
+
+   GET /api/dashboard/customers?q=<term>&limit=<n>
+
+   Lightweight customer lookup used by the dashboard command
+   palette. Results are always scoped to the authenticated
+   user so one account can never see another account's
+   customers.
+========================================================= */
+
+export const searchCustomers = async (req, res) => {
+  try {
+    const userId = getUserId(req);
+
+    if (!userId) {
+      return res.status(401).json({
+        success: false,
+        authenticated: false,
+        message: "Authentication required.",
+      });
+    }
+
+    const query = String(
+      req.query.q ?? req.query.query ?? ""
+    ).trim();
+
+    const requestedLimit = Number(req.query.limit);
+    const limit = Number.isFinite(requestedLimit)
+      ? Math.min(Math.max(Math.trunc(requestedLimit), 1), 25)
+      : 10;
+
+    const customers = await prisma.customer.findMany({
+      where: {
+        userId,
+        ...(query
+          ? {
+              OR: [
+                {
+                  name: {
+                    contains: query,
+                    mode: "insensitive",
+                  },
+                },
+                {
+                  email: {
+                    contains: query,
+                    mode: "insensitive",
+                  },
+                },
+                {
+                  externalId: {
+                    contains: query,
+                    mode: "insensitive",
+                  },
+                },
+              ],
+            }
+          : {}),
+      },
+
+      select: {
+        id: true,
+        externalId: true,
+        name: true,
+        email: true,
+        totalOrders: true,
+        totalSpent: true,
+        lastPurchaseAt: true,
+      },
+
+      orderBy: {
+        name: "asc",
+      },
+
+      take: limit,
+    });
+
+    return res.status(200).json({
+      success: true,
+      count: customers.length,
+      data: customers.map((customer) => ({
+        ...customer,
+        totalSpent: roundMoney(customer.totalSpent),
+      })),
+    });
+  } catch (error) {
+    console.error(
+      "Customer search error:",
+      error
+    );
+
+    return res.status(500).json({
+      success: false,
+      message: "Unable to search customers.",
+    });
+  }
+};
+
+/* =========================================================
+   CUSTOMER 360 PROFILE
+
+   GET /api/dashboard/customers/:id
+
+   Aggregates everything the platform knows about a single
+   customer: identity, order history, segmentation, churn,
+   CLV and product recommendations.
+========================================================= */
+
+export const getCustomerProfile = async (req, res) => {
+  try {
+    const userId = getUserId(req);
+
+    if (!userId) {
+      return res.status(401).json({
+        success: false,
+        authenticated: false,
+        message: "Authentication required.",
+      });
+    }
+
+    const customerId = String(req.params.id ?? "").trim();
+
+    if (!customerId) {
+      return res.status(400).json({
+        success: false,
+        message: "Customer id is required.",
+      });
+    }
+
+    const customer = await prisma.customer.findFirst({
+      where: {
+        id: customerId,
+        userId,
+      },
+
+      select: {
+        id: true,
+        externalId: true,
+        name: true,
+        email: true,
+        phone: true,
+        country: true,
+        city: true,
+        age: true,
+        gender: true,
+        totalOrders: true,
+        totalSpent: true,
+        averageOrderValue: true,
+        lastPurchaseAt: true,
+        createdAt: true,
+      },
+    });
+
+    if (!customer) {
+      return res.status(404).json({
+        success: false,
+        message: "Customer not found.",
+      });
+    }
+
+    const [
+      orderAggregate,
+      recentOrders,
+      latestSegment,
+      latestChurn,
+      latestClv,
+      recommendations,
+    ] = await Promise.all([
+      prisma.order.aggregate({
+        where: {
+          userId,
+          customerId,
+        },
+
+        _count: {
+          id: true,
+        },
+
+        _sum: {
+          totalAmount: true,
+        },
+
+        _avg: {
+          totalAmount: true,
+        },
+
+        _min: {
+          orderDate: true,
+        },
+
+        _max: {
+          orderDate: true,
+        },
+      }),
+
+      prisma.order.findMany({
+        where: {
+          userId,
+          customerId,
+        },
+
+        select: {
+          id: true,
+          externalId: true,
+          orderDate: true,
+          status: true,
+          totalAmount: true,
+
+          items: {
+            select: {
+              quantity: true,
+              totalPrice: true,
+
+              product: {
+                select: {
+                  id: true,
+                  name: true,
+                  category: true,
+                },
+              },
+            },
+          },
+        },
+
+        orderBy: {
+          orderDate: "desc",
+        },
+
+        take: 10,
+      }),
+
+      prisma.customerSegment.findFirst({
+        where: {
+          userId,
+          customerId,
+        },
+
+        orderBy: {
+          createdAt: "desc",
+        },
+      }),
+
+      prisma.churnPrediction.findFirst({
+        where: {
+          userId,
+          customerId,
+        },
+
+        orderBy: {
+          predictionDate: "desc",
+        },
+      }),
+
+      prisma.cLVPrediction.findFirst({
+        where: {
+          userId,
+          customerId,
+        },
+
+        orderBy: {
+          predictionDate: "desc",
+        },
+      }),
+
+      prisma.productRecommendation.findMany({
+        where: {
+          userId,
+          customerId,
+        },
+
+        include: {
+          product: {
+            select: {
+              id: true,
+              name: true,
+              category: true,
+              price: true,
+            },
+          },
+        },
+
+        orderBy: {
+          score: "desc",
+        },
+
+        take: 10,
+      }),
+    ]);
+
+    const totalOrders =
+      orderAggregate._count.id || customer.totalOrders || 0;
+
+    const totalSpent = roundMoney(
+      orderAggregate._sum.totalAmount ?? customer.totalSpent
+    );
+
+    const averageOrderValue = roundMoney(
+      orderAggregate._avg.totalAmount ??
+        customer.averageOrderValue
+    );
+
+    return res.status(200).json({
+      success: true,
+
+      data: {
+        customer: {
+          ...customer,
+          totalOrders,
+          totalSpent,
+          averageOrderValue,
+          lastPurchaseAt:
+            orderAggregate._max.orderDate ??
+            customer.lastPurchaseAt,
+        },
+
+        metrics: {
+          totalOrders,
+          totalSpent,
+          averageOrderValue,
+          firstOrderAt: orderAggregate._min.orderDate,
+          lastOrderAt: orderAggregate._max.orderDate,
+        },
+
+        segment: latestSegment,
+
+        churn: latestChurn,
+
+        clv: latestClv,
+
+        orders: recentOrders.map((order) => ({
+          id: order.id,
+          orderId: order.externalId,
+          orderDate: order.orderDate,
+          status: order.status,
+          totalAmount: roundMoney(order.totalAmount),
+          itemCount: order.items.reduce(
+            (total, item) => total + (item.quantity || 0),
+            0
+          ),
+          items: order.items.map((item) => ({
+            productId: item.product?.id ?? null,
+            name: item.product?.name ?? "Unknown product",
+            category: item.product?.category ?? null,
+            quantity: item.quantity,
+            totalPrice: roundMoney(item.totalPrice),
+          })),
+        })),
+
+        recommendations: recommendations.map((row) => ({
+          id: row.id,
+          score: row.score,
+          reason: row.reason,
+          algorithm: row.algorithm,
+          product: row.product,
+        })),
+      },
+    });
+  } catch (error) {
+    console.error(
+      "Customer profile error:",
+      error
+    );
+
+    return res.status(500).json({
+      success: false,
+      message: "Unable to load customer profile.",
+    });
+  }
+};

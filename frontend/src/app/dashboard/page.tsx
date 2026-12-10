@@ -57,7 +57,12 @@ import {
 } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
+import { useToast } from "@/components/ui/toast";
 import { NeonParticlesCanvas } from "@/components/canvas/NeonParticles";
+
+import ExportMenu from "@/components/dashboard/ExportMenu";
+import CustomerProfileDrawer from "@/components/dashboard/CustomerProfileDrawer";
+import CommandPalette from "@/components/dashboard/CommandPalette";
 
 import ForecastSummaryCards from "@/components/forecast/ForecastSummaryCards";
 import ForecastTrendCards from "@/components/forecast/ForecastTrendCards";
@@ -378,7 +383,12 @@ const sidebarItems: SidebarItem[] = [
 
 export default function DashboardPage() {
   const router = useRouter();
+  const { success: toastSuccess, error: toastError } = useToast();
   const [activeTab, setActiveTab] = useState<DashboardTab>("overview");
+  const [commandOpen, setCommandOpen] = useState(false);
+  const [profileCustomerId, setProfileCustomerId] = useState<string | null>(
+    null
+  );
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [user, setUser] = useState<AuthUser | null>(null);
   const [checkingSession, setCheckingSession] = useState(true);
@@ -419,6 +429,27 @@ export default function DashboardPage() {
 
     if (requestedTab && isDashboardTab(requestedTab)) {
       setActiveTab(requestedTab);
+    }
+  }, []);
+
+  /*
+   * Keep the address bar in sync with the visible section so
+   * any dashboard view can be bookmarked, refreshed or shared.
+   * replaceState avoids a server navigation and keeps tab
+   * switching instant.
+   */
+  const changeTab = useCallback((tab: DashboardTab) => {
+    setActiveTab(tab);
+
+    const url = new URL(window.location.href);
+
+    if (url.searchParams.get("tab") !== tab) {
+      url.searchParams.set("tab", tab);
+      window.history.replaceState(
+        window.history.state,
+        "",
+        url.toString()
+      );
     }
   }, []);
 
@@ -769,14 +800,20 @@ export default function DashboardPage() {
       setRecommendationsMessage(
         result?.message || "Recommendations generated successfully."
       );
+      toastSuccess(
+        "Recommendations ready",
+        result?.message || "Product recommendations were regenerated."
+      );
       await loadRecommendations();
     } catch (error) {
       console.error("Recommendation generation error:", error);
-      setRecommendationsError(
+      const message =
         error instanceof Error
           ? error.message
-          : "Unable to generate recommendations."
-      );
+          : "Unable to generate recommendations.";
+
+      setRecommendationsError(message);
+      toastError("Recommendation run failed", message);
     } finally {
       setRunningRecommendations(false);
     }
@@ -914,7 +951,7 @@ export default function DashboardPage() {
                   key={item.id}
                   type="button"
                   onClick={() => {
-                    setActiveTab(item.id);
+                    changeTab(item.id);
                     setSidebarOpen(false);
                   }}
                   className={`flex w-full items-center gap-3 rounded-xl px-4 py-3 text-left text-sm transition ${
@@ -981,17 +1018,21 @@ export default function DashboardPage() {
           </div>
 
           <div className="flex shrink-0 items-center gap-2 sm:gap-3">
-            <div className="relative hidden sm:block">
-              <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" />
-              <input
-                type="text"
-                disabled
-                placeholder="Search unavailable"
-                aria-label="Search is currently unavailable"
-                title="Search is coming soon"
-                className="h-10 w-48 cursor-not-allowed rounded-xl sm:w-56 border border-white/10 bg-white/5 pl-10 pr-4 text-sm text-gray-400 outline-none placeholder:text-gray-400"
-              />
-            </div>
+            <button
+              type="button"
+              onClick={() => setCommandOpen(true)}
+              aria-label="Search dashboard (Control K)"
+              aria-keyshortcuts="Control+K Meta+K"
+              className="group flex h-10 items-center gap-2 rounded-xl border border-white/10 bg-white/5 px-3 text-sm text-gray-400 transition hover:border-violet-500/30 hover:bg-violet-500/10 hover:text-white sm:w-64 sm:pr-2"
+            >
+              <Search className="h-4 w-4 shrink-0" />
+              <span className="hidden flex-1 text-left sm:block">
+                Search…
+              </span>
+              <kbd className="hidden shrink-0 rounded border border-white/10 bg-white/5 px-1.5 py-0.5 text-[10px] text-gray-500 sm:block">
+                Ctrl K
+              </kbd>
+            </button>
 
             <div ref={notificationsPanelRef} className="relative">
               <button
@@ -1039,7 +1080,7 @@ export default function DashboardPage() {
           </div>
         </header>
 
-        <div className="min-w-0 p-4 sm:p-5 md:p-8">
+        <div className="print-report min-w-0 p-4 sm:p-5 md:p-8">
           {activeTab === "overview" ? (
   <Overview
     user={user}
@@ -1073,10 +1114,30 @@ export default function DashboardPage() {
     error={recommendationsError}
     message={recommendationsMessage}
     onRun={() => void runRecommendations()}
+    onOpenCustomer={(id) => setProfileCustomerId(id)}
   />
 ) : (
   <ForecastingModule onSessionExpired={handleSessionExpired} />
 )}
+
+          <CommandPalette
+            open={commandOpen}
+            onOpenChange={setCommandOpen}
+            tabs={sidebarItems}
+            products={dashboardProducts}
+            onSelectTab={(id) => {
+              if (isDashboardTab(id)) changeTab(id);
+            }}
+            onOpenCustomer={(id) => setProfileCustomerId(id)}
+            onOpenSettings={() => router.push("/settings")}
+            onRunRecommendations={() => void runRecommendations()}
+            runningRecommendations={runningRecommendations}
+          />
+
+          <CustomerProfileDrawer
+            customerId={profileCustomerId}
+            onClose={() => setProfileCustomerId(null)}
+          />
         </div>
       </div>
     </main>
@@ -1701,9 +1762,25 @@ function Overview({
               </p>
             </div>
 
-            <div className="rounded-lg border border-violet-500/20 bg-violet-500/10 px-3 py-2 text-xs text-violet-300">
-              Product Revenue:{" "}
-              {formatIndianCurrency(productSummary?.totalRevenue ?? 0)}
+            <div className="flex items-center gap-2">
+              <div className="rounded-lg border border-violet-500/20 bg-violet-500/10 px-3 py-2 text-xs text-violet-300">
+                Product Revenue:{" "}
+                {formatIndianCurrency(productSummary?.totalRevenue ?? 0)}
+              </div>
+
+              <ExportMenu
+                filename="product-performance"
+                rows={products}
+                columns={[
+                  { key: "name", label: "Product" },
+                  { key: "category", label: "Category" },
+                  { key: "quantitySold", label: "Qty Sold" },
+                  { key: "orderCount", label: "Orders" },
+                  { key: "averageSellingPrice", label: "Avg. Price" },
+                  { key: "revenue", label: "Revenue" },
+                  { key: "revenueShare", label: "Revenue Share (%)" },
+                ]}
+              />
             </div>
           </div>
 
@@ -1775,11 +1852,35 @@ function Overview({
 
       <div className="mt-6">
         <DashboardCard>
-          <div>
-            <h3 className="font-semibold">Recent Orders</h3>
-            <p className="mt-1 text-xs text-gray-400">
-              Latest customer transactions
-            </p>
+          <div className="flex flex-wrap items-start justify-between gap-4">
+            <div>
+              <h3 className="font-semibold">Recent Orders</h3>
+              <p className="mt-1 text-xs text-gray-400">
+                Latest customer transactions
+              </p>
+            </div>
+
+            <ExportMenu
+              filename="recent-orders"
+              rows={recentOrders.map((order) => ({
+                orderId: order.orderId,
+                customer: order.customer?.name ?? "Unknown Customer",
+                email: order.customer?.email ?? "",
+                date: formatDateTime(order.orderDate),
+                status: order.status,
+                items: order.itemCount,
+                amount: order.totalAmount,
+              }))}
+              columns={[
+                { key: "orderId", label: "Order" },
+                { key: "customer", label: "Customer" },
+                { key: "email", label: "Email" },
+                { key: "date", label: "Date" },
+                { key: "status", label: "Status" },
+                { key: "items", label: "Items" },
+                { key: "amount", label: "Amount" },
+              ]}
+            />
           </div>
 
           {loading ? (
@@ -3166,16 +3267,38 @@ function ChurnPredictionModule({
                 Ordered by predicted churn probability
               </p>
             </div>
-            <button
-              type="button"
-              onClick={() => void loadChurn()}
-              disabled={loading || running}
-              className="flex h-9 w-9 items-center justify-center rounded-lg border border-white/10 bg-white/5 text-gray-400"
-            >
-              <RefreshCw
-                className={`h-4 w-4 ${loading ? "animate-spin" : ""}`}
+            <div className="flex items-center gap-2">
+              <ExportMenu
+                filename="churn-risk-customers"
+                rows={sorted.map((c) => ({
+                  name: c.name ?? "",
+                  email: c.email ?? "",
+                  customerId: c.customerId ?? "",
+                  segment: c.segment ?? "",
+                  probability: `${probability(c).toFixed(2)}%`,
+                  risk: risk(c),
+                }))}
+                columns={[
+                  { key: "name", label: "Customer" },
+                  { key: "email", label: "Email" },
+                  { key: "customerId", label: "Customer ID" },
+                  { key: "segment", label: "Segment" },
+                  { key: "probability", label: "Churn Probability" },
+                  { key: "risk", label: "Risk" },
+                ]}
               />
-            </button>
+
+              <button
+                type="button"
+                onClick={() => void loadChurn()}
+                disabled={loading || running}
+                className="flex h-9 w-9 items-center justify-center rounded-lg border border-white/10 bg-white/5 text-gray-400"
+              >
+                <RefreshCw
+                  className={`h-4 w-4 ${loading ? "animate-spin" : ""}`}
+                />
+              </button>
+            </div>
           </div>
           {loading ? (
             <SectionLoading text="Loading customer predictions..." />
@@ -3551,16 +3674,38 @@ function CLVPredictionModule({
                 Ordered by predicted customer lifetime value
               </p>
             </div>
-            <button
-              type="button"
-              onClick={() => void loadCLV()}
-              disabled={loading || running}
-              className="flex h-9 w-9 items-center justify-center rounded-lg border border-white/10 bg-white/5 text-gray-400"
-            >
-              <RefreshCw
-                className={`h-4 w-4 ${loading ? "animate-spin" : ""}`}
+            <div className="flex items-center gap-2">
+              <ExportMenu
+                filename="clv-customers"
+                rows={sorted.map((c) => ({
+                  name: c.name ?? "",
+                  email: c.email ?? "",
+                  customerId: c.customerId ?? "",
+                  segment: c.segment ?? "",
+                  predictedValue: valueOf(c),
+                  confidence: `${confidenceOf(c).toFixed(2)}%`,
+                }))}
+                columns={[
+                  { key: "name", label: "Customer" },
+                  { key: "email", label: "Email" },
+                  { key: "customerId", label: "Customer ID" },
+                  { key: "segment", label: "Segment" },
+                  { key: "predictedValue", label: "Predicted CLV" },
+                  { key: "confidence", label: "Confidence" },
+                ]}
               />
-            </button>
+
+              <button
+                type="button"
+                onClick={() => void loadCLV()}
+                disabled={loading || running}
+                className="flex h-9 w-9 items-center justify-center rounded-lg border border-white/10 bg-white/5 text-gray-400"
+              >
+                <RefreshCw
+                  className={`h-4 w-4 ${loading ? "animate-spin" : ""}`}
+                />
+              </button>
+            </div>
           </div>
           {loading ? (
             <SectionLoading text="Loading customer lifetime values..." />
@@ -3757,25 +3902,46 @@ function MarketBasketModule({
           </p>
         </div>
 
-        <Button
-          type="button"
-          disabled={running || loading}
-          onClick={() => void runAnalysis()}
-          className="gap-2 bg-violet-600 text-white hover:bg-violet-500"
-        >
-          {running ? (
-            <Loader2 className="h-4 w-4 animate-spin" />
-          ) : hasResults ? (
-            <RefreshCw className="h-4 w-4" />
-          ) : (
-            <Zap className="h-4 w-4" />
-          )}
-          {running
-            ? "Running Analysis..."
-            : hasResults
-              ? "Re-run Analysis"
-              : "Run Market Basket Analysis"}
-        </Button>
+        <div className="flex flex-wrap items-center gap-2">
+          <ExportMenu
+            filename="market-basket-rules"
+            rows={(analytics?.rules ?? []).map((rule) => ({
+              antecedents: formatProducts(rule.antecedents),
+              consequents: formatProducts(rule.consequents),
+              support: `${toPercentage(rule.support).toFixed(2)}%`,
+              confidence: `${toPercentage(rule.confidence).toFixed(2)}%`,
+              lift: toSafeNumber(rule.lift).toFixed(4),
+            }))}
+            columns={[
+              { key: "antecedents", label: "If bought" },
+              { key: "consequents", label: "Then bought" },
+              { key: "support", label: "Support" },
+              { key: "confidence", label: "Confidence" },
+              { key: "lift", label: "Lift" },
+            ]}
+            disabled={!hasResults}
+          />
+
+          <Button
+            type="button"
+            disabled={running || loading}
+            onClick={() => void runAnalysis()}
+            className="gap-2 bg-violet-600 text-white hover:bg-violet-500"
+          >
+            {running ? (
+              <Loader2 className="h-4 w-4 animate-spin" />
+            ) : hasResults ? (
+              <RefreshCw className="h-4 w-4" />
+            ) : (
+              <Zap className="h-4 w-4" />
+            )}
+            {running
+              ? "Running Analysis..."
+              : hasResults
+                ? "Re-run Analysis"
+                : "Run Market Basket Analysis"}
+          </Button>
+        </div>
       </div>
 
       {error && (
@@ -4756,6 +4922,7 @@ function RecommendationModule({
   error,
   message,
   onRun,
+  onOpenCustomer,
 }: {
   data: RecommendationData | null;
   loading: boolean;
@@ -4763,6 +4930,7 @@ function RecommendationModule({
   error: string;
   message: string;
   onRun: () => void;
+  onOpenCustomer: (customerId: string) => void;
 }) {
   const hasResults = Boolean(data && data.recommendations.length > 0);
 
@@ -4963,15 +5131,41 @@ function RecommendationModule({
                 Ranked by predicted relevance score for each customer
               </p>
             </div>
-            <button
-              type="button"
-              disabled={loading || running}
-              onClick={onRun}
-              className="flex h-9 w-9 items-center justify-center rounded-lg border border-white/10 bg-white/5 text-gray-400 transition hover:text-white disabled:opacity-50"
-              aria-label="Refresh recommendations"
-            >
-              <RefreshCw className={`h-4 w-4 ${loading ? "animate-spin" : ""}`} />
-            </button>
+            <div className="flex items-center gap-2">
+              <ExportMenu
+                filename="product-recommendations"
+                rows={selectedRecommendations.map((row) => ({
+                  customer: row.customer.name || row.customer.email || "",
+                  email: row.customer.email ?? "",
+                  product: row.product.name,
+                  category: row.product.category,
+                  price: row.product.price,
+                  score: row.score,
+                  reason: getReasonLabel(row.reason),
+                  algorithm: row.algorithm,
+                }))}
+                columns={[
+                  { key: "customer", label: "Customer" },
+                  { key: "email", label: "Email" },
+                  { key: "product", label: "Product" },
+                  { key: "category", label: "Category" },
+                  { key: "price", label: "Price" },
+                  { key: "score", label: "Score" },
+                  { key: "reason", label: "Reason" },
+                  { key: "algorithm", label: "Algorithm" },
+                ]}
+              />
+
+              <button
+                type="button"
+                disabled={loading || running}
+                onClick={onRun}
+                className="flex h-9 w-9 items-center justify-center rounded-lg border border-white/10 bg-white/5 text-gray-400 transition hover:text-white disabled:opacity-50"
+                aria-label="Refresh recommendations"
+              >
+                <RefreshCw className={`h-4 w-4 ${loading ? "animate-spin" : ""}`} />
+              </button>
+            </div>
           </div>
 
           {loading ? (
@@ -5024,6 +5218,14 @@ function RecommendationModule({
                   <p className="text-xs text-gray-400">
                     {selectedCustomer.email}
                   </p>
+                  <button
+                    type="button"
+                    onClick={() => onOpenCustomer(selectedCustomer.id)}
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-violet-500/25 bg-violet-500/10 px-3 py-1.5 text-xs font-medium text-violet-300 transition hover:bg-violet-500/20 hover:text-white"
+                  >
+                    <User className="h-3.5 w-3.5" />
+                    View full profile
+                  </button>
                 </div>
               )}
 
@@ -5378,6 +5580,25 @@ function ForecastingModule({
         </div>
 
         <div className="flex flex-wrap items-center gap-3">
+          <ExportMenu
+            filename="sales-forecast"
+            rows={allPoints.map((point) => ({
+              period: point.period,
+              historicalRevenue: point.historicalRevenue ?? "",
+              predictedRevenue: point.predictedRevenue ?? "",
+              lowerBound: point.lowerBound ?? "",
+              upperBound: point.upperBound ?? "",
+            }))}
+            columns={[
+              { key: "period", label: "Period" },
+              { key: "historicalRevenue", label: "Historical Revenue" },
+              { key: "predictedRevenue", label: "Predicted Revenue" },
+              { key: "lowerBound", label: "Lower Bound" },
+              { key: "upperBound", label: "Upper Bound" },
+            ]}
+            disabled={!hasResults}
+          />
+
           <select
             value={horizon}
             onChange={(event) =>

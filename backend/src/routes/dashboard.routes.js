@@ -12,6 +12,8 @@ import {
   getMarketBasketAnalytics,
   getRecommendationAnalytics,
   getForecastAnalytics,
+  searchCustomers,
+  getCustomerProfile,
 } from "../controllers/dashboard.controller.js";
 
 import {
@@ -167,6 +169,23 @@ router.get(
 router.get(
   "/forecasting",
   getForecastAnalytics
+);
+
+/* =========================================================
+   CUSTOMER SEARCH + 360 PROFILE
+
+   GET /api/dashboard/customers?q=<term>
+   GET /api/dashboard/customers/:id
+========================================================= */
+
+router.get(
+  "/customers",
+  searchCustomers
+);
+
+router.get(
+  "/customers/:id",
+  getCustomerProfile
 );
 
 /* =========================================================

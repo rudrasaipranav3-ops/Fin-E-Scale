@@ -195,3 +195,52 @@
     min-height: 100vh;
   }
 }
+
+/* =========================================================
+   PRINT / SAVE AS PDF
+   ========================================================= */
+
+@media print {
+  body {
+    background: #ffffff !important;
+  }
+
+  .no-print {
+    display: none !important;
+  }
+
+  .print-expand {
+    padding-left: 0 !important;
+  }
+
+  /*
+   * The dashboard is designed on a dark surface. For print we
+   * force readable dark-on-white output instead of a mostly
+   * invisible light-on-white page.
+   */
+  .print-report,
+  .print-report * {
+    color: #111827 !important;
+    border-color: #d4d4d8 !important;
+    background-color: transparent !important;
+    box-shadow: none !important;
+    text-shadow: none !important;
+  }
+
+  .print-report svg text {
+    fill: #111827 !important;
+  }
+
+  .print-report {
+    padding: 0 !important;
+  }
+
+  .print-report table {
+    width: 100% !important;
+    min-width: 0 !important;
+  }
+
+  @page {
+    margin: 12mm;
+  }
+}

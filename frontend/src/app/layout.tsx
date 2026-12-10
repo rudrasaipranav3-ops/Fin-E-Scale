@@ -3,6 +3,7 @@ import type { Metadata } from "next";
 import { Inter } from "next/font/google"; // You can choose a more futuristic font later
 import "./globals.css";
 import { cn } from "@/lib/utils"; // Import cn for utility classes
+import { ToastProvider } from "@/components/ui/toast";
 
 const inter = Inter({ subsets: ["latin"] }); // Or a cyberpunk-style font
 
@@ -24,7 +25,7 @@ export default function RootLayout({
           inter.className
         )}
       >
-        {children}
+        <ToastProvider>{children}</ToastProvider>
       </body>
     </html>
   );

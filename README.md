@@ -148,6 +148,9 @@ It includes:
 - Business insights
 - Risk alerts
 - Notifications
+- Global command palette (Ctrl/⌘ + K)
+- CSV export, print/PDF report, and shareable deep links
+- Customer 360 profile drawer
 
 The dashboard has been validated across desktop, tablet, and mobile viewport sizes.
 
@@ -216,6 +219,18 @@ Recommendations can support:
 - Upselling
 - Product discovery
 - Personalized shopping experiences
+
+---
+
+## 8. Productivity and Reporting
+
+The dashboard includes a set of workflow features that make the analytics usable day to day.
+
+- **Command palette** — press `Ctrl + K` (or `⌘ + K`) to jump to any dashboard section, search customers by name, email or external ID, copy the current share link, or trigger the recommendation engine.
+- **Customer 360** — search for a customer and open a side panel with lifetime metrics, segment, churn risk, predicted CLV, recent orders and product recommendations.
+- **Exports** — every major table has an export menu that writes a UTF-8 CSV, opens the browser print dialog (Save as PDF), or copies a shareable link to the current dashboard view.
+- **Shareable deep links** — the active section is reflected in the URL as `/dashboard?tab=<section>`, so views can be bookmarked, refreshed or sent to a teammate.
+- **Toast notifications** — long-running actions such as recommendation runs report success and failure with non-blocking toasts instead of silent console errors.
 
 ---
 
