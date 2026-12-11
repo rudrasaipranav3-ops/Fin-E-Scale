@@ -63,6 +63,7 @@ import { NeonParticlesCanvas } from "@/components/canvas/NeonParticles";
 import ExportMenu from "@/components/dashboard/ExportMenu";
 import CustomerProfileDrawer from "@/components/dashboard/CustomerProfileDrawer";
 import CommandPalette from "@/components/dashboard/CommandPalette";
+import { ThemeToggle } from "@/components/theme/theme-toggle";
 
 import ForecastSummaryCards from "@/components/forecast/ForecastSummaryCards";
 import ForecastTrendCards from "@/components/forecast/ForecastTrendCards";
@@ -838,7 +839,7 @@ export default function DashboardPage() {
   }
 
   return (
-    <main className="relative min-h-screen overflow-hidden bg-[#050816] text-white">
+    <main className="relative min-h-screen overflow-hidden bg-background text-foreground dark:text-white">
       <style jsx global>{`
         button:focus-visible:not(:disabled),
         [role="button"]:focus-visible:not([aria-disabled="true"]),
@@ -915,25 +916,25 @@ export default function DashboardPage() {
       )}
 
       <aside
-        className={`fixed inset-y-0 left-0 z-40 flex h-dvh overflow-hidden w-[min(300px,calc(100vw-1rem))] flex-col border-r border-white/10 bg-[#070b18] p-4 backdrop-blur-2xl sm:w-[285px] sm:p-5 transition-transform duration-200 ease-out lg:translate-x-0 ${
+        className={`fixed inset-y-0 left-0 z-40 flex h-dvh overflow-hidden w-[min(300px,calc(100vw-1rem))] flex-col border-r border-border dark:border-white/10 bg-card p-4 backdrop-blur-2xl sm:w-[285px] sm:p-5 transition-transform duration-200 ease-out lg:translate-x-0 ${
           sidebarOpen ? "translate-x-0" : "-translate-x-full"
         }`}
       >
         <div className="flex shrink-0 items-center justify-between">
           <div className="flex items-center gap-3">
             <div className="flex h-11 w-11 items-center justify-center rounded-xl border border-violet-500/30 bg-violet-500/10">
-              <BrainCircuit className="h-6 w-6 text-violet-400" />
+              <BrainCircuit className="h-6 w-6 text-violet-600 dark:text-violet-400" />
             </div>
             <div>
               <p className="font-semibold">Fin E-Scale</p>
-              <p className="text-xs text-gray-400">Customer Intelligence</p>
+              <p className="text-xs text-muted-foreground">Customer Intelligence</p>
             </div>
           </div>
 
           <button
             type="button"
             onClick={() => setSidebarOpen(false)}
-            className="text-gray-400 lg:hidden"
+            className="text-muted-foreground lg:hidden"
             aria-label="Close sidebar"
           >
             <X className="h-5 w-5" />
@@ -956,8 +957,8 @@ export default function DashboardPage() {
                   }}
                   className={`flex w-full items-center gap-3 rounded-xl px-4 py-3 text-left text-sm transition ${
                     active
-                      ? "border border-violet-500/20 bg-violet-500/10 text-violet-300"
-                      : "text-gray-400 hover:bg-white/5 hover:text-white"
+                      ? "border border-violet-500/20 bg-violet-500/10 text-violet-600 dark:text-violet-300"
+                      : "text-muted-foreground hover:bg-muted dark:hover:bg-white/5 hover:text-foreground dark:hover:text-white"
                   }`}
                 >
                   <Icon className="h-5 w-5" />
@@ -968,14 +969,14 @@ export default function DashboardPage() {
             })}
           </nav>
 
-          <div className="mt-4 shrink-0 border-t border-white/10 pt-3">
+          <div className="mt-4 shrink-0 border-t border-border dark:border-white/10 pt-3">
             <button
               type="button"
               onClick={() => {
                 router.push("/settings");
                 setSidebarOpen(false);
               }}
-              className="mb-2 flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-sm text-white/70 transition hover:bg-white/5 hover:text-white"
+              className="mb-2 flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-sm text-foreground/70 dark:text-white/70 transition hover:bg-muted dark:hover:bg-white/5 hover:text-foreground dark:hover:text-white"
             >
               <Settings className="h-4 w-4" />
               <span>Settings</span>
@@ -985,7 +986,7 @@ export default function DashboardPage() {
               type="button"
               disabled={loggingOut}
               onClick={() => void handleLogout()}
-              className="flex w-full items-center justify-center gap-2 rounded-xl border border-red-500/20 bg-red-500/[0.06] px-4 py-3 text-sm text-red-300 transition hover:bg-red-500/10 disabled:opacity-60"
+              className="flex w-full items-center justify-center gap-2 rounded-xl border border-red-500/20 bg-red-500/[0.06] px-4 py-3 text-sm text-red-600 dark:text-red-300 transition hover:bg-red-500/10 disabled:opacity-60"
             >
               {loggingOut ? (
                 <Loader2 className="h-4 w-4 animate-spin" />
@@ -1000,36 +1001,38 @@ export default function DashboardPage() {
       </aside>
 
       <div className="relative z-10 min-h-screen min-w-0 overflow-x-clip lg:pl-[285px]">
-        <header className="sticky top-0 z-20 flex h-16 min-w-0 items-center justify-between border-b border-white/10 bg-[#050816]/80 px-4 backdrop-blur-2xl sm:h-20 sm:px-5 md:px-8">
+        <header className="sticky top-0 z-20 flex h-16 min-w-0 items-center justify-between border-b border-border dark:border-white/10 bg-background/80 px-4 backdrop-blur-2xl sm:h-20 sm:px-5 md:px-8">
           <div className="flex min-w-0 items-center gap-3 sm:gap-4">
             <button
               type="button"
               onClick={() => setSidebarOpen(true)}
-              className="flex h-10 w-10 items-center justify-center rounded-xl border border-white/10 bg-white/5 lg:hidden"
+              className="flex h-10 w-10 items-center justify-center rounded-xl border border-border dark:border-white/10 bg-muted dark:bg-white/5 lg:hidden"
               aria-label="Open sidebar"
             >
               <Menu className="h-5 w-5" />
             </button>
 
             <div className="min-w-0">
-              <p className="text-xs text-gray-400">Dashboard</p>
+              <p className="text-xs text-muted-foreground">Dashboard</p>
               <h1 className="truncate text-sm font-semibold sm:text-base">{getPageTitle(activeTab)}</h1>
             </div>
           </div>
 
           <div className="flex shrink-0 items-center gap-2 sm:gap-3">
+            <ThemeToggle />
+
             <button
               type="button"
               onClick={() => setCommandOpen(true)}
               aria-label="Search dashboard (Control K)"
               aria-keyshortcuts="Control+K Meta+K"
-              className="group flex h-10 items-center gap-2 rounded-xl border border-white/10 bg-white/5 px-3 text-sm text-gray-400 transition hover:border-violet-500/30 hover:bg-violet-500/10 hover:text-white sm:w-64 sm:pr-2"
+              className="group flex h-10 items-center gap-2 rounded-xl border border-border dark:border-white/10 bg-muted dark:bg-white/5 px-3 text-sm text-muted-foreground transition hover:border-violet-500/30 hover:bg-violet-500/10 hover:text-foreground dark:hover:text-white sm:w-64 sm:pr-2"
             >
               <Search className="h-4 w-4 shrink-0" />
               <span className="hidden flex-1 text-left sm:block">
                 Search…
               </span>
-              <kbd className="hidden shrink-0 rounded border border-white/10 bg-white/5 px-1.5 py-0.5 text-[10px] text-gray-500 sm:block">
+              <kbd className="hidden shrink-0 rounded border border-border dark:border-white/10 bg-muted dark:bg-white/5 px-1.5 py-0.5 text-[10px] text-muted-foreground/80 sm:block">
                 Ctrl K
               </kbd>
             </button>
@@ -1044,13 +1047,13 @@ export default function DashboardPage() {
                 title="Notifications"
                 className={`relative flex h-10 w-10 items-center justify-center rounded-xl border transition ${
                   notificationsOpen
-                    ? "border-violet-500/40 bg-violet-500/10 text-white"
-                    : "border-white/10 bg-white/5 text-gray-300 hover:border-violet-500/30 hover:bg-violet-500/10 hover:text-white"
+                    ? "border-violet-500/40 bg-violet-500/10 text-foreground dark:text-white"
+                    : "border-border dark:border-white/10 bg-muted dark:bg-white/5 text-foreground/80 hover:border-violet-500/30 hover:bg-violet-500/10 hover:text-foreground dark:hover:text-white"
                 }`}
               >
                 <Bell className="h-5 w-5" />
                 {unreadNotificationCount > 0 && (
-                  <span className="absolute -right-1 -top-1 flex min-w-5 items-center justify-center rounded-full border-2 border-[#050816] bg-red-500 px-1 text-[10px] font-bold leading-4 text-white shadow-lg shadow-red-500/20">
+                  <span className="absolute -right-1 -top-1 flex min-w-5 items-center justify-center rounded-full border-2 border-background bg-red-500 px-1 text-[10px] font-bold leading-4 text-white shadow-lg shadow-red-500/20">
                     {unreadNotificationCount > 99 ? "99+" : unreadNotificationCount}
                   </span>
                 )}
@@ -1073,7 +1076,7 @@ export default function DashboardPage() {
 
             <div
               title={`${user.name} (${user.email})`}
-              className="hidden h-10 w-10 items-center justify-center rounded-xl border border-violet-500/20 bg-violet-500/10 text-sm font-semibold text-violet-300 sm:flex"
+              className="hidden h-10 w-10 items-center justify-center rounded-xl border border-violet-500/20 bg-violet-500/10 text-sm font-semibold text-violet-600 dark:text-violet-300 sm:flex"
             >
               {getUserInitials(user.name)}
             </div>
@@ -1494,7 +1497,7 @@ function Overview({
     >
       <div className="flex flex-col justify-between gap-5 xl:flex-row xl:items-end">
         <div>
-          <div className="mb-3 flex items-center gap-2 text-sm text-violet-400">
+          <div className="mb-3 flex items-center gap-2 text-sm text-violet-600 dark:text-violet-400">
             <Sparkles className="h-4 w-4" />
             AI Intelligence Overview
           </div>
@@ -1503,7 +1506,7 @@ function Overview({
             Welcome back, {firstName}.
           </h2>
 
-          <p className="mt-2 text-gray-400">
+          <p className="mt-2 text-muted-foreground">
             Live e-commerce intelligence powered by PostgreSQL analytics.
           </p>
         </div>
@@ -1520,12 +1523,12 @@ function Overview({
       </div>
 
       {error && (
-        <div className="mt-6 flex items-start justify-between gap-4 rounded-xl border border-red-500/20 bg-red-500/[0.06] p-4 text-sm text-red-300">
+        <div className="mt-6 flex items-start justify-between gap-4 rounded-xl border border-red-500/20 bg-red-500/[0.06] p-4 text-sm text-red-600 dark:text-red-300">
           <span>{error}</span>
           <button
             type="button"
             onClick={() => void loadDashboard(revenueYear ?? undefined)}
-            className="shrink-0 font-medium text-red-200 hover:text-white"
+            className="shrink-0 font-medium text-red-600 dark:text-red-200 hover:text-foreground dark:hover:text-white"
           >
             Retry
           </button>
@@ -1533,7 +1536,7 @@ function Overview({
       )}
 
       <div className="mt-8">
-        <h3 className="mb-3 text-xs font-semibold uppercase tracking-wider text-gray-400">
+        <h3 className="mb-3 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
           Primary Business KPIs
         </h3>
         <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
@@ -1573,18 +1576,18 @@ function Overview({
       </div>
 
       <div className="mt-6">
-        <h3 className="mb-3 text-xs font-semibold uppercase tracking-wider text-gray-400">
+        <h3 className="mb-3 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
           Business Health
         </h3>
         <div className="grid gap-5 lg:grid-cols-2">
           <DashboardCard>
             <div className="flex items-center gap-3">
               <div className="rounded-xl bg-red-500/10 p-3">
-                <HeartCrack className="h-5 w-5 text-red-400" />
+                <HeartCrack className="h-5 w-5 text-red-600 dark:text-red-400" />
               </div>
               <div>
                 <h3 className="font-semibold">Customer Health</h3>
-                <p className="text-xs text-gray-400">
+                <p className="text-xs text-muted-foreground">
                   Churn risk &amp; segmentation snapshot
                 </p>
               </div>
@@ -1619,11 +1622,11 @@ function Overview({
           <DashboardCard>
             <div className="flex items-center gap-3">
               <div className="rounded-xl bg-violet-500/10 p-3">
-                <Target className="h-5 w-5 text-violet-400" />
+                <Target className="h-5 w-5 text-violet-600 dark:text-violet-400" />
               </div>
               <div>
                 <h3 className="font-semibold">Top Product</h3>
-                <p className="text-xs text-gray-400">
+                <p className="text-xs text-muted-foreground">
                   Highest revenue-attributed product
                 </p>
               </div>
@@ -1664,7 +1667,7 @@ function Overview({
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
               <h3 className="font-semibold">Revenue Performance</h3>
-              <p className="mt-1 text-xs text-gray-400">
+              <p className="mt-1 text-xs text-muted-foreground">
                 January–December revenue from completed orders
               </p>
             </div>
@@ -1680,7 +1683,7 @@ function Overview({
                       void loadDashboard(year);
                     }
                   }}
-                  className="h-9 rounded-lg border border-white/10 bg-[#090d1d] px-3 text-xs text-gray-300 outline-none"
+                  className="h-9 rounded-lg border border-border dark:border-white/10 bg-card px-3 text-xs text-foreground/80 outline-none"
                 >
                   {availableYears.map((year) => (
                     <option key={year} value={year}>
@@ -1690,7 +1693,7 @@ function Overview({
                 </select>
               )}
 
-              <div className="flex items-center gap-2 rounded-lg border border-green-500/20 bg-green-500/10 px-3 py-1 text-xs text-green-300">
+              <div className="flex items-center gap-2 rounded-lg border border-green-500/20 bg-green-500/10 px-3 py-1 text-xs text-green-700 dark:text-green-300">
                 <span className="h-2 w-2 rounded-full bg-green-400" />
                 Database Connected
               </div>
@@ -1706,7 +1709,7 @@ function Overview({
 
         <DashboardCard>
           <h3 className="font-semibold">Business Summary</h3>
-          <p className="mt-1 text-xs text-gray-400">
+          <p className="mt-1 text-xs text-muted-foreground">
             Current transaction dataset
           </p>
 
@@ -1757,13 +1760,13 @@ function Overview({
           <div className="flex flex-wrap items-start justify-between gap-4">
             <div>
               <h3 className="font-semibold">Product Performance</h3>
-              <p className="mt-1 text-xs text-gray-400">
+              <p className="mt-1 text-xs text-muted-foreground">
                 Product-attributed sales performance
               </p>
             </div>
 
             <div className="flex items-center gap-2">
-              <div className="rounded-lg border border-violet-500/20 bg-violet-500/10 px-3 py-2 text-xs text-violet-300">
+              <div className="rounded-lg border border-violet-500/20 bg-violet-500/10 px-3 py-2 text-xs text-violet-600 dark:text-violet-300">
                 Product Revenue:{" "}
                 {formatIndianCurrency(productSummary?.totalRevenue ?? 0)}
               </div>
@@ -1794,17 +1797,17 @@ function Overview({
             />
           ) : (
             <div
-              className="mt-6 dashboard-table-scroll rounded-lg border border-white/5"
+              className="mt-6 dashboard-table-scroll rounded-lg border border-border dark:border-white/5"
               tabIndex={0}
               role="region"
               aria-label="Product performance table. Scroll horizontally to view all columns."
             >
-              <div className="flex min-w-max items-center justify-end border-b border-white/5 bg-white/[0.02] px-3 py-1.5 text-[10px] font-medium text-gray-500 sm:hidden">
+              <div className="flex min-w-max items-center justify-end border-b border-border dark:border-white/5 bg-muted dark:bg-white/[0.02] px-3 py-1.5 text-[10px] font-medium text-muted-foreground/80 sm:hidden">
                 Swipe horizontally to view all columns
               </div>
               <table className="w-max min-w-[800px] whitespace-nowrap text-left text-sm">
                 <thead>
-                  <tr className="border-b border-white/10 text-xs font-semibold uppercase tracking-wider text-gray-400">
+                  <tr className="border-b border-border dark:border-white/10 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
                     <th className="pb-4 font-medium">Product</th>
                     <th className="pb-4 font-medium">Category</th>
                     <th className="pb-4 text-right font-medium">Qty Sold</th>
@@ -1818,27 +1821,27 @@ function Overview({
                   {products.map((product) => (
                     <tr
                       key={product.productId}
-                      className="border-b border-white/5 transition hover:bg-white/[0.025]"
+                      className="border-b border-border dark:border-white/5 transition hover:bg-muted dark:hover:bg-white/[0.025]"
                     >
-                      <td className="py-4 font-medium text-gray-200">
+                      <td className="py-4 font-medium text-foreground">
                         {product.name}
                       </td>
-                      <td className="py-4 text-gray-400">
+                      <td className="py-4 text-muted-foreground">
                         {product.category || "Uncategorized"}
                       </td>
-                      <td className="py-4 text-right text-gray-300">
+                      <td className="py-4 text-right text-foreground/80">
                         {formatNumber(product.quantitySold)}
                       </td>
-                      <td className="py-4 text-right text-gray-300">
+                      <td className="py-4 text-right text-foreground/80">
                         {formatNumber(product.orderCount)}
                       </td>
-                      <td className="py-4 text-right text-gray-300">
+                      <td className="py-4 text-right text-foreground/80">
                         {formatIndianCurrency(product.averageSellingPrice)}
                       </td>
-                      <td className="py-4 text-right font-medium text-green-400">
+                      <td className="py-4 text-right font-medium text-green-700 dark:text-green-400">
                         {formatIndianCurrency(product.revenue)}
                       </td>
-                      <td className="py-4 text-right text-violet-300">
+                      <td className="py-4 text-right text-violet-600 dark:text-violet-300">
                         {toSafeNumber(product.revenueShare).toFixed(2)}%
                       </td>
                     </tr>
@@ -1855,7 +1858,7 @@ function Overview({
           <div className="flex flex-wrap items-start justify-between gap-4">
             <div>
               <h3 className="font-semibold">Recent Orders</h3>
-              <p className="mt-1 text-xs text-gray-400">
+              <p className="mt-1 text-xs text-muted-foreground">
                 Latest customer transactions
               </p>
             </div>
@@ -1893,17 +1896,17 @@ function Overview({
             />
           ) : (
             <div
-              className="mt-6 dashboard-table-scroll rounded-lg border border-white/5"
+              className="mt-6 dashboard-table-scroll rounded-lg border border-border dark:border-white/5"
               tabIndex={0}
               role="region"
               aria-label="Recent orders table. Scroll horizontally to view all columns."
             >
-              <div className="flex min-w-max items-center justify-end border-b border-white/5 bg-white/[0.02] px-3 py-1.5 text-[10px] font-medium text-gray-500 sm:hidden">
+              <div className="flex min-w-max items-center justify-end border-b border-border dark:border-white/5 bg-muted dark:bg-white/[0.02] px-3 py-1.5 text-[10px] font-medium text-muted-foreground/80 sm:hidden">
                 Swipe horizontally to view all columns
               </div>
               <table className="w-max min-w-[800px] whitespace-nowrap text-left text-sm">
                 <thead>
-                  <tr className="border-b border-white/10 text-xs font-semibold uppercase tracking-wider text-gray-400">
+                  <tr className="border-b border-border dark:border-white/10 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
                     <th className="pb-4 font-medium">Order</th>
                     <th className="pb-4 font-medium">Customer</th>
                     <th className="pb-4 font-medium">Date</th>
@@ -1914,28 +1917,28 @@ function Overview({
                 </thead>
                 <tbody>
                   {recentOrders.map((order) => (
-                    <tr key={order.id} className="border-b border-white/5">
-                      <td className="py-4 font-medium text-violet-300">
+                    <tr key={order.id} className="border-b border-border dark:border-white/5">
+                      <td className="py-4 font-medium text-violet-600 dark:text-violet-300">
                         {order.orderId}
                       </td>
                       <td className="py-4">
-                        <p className="text-gray-200">
+                        <p className="text-foreground">
                           {order.customer?.name ?? "Unknown Customer"}
                         </p>
-                        <p className="mt-1 text-xs text-gray-400">
+                        <p className="mt-1 text-xs text-muted-foreground">
                           {order.customer?.email ?? ""}
                         </p>
                       </td>
-                      <td className="py-4 text-gray-400">
+                      <td className="py-4 text-muted-foreground">
                         {formatDate(order.orderDate)}
                       </td>
                       <td className="py-4">
                         <StatusBadge status={order.status} />
                       </td>
-                      <td className="py-4 text-right text-gray-300">
+                      <td className="py-4 text-right text-foreground/80">
                         {formatNumber(order.itemCount)}
                       </td>
-                      <td className="py-4 text-right font-medium text-green-400">
+                      <td className="py-4 text-right font-medium text-green-700 dark:text-green-400">
                         {formatIndianCurrency(order.totalAmount)}
                       </td>
                     </tr>
@@ -1951,11 +1954,11 @@ function Overview({
         <DashboardCard>
           <div className="flex items-center gap-3">
             <div className="rounded-xl bg-violet-500/10 p-3">
-              <Users className="h-5 w-5 text-violet-400" />
+              <Users className="h-5 w-5 text-violet-600 dark:text-violet-400" />
             </div>
             <div>
               <h3 className="font-semibold">Customer Segmentation</h3>
-              <p className="text-xs text-gray-400">K-Means customer groups</p>
+              <p className="text-xs text-muted-foreground">K-Means customer groups</p>
             </div>
           </div>
 
@@ -1976,23 +1979,23 @@ function Overview({
                 return (
                   <div
                     key={segment.segment}
-                    className="rounded-xl border border-white/5 bg-white/[0.025] p-4"
+                    className="rounded-xl border border-border dark:border-white/5 bg-muted dark:bg-white/[0.025] p-4"
                   >
                     <div className="flex justify-between gap-4">
                       <div>
-                        <span className="font-medium text-gray-200">
+                        <span className="font-medium text-foreground">
                           {segment.segment}
                         </span>
-                        <p className="mt-1 text-xs text-gray-400">
+                        <p className="mt-1 text-xs text-muted-foreground">
                           {formatNumber(segment.count)} customers
                         </p>
                       </div>
-                      <span className="text-violet-300">
+                      <span className="text-violet-600 dark:text-violet-300">
                         {percentage.toFixed(2)}%
                       </span>
                     </div>
 
-                    <div className="mt-3 h-2 overflow-hidden rounded-full bg-white/5">
+                    <div className="mt-3 h-2 overflow-hidden rounded-full bg-muted dark:bg-white/5">
                       <div
                         className="h-full rounded-full bg-violet-500"
                         style={{
@@ -2010,11 +2013,11 @@ function Overview({
         <DashboardCard>
           <div className="flex items-center gap-3">
             <div className="rounded-xl bg-blue-500/10 p-3">
-              <Activity className="h-5 w-5 text-blue-400" />
+              <Activity className="h-5 w-5 text-blue-600 dark:text-blue-400" />
             </div>
             <div>
               <h3 className="font-semibold">Recent Activity</h3>
-              <p className="text-xs text-gray-400">Latest platform events</p>
+              <p className="text-xs text-muted-foreground">Latest platform events</p>
             </div>
           </div>
 
@@ -2031,20 +2034,20 @@ function Overview({
               {activities.map((item) => (
                 <div
                   key={item.id}
-                  className="flex gap-4 rounded-xl border border-white/5 bg-white/[0.025] p-4"
+                  className="flex gap-4 rounded-xl border border-border dark:border-white/5 bg-muted dark:bg-white/[0.025] p-4"
                 >
                   <div className="mt-1 flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-violet-500/20 bg-violet-500/10">
                     <ActivityTypeIcon type={item.type} />
                   </div>
 
                   <div className="min-w-0">
-                    <p className="text-sm font-medium text-gray-200">
+                    <p className="text-sm font-medium text-foreground">
                       {item.title}
                     </p>
-                    <p className="mt-1 text-xs leading-5 text-gray-400">
+                    <p className="mt-1 text-xs leading-5 text-muted-foreground">
                       {item.description}
                     </p>
-                    <p className="mt-2 text-xs leading-4 text-gray-400">
+                    <p className="mt-2 text-xs leading-4 text-muted-foreground">
                       {formatDateTime(item.timestamp)}
                     </p>
                   </div>
@@ -2059,11 +2062,11 @@ function Overview({
         <DashboardCard>
           <div className="flex items-start gap-4">
             <div className="rounded-xl bg-violet-500/10 p-3">
-              <Upload className="h-5 w-5 text-violet-400" />
+              <Upload className="h-5 w-5 text-violet-600 dark:text-violet-400" />
             </div>
             <div className="flex-1">
               <h3 className="font-semibold">Import Dataset</h3>
-              <p className="mt-1 text-xs text-gray-400">
+              <p className="mt-1 text-xs text-muted-foreground">
                 Upload a CSV dataset to refresh PostgreSQL analytics
               </p>
 
@@ -2083,7 +2086,7 @@ function Overview({
                   variant="outline"
                   disabled={uploading || validating}
                   onClick={() => fileInputRef.current?.click()}
-                  className="border-white/10 bg-white/5 text-white hover:bg-white/10"
+                  className="border-border dark:border-white/10 bg-muted dark:bg-white/5 text-foreground dark:text-white hover:bg-muted dark:hover:bg-white/10"
                 >
                   <Upload className="mr-2 h-4 w-4" />
                   Choose CSV
@@ -2094,7 +2097,7 @@ function Overview({
                   variant="outline"
                   disabled={!selectedFile || uploading || validating}
                   onClick={() => void handleValidateDataset()}
-                  className="border-white/10 bg-white/5 text-white hover:bg-white/10"
+                  className="border-border dark:border-white/10 bg-muted dark:bg-white/5 text-foreground dark:text-white hover:bg-muted dark:hover:bg-white/10"
                 >
                   {validating ? (
                     <Loader2 className="mr-2 h-4 w-4 animate-spin" />
@@ -2120,14 +2123,14 @@ function Overview({
               </div>
 
               {selectedFile && (
-                <p className="mt-3 text-xs text-gray-400">
+                <p className="mt-3 text-xs text-muted-foreground">
                   Selected: {selectedFile.name} ·{" "}
                   {formatFileSize(selectedFile.size)}
                 </p>
               )}
 
               {validationError && (
-                <div className="mt-4 rounded-xl border border-red-500/20 bg-red-500/[0.06] p-3 text-sm text-red-300">
+                <div className="mt-4 rounded-xl border border-red-500/20 bg-red-500/[0.06] p-3 text-sm text-red-600 dark:text-red-300">
                   {validationError}
                 </div>
               )}
@@ -2136,8 +2139,8 @@ function Overview({
                 <div
                   className={`mt-4 rounded-xl border p-3 text-sm ${
                     uploadSuccess
-                      ? "border-green-500/20 bg-green-500/[0.06] text-green-300"
-                      : "border-red-500/20 bg-red-500/[0.06] text-red-300"
+                      ? "border-green-500/20 bg-green-500/[0.06] text-green-700 dark:text-green-300"
+                      : "border-red-500/20 bg-red-500/[0.06] text-red-600 dark:text-red-300"
                   }`}
                 >
                   {uploadMessage}
@@ -2159,17 +2162,17 @@ function Overview({
         <DashboardCard>
           <div className="flex items-start gap-4">
             <div className="rounded-xl bg-green-500/10 p-3">
-              <Activity className="h-5 w-5 text-green-400" />
+              <Activity className="h-5 w-5 text-green-700 dark:text-green-400" />
             </div>
             <div>
               <h3 className="font-semibold">Data Pipeline</h3>
-              <p className="mt-2 text-sm leading-6 text-gray-400">
+              <p className="mt-2 text-sm leading-6 text-muted-foreground">
                 PostgreSQL transaction data powers the dashboard, while
                 Express routes coordinate the FastAPI machine-learning
                 services for customer intelligence and forecasting.
               </p>
 
-              <div className="mt-6 flex items-center gap-2 rounded-xl border border-green-500/10 bg-green-500/[0.05] p-3 text-sm text-green-400">
+              <div className="mt-6 flex items-center gap-2 rounded-xl border border-green-500/10 bg-green-500/[0.05] p-3 text-sm text-green-700 dark:text-green-400">
                 <span className="h-2 w-2 rounded-full bg-green-400" />
                 Core data pipeline operational
               </div>
@@ -2213,7 +2216,7 @@ function RevenueChart({
           </defs>
 
           <CartesianGrid
-            stroke="rgba(255,255,255,0.06)"
+            stroke="var(--chart-grid)"
             vertical={false}
           />
           <XAxis
@@ -2232,8 +2235,8 @@ function RevenueChart({
           />
           <Tooltip
             contentStyle={{
-              background: "#090d1d",
-              border: "1px solid rgba(255,255,255,.1)",
+              background: "var(--tooltip-bg)", color: "var(--foreground)",
+              border: "1px solid var(--tooltip-border)",
               borderRadius: "12px",
             }}
             formatter={(value, name) => {
@@ -2275,22 +2278,22 @@ function KpiCard({
 }) {
   const badgeClass =
     status === "positive"
-      ? "border-green-500/20 bg-green-500/10 text-green-400"
+      ? "border-green-500/20 bg-green-500/10 text-green-700 dark:text-green-400"
       : status === "negative"
-        ? "border-red-500/20 bg-red-500/10 text-red-400"
-        : "border-violet-500/20 bg-violet-500/10 text-violet-300";
+        ? "border-red-500/20 bg-red-500/10 text-red-600 dark:text-red-400"
+        : "border-violet-500/20 bg-violet-500/10 text-violet-600 dark:text-violet-300";
 
   return (
     <DashboardCard>
       <div className="flex items-start justify-between gap-4">
         <div className="flex h-11 w-11 items-center justify-center rounded-xl border border-violet-500/20 bg-violet-500/10">
-          <Icon className="h-5 w-5 text-violet-400" />
+          <Icon className="h-5 w-5 text-violet-600 dark:text-violet-400" />
         </div>
         <span className={`rounded-full border px-2.5 py-1 text-[11px] sm:text-xs ${badgeClass}`}>
           {badge}
         </span>
       </div>
-      <p className="mt-6 text-sm text-gray-400">{title}</p>
+      <p className="mt-6 text-sm text-muted-foreground">{title}</p>
       <p className="mt-2 text-2xl font-semibold tracking-tight">{value}</p>
     </DashboardCard>
   );
@@ -2326,20 +2329,20 @@ function NotificationDropdown({
     <div
       role="dialog"
       aria-label="Notifications"
-      className="fixed inset-x-3 top-[4.75rem] z-50 flex max-h-[calc(100dvh-6rem)] flex-col overflow-hidden rounded-2xl border border-white/10 bg-[#090d1d]/[0.98] shadow-2xl shadow-black/50 backdrop-blur-2xl sm:absolute sm:right-0 sm:top-12 sm:inset-x-auto sm:w-[390px] sm:max-h-[min(70vh,560px)]"
+      className="fixed inset-x-3 top-[4.75rem] z-50 flex max-h-[calc(100dvh-6rem)] flex-col overflow-hidden rounded-2xl border border-border dark:border-white/10 bg-card/[0.98] shadow-2xl shadow-black/50 backdrop-blur-2xl sm:absolute sm:right-0 sm:top-12 sm:inset-x-auto sm:w-[390px] sm:max-h-[min(70vh,560px)]"
     >
-      <div className="shrink-0 border-b border-white/10 px-4 py-3.5">
+      <div className="shrink-0 border-b border-border dark:border-white/10 px-4 py-3.5">
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0">
             <div className="flex items-center gap-2">
-              <h3 className="text-sm font-semibold text-white">Notifications</h3>
+              <h3 className="text-sm font-semibold text-foreground dark:text-white">Notifications</h3>
               {unreadCount > 0 && (
-                <span className="rounded-full border border-violet-500/20 bg-violet-500/10 px-2 py-0.5 text-[10px] font-semibold sm:text-[11px] text-violet-300">
+                <span className="rounded-full border border-violet-500/20 bg-violet-500/10 px-2 py-0.5 text-[10px] font-semibold sm:text-[11px] text-violet-600 dark:text-violet-300">
                   {unreadCount} new
                 </span>
               )}
             </div>
-            <p className="mt-1 text-[11px] text-gray-400 sm:text-xs">
+            <p className="mt-1 text-[11px] text-muted-foreground sm:text-xs">
               {unreadCount > 0
                 ? `${unreadCount} unread · ${notificationCountLabel}`
                 : notifications.length > 0
@@ -2353,7 +2356,7 @@ function NotificationDropdown({
               type="button"
               onClick={onRefresh}
               disabled={loading || actionId !== null}
-              className="rounded-lg p-2 text-gray-400 transition hover:bg-white/5 hover:text-white disabled:cursor-not-allowed disabled:opacity-40"
+              className="rounded-lg p-2 text-muted-foreground transition hover:bg-muted dark:hover:bg-white/5 hover:text-foreground dark:hover:text-white disabled:cursor-not-allowed disabled:opacity-40"
               title="Refresh notifications"
               aria-label="Refresh notifications"
             >
@@ -2364,7 +2367,7 @@ function NotificationDropdown({
                 type="button"
                 onClick={onMarkAllRead}
                 disabled={actionId === "all" || loading}
-                className="rounded-lg border border-violet-500/10 bg-violet-500/[0.04] px-2.5 py-1.5 text-[11px] font-medium text-violet-300 transition hover:border-violet-500/20 hover:bg-violet-500/10 hover:text-violet-200 disabled:cursor-not-allowed disabled:opacity-50"
+                className="rounded-lg border border-violet-500/10 bg-violet-500/[0.04] px-2.5 py-1.5 text-[11px] font-medium text-violet-600 dark:text-violet-300 transition hover:border-violet-500/20 hover:bg-violet-500/10 hover:text-violet-600 dark:hover:text-violet-200 disabled:cursor-not-allowed disabled:opacity-50"
               >
                 {actionId === "all" ? "Updating..." : "Mark all read"}
               </button>
@@ -2378,14 +2381,14 @@ function NotificationDropdown({
           <div className="flex items-start gap-2">
             <div className="mt-0.5 h-1.5 w-1.5 shrink-0 rounded-full bg-red-400" />
             <div className="min-w-0 flex-1">
-              <p className="text-xs font-medium text-red-300">Couldn't load notifications</p>
-              <p className="mt-1 text-[11px] leading-4 text-red-300/80 sm:text-xs">{error}</p>
+              <p className="text-xs font-medium text-red-600 dark:text-red-300">Couldn't load notifications</p>
+              <p className="mt-1 text-[11px] leading-4 text-red-600/80 dark:text-red-300/80 sm:text-xs">{error}</p>
             </div>
             <button
               type="button"
               onClick={onRefresh}
               disabled={loading}
-              className="shrink-0 rounded-md px-2 py-1 text-[10px] font-medium text-red-200 sm:text-[11px] transition hover:bg-red-500/10 disabled:opacity-50"
+              className="shrink-0 rounded-md px-2 py-1 text-[10px] font-medium text-red-600 dark:text-red-200 sm:text-[11px] transition hover:bg-red-500/10 disabled:opacity-50"
             >
               Retry
             </button>
@@ -2399,15 +2402,15 @@ function NotificationDropdown({
             {[0, 1, 2].map((item) => (
               <div
                 key={item}
-                className="animate-pulse rounded-xl border border-white/5 bg-white/[0.025] p-3"
+                className="animate-pulse rounded-xl border border-border dark:border-white/5 bg-muted dark:bg-white/[0.025] p-3"
               >
                 <div className="flex gap-3">
-                  <div className="h-8 w-8 shrink-0 rounded-lg bg-white/10" />
+                  <div className="h-8 w-8 shrink-0 rounded-lg bg-muted dark:bg-white/10" />
                   <div className="min-w-0 flex-1 space-y-2">
-                    <div className="h-3 w-3/5 rounded bg-white/10" />
-                    <div className="h-2.5 w-full rounded bg-white/5" />
-                    <div className="h-2.5 w-4/5 rounded bg-white/5" />
-                    <div className="h-2 w-1/3 rounded bg-white/5" />
+                    <div className="h-3 w-3/5 rounded bg-muted dark:bg-white/10" />
+                    <div className="h-2.5 w-full rounded bg-muted dark:bg-white/5" />
+                    <div className="h-2.5 w-4/5 rounded bg-muted dark:bg-white/5" />
+                    <div className="h-2 w-1/3 rounded bg-muted dark:bg-white/5" />
                   </div>
                 </div>
               </div>
@@ -2416,17 +2419,17 @@ function NotificationDropdown({
         ) : notifications.length === 0 ? (
           <div className="flex min-h-[300px] flex-col items-center justify-center px-6 py-12 text-center">
             <div className="flex h-14 w-14 items-center justify-center rounded-2xl border border-violet-500/10 bg-violet-500/[0.06]">
-              <Bell className="h-6 w-6 text-violet-400/70" />
+              <Bell className="h-6 w-6 text-violet-600/70 dark:text-violet-400/70" />
             </div>
-            <p className="mt-4 text-sm font-semibold text-gray-200">You're all caught up</p>
-            <p className="mt-1.5 max-w-[250px] text-xs leading-5 text-gray-400">
+            <p className="mt-4 text-sm font-semibold text-foreground">You're all caught up</p>
+            <p className="mt-1.5 max-w-[250px] text-xs leading-5 text-muted-foreground">
               There are no notifications right now. New forecast risks and recommendations will appear here.
             </p>
             <button
               type="button"
               onClick={onRefresh}
               disabled={loading}
-              className="mt-4 inline-flex items-center gap-1.5 rounded-lg border border-white/10 bg-white/[0.03] px-3 py-2 text-[11px] font-medium text-gray-400 sm:text-xs transition hover:border-violet-500/20 hover:bg-violet-500/[0.06] hover:text-gray-200 disabled:opacity-50"
+              className="mt-4 inline-flex items-center gap-1.5 rounded-lg border border-border dark:border-white/10 bg-muted dark:bg-white/[0.03] px-3 py-2 text-[11px] font-medium text-muted-foreground sm:text-xs transition hover:border-violet-500/20 hover:bg-violet-500/[0.06] hover:text-foreground disabled:opacity-50"
             >
               <RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} />
               Check again
@@ -2443,7 +2446,7 @@ function NotificationDropdown({
                   key={notification.id}
                   className={`group relative rounded-xl border p-3 transition ${
                     notification.read
-                      ? "border-transparent bg-transparent opacity-80 hover:border-white/5 hover:bg-white/[0.035] hover:opacity-100"
+                      ? "border-transparent bg-transparent opacity-80 hover:border-border dark:hover:border-white/5 hover:bg-muted dark:hover:bg-white/[0.035] hover:opacity-100"
                       : "border-violet-500/15 bg-violet-500/[0.045] shadow-sm shadow-violet-950/10 hover:border-violet-500/25 hover:bg-violet-500/[0.065]"
                   }`}
                 >
@@ -2458,8 +2461,8 @@ function NotificationDropdown({
                     <div
                       className={`mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border ${
                         notification.read
-                          ? "border-white/5 bg-white/[0.03] text-gray-400"
-                          : `${priorityClass} border-white/5`
+                          ? "border-border dark:border-white/5 bg-muted dark:bg-white/[0.03] text-muted-foreground"
+                          : `${priorityClass} border-border dark:border-white/5`
                       }`}
                     >
                       <Bell className="h-4 w-4" />
@@ -2471,24 +2474,24 @@ function NotificationDropdown({
                           <p
                             className={`break-words text-sm leading-5 ${
                               notification.read
-                                ? "font-medium text-gray-400"
-                                : "font-semibold text-gray-100"
+                                ? "font-medium text-muted-foreground"
+                                : "font-semibold text-foreground"
                             }`}
                           >
                             {notification.title}
                           </p>
                           <div className="mt-1 flex items-center gap-1.5">
                             {!notification.read ? (
-                              <span className="rounded-full bg-violet-500/10 px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-wide text-violet-300">
+                              <span className="rounded-full bg-violet-500/10 px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-wide text-violet-600 dark:text-violet-300">
                                 Unread
                               </span>
                             ) : (
-                              <span className="text-[9px] font-medium uppercase tracking-wide text-gray-400">
+                              <span className="text-[9px] font-medium uppercase tracking-wide text-muted-foreground">
                                 Read
                               </span>
                             )}
                             {notification.priority && (
-                              <span className="text-[9px] font-medium capitalize text-gray-400">
+                              <span className="text-[9px] font-medium capitalize text-muted-foreground">
                                 {notification.priority} priority
                               </span>
                             )}
@@ -2503,12 +2506,12 @@ function NotificationDropdown({
                         )}
                       </div>
 
-                      <p className="mt-2 break-words text-xs leading-5 text-gray-400">
+                      <p className="mt-2 break-words text-xs leading-5 text-muted-foreground">
                         {notification.message}
                       </p>
 
                       <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2">
-                        <span className="flex items-center gap-1 text-[10px] text-gray-400">
+                        <span className="flex items-center gap-1 text-[10px] text-muted-foreground">
                           <Clock className="h-3 w-3" />
                           {formatDateTime(notification.createdAt)}
                         </span>
@@ -2519,7 +2522,7 @@ function NotificationDropdown({
                               type="button"
                               onClick={() => onMarkRead(notification.id)}
                               disabled={busy}
-                              className="rounded-md border border-transparent p-1.5 text-gray-400 transition hover:border-green-500/10 hover:bg-green-500/10 hover:text-green-300 disabled:cursor-not-allowed disabled:opacity-50"
+                              className="rounded-md border border-transparent p-1.5 text-muted-foreground transition hover:border-green-500/10 hover:bg-green-500/10 hover:text-green-600 dark:hover:text-green-300 disabled:cursor-not-allowed disabled:opacity-50"
                               title="Mark as read"
                               aria-label={`Mark ${notification.title} as read`}
                             >
@@ -2530,7 +2533,7 @@ function NotificationDropdown({
                             type="button"
                             onClick={() => onDelete(notification.id)}
                             disabled={busy}
-                            className="rounded-md border border-transparent p-1.5 text-gray-400 transition hover:border-red-500/10 hover:bg-red-500/10 hover:text-red-300 disabled:cursor-not-allowed disabled:opacity-50"
+                            className="rounded-md border border-transparent p-1.5 text-muted-foreground transition hover:border-red-500/10 hover:bg-red-500/10 hover:text-red-600 dark:hover:text-red-300 disabled:cursor-not-allowed disabled:opacity-50"
                             title="Delete notification"
                             aria-label={`Delete ${notification.title}`}
                           >
@@ -2558,11 +2561,11 @@ function getNotificationPriorityClass(priority: string) {
   switch (priority.toLowerCase()) {
     case "critical":
     case "high":
-      return "bg-red-500/10 text-red-400";
+      return "bg-red-500/10 text-red-600 dark:text-red-400";
     case "medium":
-      return "bg-amber-500/10 text-amber-400";
+      return "bg-amber-500/10 text-amber-700 dark:text-amber-400";
     default:
-      return "bg-violet-500/10 text-violet-400";
+      return "bg-violet-500/10 text-violet-600 dark:text-violet-400";
   }
 }
 
@@ -2575,7 +2578,7 @@ function DashboardCard({
 }) {
   return (
     <div
-      className={`rounded-2xl border border-white/10 bg-white/[0.035] p-5 shadow-[0_20px_70px_rgba(0,0,0,.2)] backdrop-blur-xl md:p-6 ${className}`}
+      className={`rounded-2xl border border-border dark:border-white/10 bg-muted dark:bg-white/[0.035] p-5 shadow-[0_20px_70px_rgba(0,0,0,.2)] backdrop-blur-xl md:p-6 ${className}`}
     >
       {children}
     </div>
@@ -2584,9 +2587,9 @@ function DashboardCard({
 
 function InfoRow({ label, value }: { label: string; value: string }) {
   return (
-    <div className="flex items-center justify-between gap-4 border-b border-white/5 pb-4 last:border-0 last:pb-0">
-      <span className="text-sm text-gray-400">{label}</span>
-      <span className="text-sm font-medium text-gray-200">{value}</span>
+    <div className="flex items-center justify-between gap-4 border-b border-border dark:border-white/5 pb-4 last:border-0 last:pb-0">
+      <span className="text-sm text-muted-foreground">{label}</span>
+      <span className="text-sm font-medium text-foreground">{value}</span>
     </div>
   );
 }
@@ -2595,8 +2598,8 @@ function SectionLoading({ text }: { text: string }) {
   return (
     <div className="flex min-h-[180px] items-center justify-center">
       <div className="text-center">
-        <Loader2 className="mx-auto h-6 w-6 animate-spin text-violet-400" />
-        <p className="mt-3 text-sm text-gray-400">{text}</p>
+        <Loader2 className="mx-auto h-6 w-6 animate-spin text-violet-600 dark:text-violet-400" />
+        <p className="mt-3 text-sm text-muted-foreground">{text}</p>
       </div>
     </div>
   );
@@ -2612,11 +2615,11 @@ function EmptyState({
   description: string;
 }) {
   return (
-    <div className="mt-6 flex min-h-[180px] items-center justify-center rounded-xl border border-dashed border-white/10 bg-white/[0.015] p-6">
+    <div className="mt-6 flex min-h-[180px] items-center justify-center rounded-xl border border-dashed border-border dark:border-white/10 bg-muted dark:bg-white/[0.015] p-6">
       <div className="max-w-sm text-center">
-        <Icon className="mx-auto h-8 w-8 text-gray-400" />
-        <p className="mt-4 font-medium text-gray-300">{title}</p>
-        <p className="mt-2 text-xs leading-5 text-gray-400">{description}</p>
+        <Icon className="mx-auto h-8 w-8 text-muted-foreground" />
+        <p className="mt-4 font-medium text-foreground/80">{title}</p>
+        <p className="mt-2 text-xs leading-5 text-muted-foreground">{description}</p>
       </div>
     </div>
   );
@@ -2627,10 +2630,10 @@ function StatusBadge({ status }: { status: string }) {
 
   const className =
     normalized === "completed"
-      ? "border-green-500/20 bg-green-500/10 text-green-400"
+      ? "border-green-500/20 bg-green-500/10 text-green-700 dark:text-green-400"
       : normalized === "cancelled"
-        ? "border-red-500/20 bg-red-500/10 text-red-400"
-        : "border-yellow-500/20 bg-yellow-500/10 text-yellow-300";
+        ? "border-red-500/20 bg-red-500/10 text-red-600 dark:text-red-400"
+        : "border-yellow-500/20 bg-yellow-500/10 text-yellow-700 dark:text-yellow-300";
 
   return (
     <span
@@ -2644,17 +2647,17 @@ function StatusBadge({ status }: { status: string }) {
 function ActivityTypeIcon({ type }: { type: string }) {
   switch (type?.trim().toLowerCase()) {
     case "dataset":
-      return <Upload className="h-4 w-4 text-violet-400" />;
+      return <Upload className="h-4 w-4 text-violet-600 dark:text-violet-400" />;
     case "order":
-      return <ShoppingBasket className="h-4 w-4 text-blue-400" />;
+      return <ShoppingBasket className="h-4 w-4 text-blue-600 dark:text-blue-400" />;
     case "segmentation":
-      return <Users className="h-4 w-4 text-violet-400" />;
+      return <Users className="h-4 w-4 text-violet-600 dark:text-violet-400" />;
     case "churn":
-      return <HeartCrack className="h-4 w-4 text-red-400" />;
+      return <HeartCrack className="h-4 w-4 text-red-600 dark:text-red-400" />;
     case "forecast":
-      return <TrendingUp className="h-4 w-4 text-green-400" />;
+      return <TrendingUp className="h-4 w-4 text-green-700 dark:text-green-400" />;
     default:
-      return <Activity className="h-4 w-4 text-gray-400" />;
+      return <Activity className="h-4 w-4 text-muted-foreground" />;
   }
 }
 
@@ -2769,14 +2772,14 @@ function SegmentationModule({
     >
       <div className="flex flex-col justify-between gap-5 xl:flex-row xl:items-end">
         <div>
-          <div className="mb-3 flex items-center gap-2 text-sm text-violet-400">
+          <div className="mb-3 flex items-center gap-2 text-sm text-violet-600 dark:text-violet-400">
             <BrainCircuit className="h-4 w-4" />
             Machine Learning Analytics
           </div>
           <h2 className="text-3xl font-semibold md:text-4xl">
             Customer Segmentation
           </h2>
-          <p className="mt-2 max-w-3xl text-gray-400">
+          <p className="mt-2 max-w-3xl text-muted-foreground">
             Run K-Means over customer RFM-style behavioral features and persist
             the resulting customer groups through the analytics pipeline.
           </p>
@@ -2804,13 +2807,13 @@ function SegmentationModule({
       </div>
 
       {error && (
-        <div className="mt-6 flex items-start justify-between gap-4 rounded-xl border border-red-500/20 bg-red-500/[0.06] p-4 text-sm text-red-300">
+        <div className="mt-6 flex items-start justify-between gap-4 rounded-xl border border-red-500/20 bg-red-500/[0.06] p-4 text-sm text-red-600 dark:text-red-300">
           <span>{error}</span>
           <button
             type="button"
             disabled={running}
             onClick={() => void runSegmentation()}
-            className="shrink-0 font-medium text-red-200 hover:text-white disabled:opacity-50"
+            className="shrink-0 font-medium text-red-600 dark:text-red-200 hover:text-foreground dark:hover:text-white disabled:opacity-50"
           >
             Try Again
           </button>
@@ -2818,7 +2821,7 @@ function SegmentationModule({
       )}
 
       {message && !error && (
-        <div className="mt-6 rounded-xl border border-green-500/20 bg-green-500/[0.06] p-4 text-sm text-green-300">
+        <div className="mt-6 rounded-xl border border-green-500/20 bg-green-500/[0.06] p-4 text-sm text-green-700 dark:text-green-300">
           {message}
         </div>
       )}
@@ -2859,11 +2862,11 @@ function SegmentationModule({
           <div className="flex items-center justify-between gap-4">
             <div className="flex items-center gap-3">
               <div className="rounded-xl bg-violet-500/10 p-3">
-                <Users className="h-5 w-5 text-violet-400" />
+                <Users className="h-5 w-5 text-violet-600 dark:text-violet-400" />
               </div>
               <div>
                 <h3 className="font-semibold">Segment Distribution</h3>
-                <p className="text-xs text-gray-400">
+                <p className="text-xs text-muted-foreground">
                   Latest persisted assignment for each customer
                 </p>
               </div>
@@ -2872,7 +2875,7 @@ function SegmentationModule({
               type="button"
               disabled={loading || running}
               onClick={() => void loadDistribution()}
-              className="flex h-9 w-9 items-center justify-center rounded-lg border border-white/10 bg-white/5 text-gray-400 transition hover:text-white disabled:opacity-50"
+              className="flex h-9 w-9 items-center justify-center rounded-lg border border-border dark:border-white/10 bg-muted dark:bg-white/5 text-muted-foreground transition hover:text-foreground dark:hover:text-white disabled:opacity-50"
               aria-label="Refresh segmentation results"
             >
               <RefreshCw className={`h-4 w-4 ${loading ? "animate-spin" : ""}`} />
@@ -2884,11 +2887,11 @@ function SegmentationModule({
           ) : !hasResults ? (
             <div className="mt-6 flex min-h-[300px] items-center justify-center rounded-xl border border-dashed border-violet-500/20 bg-violet-500/[0.025] p-8">
               <div className="max-w-md text-center">
-                <Network className="mx-auto h-10 w-10 text-violet-400/60" />
-                <p className="mt-5 font-medium text-gray-200">
+                <Network className="mx-auto h-10 w-10 text-violet-600/60 dark:text-violet-400/60" />
+                <p className="mt-5 font-medium text-foreground">
                   Segmentation not run yet
                 </p>
-                <p className="mt-2 text-sm leading-6 text-gray-400">
+                <p className="mt-2 text-sm leading-6 text-muted-foreground">
                   Run K-Means to calculate customer groups and populate this
                   dashboard from the persisted segmentation results.
                 </p>
@@ -2915,23 +2918,23 @@ function SegmentationModule({
                 return (
                   <div
                     key={segment.segment}
-                    className="rounded-xl border border-white/5 bg-white/[0.025] p-5"
+                    className="rounded-xl border border-border dark:border-white/5 bg-muted dark:bg-white/[0.025] p-5"
                   >
                     <div className="flex items-center justify-between gap-5">
                       <div>
-                        <p className="font-medium text-gray-200">
+                        <p className="font-medium text-foreground">
                           {segment.segment}
                         </p>
-                        <p className="mt-1 text-xs text-gray-400">
+                        <p className="mt-1 text-xs text-muted-foreground">
                           {formatNumber(segment.count)} customer
                           {segment.count === 1 ? "" : "s"}
                         </p>
                       </div>
-                      <p className="text-lg font-semibold text-violet-300">
+                      <p className="text-lg font-semibold text-violet-600 dark:text-violet-300">
                         {percentage.toFixed(2)}%
                       </p>
                     </div>
-                    <div className="mt-4 h-2.5 overflow-hidden rounded-full bg-white/5">
+                    <div className="mt-4 h-2.5 overflow-hidden rounded-full bg-muted dark:bg-white/5">
                       <motion.div
                         initial={{ width: 0 }}
                         animate={{
@@ -2951,11 +2954,11 @@ function SegmentationModule({
         <DashboardCard>
           <div className="flex items-center gap-3">
             <div className="rounded-xl bg-blue-500/10 p-3">
-              <BrainCircuit className="h-5 w-5 text-blue-400" />
+              <BrainCircuit className="h-5 w-5 text-blue-600 dark:text-blue-400" />
             </div>
             <div>
               <h3 className="font-semibold">ML Pipeline</h3>
-              <p className="text-xs text-gray-400">Express → FastAPI</p>
+              <p className="text-xs text-muted-foreground">Express → FastAPI</p>
             </div>
           </div>
 
@@ -2975,8 +2978,8 @@ function SegmentationModule({
             />
           </div>
 
-          <div className="mt-6 rounded-xl border border-white/5 bg-white/[0.025] p-4">
-            <p className="text-xs font-medium uppercase tracking-wider text-gray-400">
+          <div className="mt-6 rounded-xl border border-border dark:border-white/5 bg-muted dark:bg-white/[0.025] p-4">
+            <p className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
               Feature Pipeline
             </p>
             <div className="mt-3 flex flex-wrap gap-2">
@@ -2986,7 +2989,7 @@ function SegmentationModule({
               ).map((feature) => (
                 <span
                   key={feature}
-                  className="rounded-lg border border-violet-500/20 bg-violet-500/10 px-2.5 py-1.5 text-xs text-violet-300"
+                  className="rounded-lg border border-violet-500/20 bg-violet-500/10 px-2.5 py-1.5 text-xs text-violet-600 dark:text-violet-300"
                 >
                   {feature}
                 </span>
@@ -2994,7 +2997,7 @@ function SegmentationModule({
             </div>
           </div>
 
-          <div className="mt-5 rounded-xl border border-blue-500/10 bg-blue-500/[0.05] p-4 text-xs leading-5 text-gray-400">
+          <div className="mt-5 rounded-xl border border-blue-500/10 bg-blue-500/[0.05] p-4 text-xs leading-5 text-muted-foreground">
             Express owns authentication, Prisma queries and persistence. The
             FastAPI service performs preprocessing and K-Means computation.
           </div>
@@ -3123,13 +3126,13 @@ function ChurnPredictionModule({
     >
       <div className="flex flex-col justify-between gap-5 xl:flex-row xl:items-end">
         <div>
-          <div className="mb-3 flex items-center gap-2 text-sm text-violet-400">
+          <div className="mb-3 flex items-center gap-2 text-sm text-violet-600 dark:text-violet-400">
             <BrainCircuit className="h-4 w-4" /> Machine Learning Analytics
           </div>
           <h2 className="text-3xl font-semibold md:text-4xl">
             Churn Prediction
           </h2>
-          <p className="mt-2 max-w-3xl text-gray-400">
+          <p className="mt-2 max-w-3xl text-muted-foreground">
             Predict customer churn risk through the FastAPI machine-learning
             pipeline and identify customers requiring retention action.
           </p>
@@ -3154,12 +3157,12 @@ function ChurnPredictionModule({
       </div>
 
       {error && (
-        <div className="mt-6 rounded-xl border border-red-500/20 bg-red-500/[0.06] p-4 text-sm text-red-300">
+        <div className="mt-6 rounded-xl border border-red-500/20 bg-red-500/[0.06] p-4 text-sm text-red-600 dark:text-red-300">
           {error}
         </div>
       )}
       {message && !error && (
-        <div className="mt-6 rounded-xl border border-green-500/20 bg-green-500/[0.06] p-4 text-sm text-green-300">
+        <div className="mt-6 rounded-xl border border-green-500/20 bg-green-500/[0.06] p-4 text-sm text-green-700 dark:text-green-300">
           {message}
         </div>
       )}
@@ -3198,7 +3201,7 @@ function ChurnPredictionModule({
       <div className="mt-6 grid gap-5 xl:grid-cols-[0.72fr_1.28fr]">
         <DashboardCard>
           <h3 className="font-semibold">Risk Distribution</h3>
-          <p className="mt-1 text-xs text-gray-400">
+          <p className="mt-1 text-xs text-muted-foreground">
             Current customer churn classification
           </p>
           {loading ? (
@@ -3222,18 +3225,18 @@ function ChurnPredictionModule({
                 return (
                   <div
                     key={String(label)}
-                    className="rounded-xl border border-white/5 bg-white/[0.025] p-4"
+                    className="rounded-xl border border-border dark:border-white/5 bg-muted dark:bg-white/[0.025] p-4"
                   >
                     <div className="flex justify-between">
                       <span>{label}</span>
-                      <span className="text-violet-300">
+                      <span className="text-violet-600 dark:text-violet-300">
                         {pct.toFixed(2)}%
                       </span>
                     </div>
-                    <p className="mt-1 text-xs text-gray-400">
+                    <p className="mt-1 text-xs text-muted-foreground">
                       {formatNumber(n)} customers
                     </p>
-                    <div className="mt-3 h-2 overflow-hidden rounded-full bg-white/5">
+                    <div className="mt-3 h-2 overflow-hidden rounded-full bg-muted dark:bg-white/5">
                       <div
                         className="h-full rounded-full bg-violet-500"
                         style={{ width: `${Math.min(100, pct)}%` }}
@@ -3244,7 +3247,7 @@ function ChurnPredictionModule({
               })}
             </div>
           )}
-          <div className="mt-6 space-y-4 rounded-xl border border-white/5 bg-white/[0.025] p-4">
+          <div className="mt-6 space-y-4 rounded-xl border border-border dark:border-white/5 bg-muted dark:bg-white/[0.025] p-4">
             <InfoRow label="Model" value={model} />
             <InfoRow
               label="Status"
@@ -3263,7 +3266,7 @@ function ChurnPredictionModule({
           <div className="flex items-center justify-between gap-4">
             <div>
               <h3 className="font-semibold">Highest Risk Customers</h3>
-              <p className="mt-1 text-xs text-gray-400">
+              <p className="mt-1 text-xs text-muted-foreground">
                 Ordered by predicted churn probability
               </p>
             </div>
@@ -3292,7 +3295,7 @@ function ChurnPredictionModule({
                 type="button"
                 onClick={() => void loadChurn()}
                 disabled={loading || running}
-                className="flex h-9 w-9 items-center justify-center rounded-lg border border-white/10 bg-white/5 text-gray-400"
+                className="flex h-9 w-9 items-center justify-center rounded-lg border border-border dark:border-white/10 bg-muted dark:bg-white/5 text-muted-foreground"
               >
                 <RefreshCw
                   className={`h-4 w-4 ${loading ? "animate-spin" : ""}`}
@@ -3312,7 +3315,7 @@ function ChurnPredictionModule({
             <div className="mt-6 dashboard-table-scroll touch-pan-x overflow-x-auto rounded-lg">
               <table className="w-full min-w-[650px] text-left text-sm">
                 <thead>
-                  <tr className="border-b border-white/10 text-xs uppercase tracking-wider text-gray-400">
+                  <tr className="border-b border-border dark:border-white/10 text-xs uppercase tracking-wider text-muted-foreground">
                     <th className="pb-4">Customer</th>
                     <th className="pb-4">Segment</th>
                     <th className="pb-4 text-right">Probability</th>
@@ -3324,25 +3327,25 @@ function ChurnPredictionModule({
                     const r = risk(c);
                     const cls =
                       r === "high"
-                        ? "text-red-300"
+                        ? "text-red-600 dark:text-red-300"
                         : r === "medium"
-                          ? "text-yellow-300"
-                          : "text-green-300";
+                          ? "text-yellow-700 dark:text-yellow-300"
+                          : "text-green-700 dark:text-green-300";
 
                     return (
                       <tr
                         key={c.id ?? c.customerId ?? c.email ?? i}
-                        className="border-b border-white/5"
+                        className="border-b border-border dark:border-white/5"
                       >
                         <td className="py-4">
-                          <p className="font-medium text-gray-200">
+                          <p className="font-medium text-foreground">
                             {c.name || c.customerId || `Customer ${i + 1}`}
                           </p>
-                          <p className="mt-1 text-xs text-gray-400">
+                          <p className="mt-1 text-xs text-muted-foreground">
                             {c.email || c.customerId || ""}
                           </p>
                         </td>
-                        <td className="py-4 text-gray-400">
+                        <td className="py-4 text-muted-foreground">
                           {c.segment || "—"}
                         </td>
                         <td className="py-4 text-right">
@@ -3525,13 +3528,13 @@ function CLVPredictionModule({
     >
       <div className="flex flex-col justify-between gap-5 xl:flex-row xl:items-end">
         <div>
-          <div className="mb-3 flex items-center gap-2 text-sm text-violet-400">
+          <div className="mb-3 flex items-center gap-2 text-sm text-violet-600 dark:text-violet-400">
             <BrainCircuit className="h-4 w-4" /> Machine Learning Analytics
           </div>
           <h2 className="text-3xl font-semibold md:text-4xl">
             Customer Lifetime Value
           </h2>
-          <p className="mt-2 max-w-3xl text-gray-400">
+          <p className="mt-2 max-w-3xl text-muted-foreground">
             Estimate long-term customer value through the FastAPI prediction
             pipeline and identify customers with the greatest projected
             revenue contribution.
@@ -3559,12 +3562,12 @@ function CLVPredictionModule({
       </div>
 
       {error && (
-        <div className="mt-6 rounded-xl border border-red-500/20 bg-red-500/[0.06] p-4 text-sm text-red-300">
+        <div className="mt-6 rounded-xl border border-red-500/20 bg-red-500/[0.06] p-4 text-sm text-red-600 dark:text-red-300">
           {error}
         </div>
       )}
       {message && !error && (
-        <div className="mt-6 rounded-xl border border-green-500/20 bg-green-500/[0.06] p-4 text-sm text-green-300">
+        <div className="mt-6 rounded-xl border border-green-500/20 bg-green-500/[0.06] p-4 text-sm text-green-700 dark:text-green-300">
           {message}
         </div>
       )}
@@ -3603,7 +3606,7 @@ function CLVPredictionModule({
       <div className="mt-6 grid gap-5 xl:grid-cols-[0.72fr_1.28fr]">
         <DashboardCard>
           <h3 className="font-semibold">CLV Summary</h3>
-          <p className="mt-1 text-xs text-gray-400">
+          <p className="mt-1 text-xs text-muted-foreground">
             Latest persisted lifetime-value prediction
           </p>
           {loading ? (
@@ -3644,7 +3647,7 @@ function CLVPredictionModule({
               </div>
               {highest && (
                 <div className="mt-6 rounded-xl border border-violet-500/20 bg-violet-500/[0.06] p-5">
-                  <p className="text-xs uppercase tracking-wider text-violet-300">
+                  <p className="text-xs uppercase tracking-wider text-violet-600 dark:text-violet-300">
                     Highest Value Customer
                   </p>
                   <p className="mt-3 font-medium">
@@ -3653,11 +3656,11 @@ function CLVPredictionModule({
                       `Customer ${highest.id ?? ""}`}
                   </p>
                   {highest.email && (
-                    <p className="mt-1 text-xs text-gray-400">
+                    <p className="mt-1 text-xs text-muted-foreground">
                       {highest.email}
                     </p>
                   )}
-                  <p className="mt-4 text-2xl font-semibold text-green-400">
+                  <p className="mt-4 text-2xl font-semibold text-green-700 dark:text-green-400">
                     {formatIndianCurrency(valueOf(highest))}
                   </p>
                 </div>
@@ -3670,7 +3673,7 @@ function CLVPredictionModule({
           <div className="flex items-center justify-between gap-4">
             <div>
               <h3 className="font-semibold">Highest Value Customers</h3>
-              <p className="mt-1 text-xs text-gray-400">
+              <p className="mt-1 text-xs text-muted-foreground">
                 Ordered by predicted customer lifetime value
               </p>
             </div>
@@ -3699,7 +3702,7 @@ function CLVPredictionModule({
                 type="button"
                 onClick={() => void loadCLV()}
                 disabled={loading || running}
-                className="flex h-9 w-9 items-center justify-center rounded-lg border border-white/10 bg-white/5 text-gray-400"
+                className="flex h-9 w-9 items-center justify-center rounded-lg border border-border dark:border-white/10 bg-muted dark:bg-white/5 text-muted-foreground"
               >
                 <RefreshCw
                   className={`h-4 w-4 ${loading ? "animate-spin" : ""}`}
@@ -3719,7 +3722,7 @@ function CLVPredictionModule({
             <div className="mt-6 dashboard-table-scroll touch-pan-x overflow-x-auto rounded-lg">
               <table className="w-full min-w-[760px] text-left text-sm">
                 <thead>
-                  <tr className="border-b border-white/10 text-xs uppercase tracking-wider text-gray-400">
+                  <tr className="border-b border-border dark:border-white/10 text-xs uppercase tracking-wider text-muted-foreground">
                     <th className="pb-4">Customer</th>
                     <th className="pb-4">Segment</th>
                     <th className="pb-4 text-right">Predicted CLV</th>
@@ -3730,23 +3733,23 @@ function CLVPredictionModule({
                   {sorted.map((c, i) => (
                     <tr
                       key={String(c.id ?? c.customerId ?? c.email ?? i)}
-                      className="border-b border-white/5"
+                      className="border-b border-border dark:border-white/5"
                     >
                       <td className="py-4">
-                        <p className="font-medium text-gray-200">
+                        <p className="font-medium text-foreground">
                           {c.name || c.customerId || `Customer ${c.id ?? i + 1}`}
                         </p>
-                        <p className="mt-1 text-xs text-gray-400">
+                        <p className="mt-1 text-xs text-muted-foreground">
                           {c.email || c.customerId || ""}
                         </p>
                       </td>
-                      <td className="py-4 text-gray-400">
+                      <td className="py-4 text-muted-foreground">
                         {c.segment || "Unassigned"}
                       </td>
-                      <td className="py-4 text-right font-medium text-green-400">
+                      <td className="py-4 text-right font-medium text-green-700 dark:text-green-400">
                         {formatIndianCurrency(valueOf(c))}
                       </td>
-                      <td className="py-4 text-right text-violet-300">
+                      <td className="py-4 text-right text-violet-600 dark:text-violet-300">
                         {confidenceOf(c).toFixed(2)}%
                       </td>
                     </tr>
@@ -3889,14 +3892,14 @@ function MarketBasketModule({
     >
       <div className="flex flex-col justify-between gap-5 xl:flex-row xl:items-end">
         <div>
-          <div className="mb-3 flex items-center gap-2 text-sm text-violet-400">
+          <div className="mb-3 flex items-center gap-2 text-sm text-violet-600 dark:text-violet-400">
             <BrainCircuit className="h-4 w-4" />
             Machine Learning Analytics
           </div>
           <h2 className="text-3xl font-semibold md:text-4xl">
             Market Basket Analysis
           </h2>
-          <p className="mt-2 max-w-3xl text-gray-400">
+          <p className="mt-2 max-w-3xl text-muted-foreground">
             Mine frequent itemsets and association rules from order history
             to surface which products are commonly purchased together.
           </p>
@@ -3945,13 +3948,13 @@ function MarketBasketModule({
       </div>
 
       {error && (
-        <div className="mt-6 flex items-start justify-between gap-4 rounded-xl border border-red-500/20 bg-red-500/[0.06] p-4 text-sm text-red-300">
+        <div className="mt-6 flex items-start justify-between gap-4 rounded-xl border border-red-500/20 bg-red-500/[0.06] p-4 text-sm text-red-600 dark:text-red-300">
           <span>{error}</span>
           <button
             type="button"
             disabled={running}
             onClick={() => void runAnalysis()}
-            className="shrink-0 font-medium text-red-200 hover:text-white disabled:opacity-50"
+            className="shrink-0 font-medium text-red-600 dark:text-red-200 hover:text-foreground dark:hover:text-white disabled:opacity-50"
           >
             Try Again
           </button>
@@ -3959,7 +3962,7 @@ function MarketBasketModule({
       )}
 
       {message && !error && (
-        <div className="mt-6 rounded-xl border border-green-500/20 bg-green-500/[0.06] p-4 text-sm text-green-300">
+        <div className="mt-6 rounded-xl border border-green-500/20 bg-green-500/[0.06] p-4 text-sm text-green-700 dark:text-green-300">
           {message}
         </div>
       )}
@@ -4030,48 +4033,48 @@ function MarketBasketModule({
               <DashboardCard>
                 <div className="flex items-center gap-3">
                   <div className="rounded-xl bg-violet-500/10 p-3">
-                    <Zap className="h-5 w-5 text-violet-400" />
+                    <Zap className="h-5 w-5 text-violet-600 dark:text-violet-400" />
                   </div>
                   <div>
                     <h3 className="font-semibold">Strongest Rule</h3>
-                    <p className="text-xs text-gray-400">
+                    <p className="text-xs text-muted-foreground">
                       Highest-lift association found in the data
                     </p>
                   </div>
                 </div>
 
-                <p className="mt-5 text-lg text-gray-200">
-                  <span className="font-semibold text-violet-300">
+                <p className="mt-5 text-lg text-foreground">
+                  <span className="font-semibold text-violet-600 dark:text-violet-300">
                     {formatProducts(analytics.strongestRule.antecedents)}
                   </span>
-                  <span className="mx-3 text-gray-400">→</span>
-                  <span className="font-semibold text-violet-300">
+                  <span className="mx-3 text-muted-foreground">→</span>
+                  <span className="font-semibold text-violet-600 dark:text-violet-300">
                     {formatProducts(analytics.strongestRule.consequents)}
                   </span>
                 </p>
 
                 <div className="mt-5 grid gap-4 sm:grid-cols-3">
-                  <div className="rounded-xl border border-white/5 bg-white/[0.025] p-4">
-                    <p className="text-xs text-gray-400">Support</p>
-                    <p className="mt-1 text-lg font-semibold text-gray-200">
+                  <div className="rounded-xl border border-border dark:border-white/5 bg-muted dark:bg-white/[0.025] p-4">
+                    <p className="text-xs text-muted-foreground">Support</p>
+                    <p className="mt-1 text-lg font-semibold text-foreground">
                       {toPercentage(analytics.strongestRule.support).toFixed(
                         0
                       )}
                       %
                     </p>
                   </div>
-                  <div className="rounded-xl border border-white/5 bg-white/[0.025] p-4">
-                    <p className="text-xs text-gray-400">Confidence</p>
-                    <p className="mt-1 text-lg font-semibold text-gray-200">
+                  <div className="rounded-xl border border-border dark:border-white/5 bg-muted dark:bg-white/[0.025] p-4">
+                    <p className="text-xs text-muted-foreground">Confidence</p>
+                    <p className="mt-1 text-lg font-semibold text-foreground">
                       {toPercentage(
                         analytics.strongestRule.confidence
                       ).toFixed(0)}
                       %
                     </p>
                   </div>
-                  <div className="rounded-xl border border-white/5 bg-white/[0.025] p-4">
-                    <p className="text-xs text-gray-400">Lift</p>
-                    <p className="mt-1 text-lg font-semibold text-gray-200">
+                  <div className="rounded-xl border border-border dark:border-white/5 bg-muted dark:bg-white/[0.025] p-4">
+                    <p className="text-xs text-muted-foreground">Lift</p>
+                    <p className="mt-1 text-lg font-semibold text-foreground">
                       {toSafeNumber(analytics.strongestRule.lift).toFixed(2)}
                     </p>
                   </div>
@@ -4083,7 +4086,7 @@ function MarketBasketModule({
           <div className="mt-6 grid gap-5 xl:grid-cols-2">
             <DashboardCard>
               <h3 className="font-semibold">Frequent Itemsets</h3>
-              <p className="mt-1 text-xs text-gray-400">
+              <p className="mt-1 text-xs text-muted-foreground">
                 Product combinations that occur together most often
               </p>
               {analytics.frequentItemsets.length === 0 ? (
@@ -4096,7 +4099,7 @@ function MarketBasketModule({
                 <div className="mt-6 dashboard-table-scroll touch-pan-x overflow-x-auto rounded-lg">
                   <table className="w-full min-w-[420px] text-left text-sm">
                     <thead>
-                      <tr className="border-b border-white/10 text-xs uppercase tracking-wider text-gray-400">
+                      <tr className="border-b border-border dark:border-white/10 text-xs uppercase tracking-wider text-muted-foreground">
                         <th className="pb-4">Items</th>
                         <th className="pb-4 text-right">Support</th>
                         <th className="pb-4 text-right">Count</th>
@@ -4104,14 +4107,14 @@ function MarketBasketModule({
                     </thead>
                     <tbody>
                       {analytics.frequentItemsets.map((item, index) => (
-                        <tr key={index} className="border-b border-white/5">
-                          <td className="py-4 text-gray-200">
+                        <tr key={index} className="border-b border-border dark:border-white/5">
+                          <td className="py-4 text-foreground">
                             {formatProducts(item.items)}
                           </td>
-                          <td className="py-4 text-right text-gray-400">
+                          <td className="py-4 text-right text-muted-foreground">
                             {toPercentage(item.support).toFixed(0)}%
                           </td>
-                          <td className="py-4 text-right text-gray-400">
+                          <td className="py-4 text-right text-muted-foreground">
                             {formatNumber(item.count)}
                           </td>
                         </tr>
@@ -4124,7 +4127,7 @@ function MarketBasketModule({
 
             <DashboardCard>
               <h3 className="font-semibold">Association Rules</h3>
-              <p className="mt-1 text-xs text-gray-400">
+              <p className="mt-1 text-xs text-muted-foreground">
                 If a customer buys the antecedent, they're likely to buy the
                 consequent
               </p>
@@ -4138,7 +4141,7 @@ function MarketBasketModule({
                 <div className="mt-6 dashboard-table-scroll touch-pan-x overflow-x-auto rounded-lg">
                   <table className="w-full min-w-[560px] text-left text-sm">
                     <thead>
-                      <tr className="border-b border-white/10 text-xs uppercase tracking-wider text-gray-400">
+                      <tr className="border-b border-border dark:border-white/10 text-xs uppercase tracking-wider text-muted-foreground">
                         <th className="pb-4">Product</th>
                         <th className="pb-4">Recommended With</th>
                         <th className="pb-4 text-right">Support</th>
@@ -4150,26 +4153,26 @@ function MarketBasketModule({
                       {analytics.rules.map((rule, index) => (
                         <tr
                           key={`${index}-${rule.antecedents.map((p) => p.id).join("-")}-${rule.consequents.map((p) => p.id).join("-")}`}
-                          className="border-b border-white/5"
+                          className="border-b border-border dark:border-white/5"
                         >
-                          <td className="py-4 font-medium text-gray-200">
+                          <td className="py-4 font-medium text-foreground">
                             {formatProducts(rule.antecedents)}
                           </td>
-                          <td className="py-4 text-gray-200">
+                          <td className="py-4 text-foreground">
                             {formatProducts(rule.consequents)}
                           </td>
-                          <td className="py-4 text-right text-gray-400">
+                          <td className="py-4 text-right text-muted-foreground">
                             {toPercentage(rule.support).toFixed(0)}%
                           </td>
-                          <td className="py-4 text-right text-gray-400">
+                          <td className="py-4 text-right text-muted-foreground">
                             {toPercentage(rule.confidence).toFixed(0)}%
                           </td>
                           <td className="py-4 text-right">
                             <span
                               className={`rounded-full px-2.5 py-1 text-xs font-semibold ${
                                 toSafeNumber(rule.lift) >= 1
-                                  ? "bg-emerald-500/10 text-emerald-400"
-                                  : "bg-amber-500/10 text-amber-400"
+                                  ? "bg-emerald-500/10 text-emerald-700 dark:text-emerald-400"
+                                  : "bg-amber-500/10 text-amber-700 dark:text-amber-400"
                               }`}
                             >
                               {toSafeNumber(rule.lift).toFixed(2)}
@@ -4191,7 +4194,7 @@ function MarketBasketModule({
 
 function DashboardLoadingScreen() {
   return (
-    <main className="relative flex min-h-screen items-center justify-center overflow-hidden bg-[#050816] text-white">
+    <main className="relative flex min-h-screen items-center justify-center overflow-hidden bg-background text-foreground dark:text-white">
       <div className="pointer-events-none absolute inset-0 opacity-30">
         <NeonParticlesCanvas />
       </div>
@@ -4201,13 +4204,13 @@ function DashboardLoadingScreen() {
         className="relative z-10 flex flex-col items-center"
       >
         <div className="relative flex h-20 w-20 items-center justify-center rounded-2xl border border-violet-500/30 bg-violet-500/10">
-          <BrainCircuit className="h-9 w-9 text-violet-400" />
-          <span className="absolute -bottom-2 -right-2 flex h-7 w-7 items-center justify-center rounded-full bg-[#050816]">
-            <Loader2 className="h-4 w-4 animate-spin text-blue-400" />
+          <BrainCircuit className="h-9 w-9 text-violet-600 dark:text-violet-400" />
+          <span className="absolute -bottom-2 -right-2 flex h-7 w-7 items-center justify-center rounded-full bg-background">
+            <Loader2 className="h-4 w-4 animate-spin text-blue-600 dark:text-blue-400" />
           </span>
         </div>
         <h1 className="mt-7 text-xl font-semibold">E-Commerce AI</h1>
-        <p className="mt-2 text-sm text-gray-400">Verifying secure session.</p>
+        <p className="mt-2 text-sm text-muted-foreground">Verifying secure session.</p>
       </motion.div>
     </main>
   );
@@ -4223,23 +4226,23 @@ function SessionErrorScreen({
   onLogin: () => void;
 }) {
   return (
-    <main className="relative flex min-h-screen items-center justify-center bg-[#050816] px-6 text-white">
+    <main className="relative flex min-h-screen items-center justify-center bg-background px-6 text-foreground dark:text-white">
       <motion.div
         initial={{ opacity: 0, y: 20 }}
         animate={{ opacity: 1, y: 0 }}
-        className="w-full max-w-md rounded-3xl border border-red-500/20 bg-white/[0.04] p-8 text-center"
+        className="w-full max-w-md rounded-3xl border border-red-500/20 bg-muted dark:bg-white/[0.04] p-8 text-center"
       >
-        <User className="mx-auto h-8 w-8 text-red-400" />
+        <User className="mx-auto h-8 w-8 text-red-600 dark:text-red-400" />
         <h1 className="mt-5 text-xl font-semibold">
           Session verification failed
         </h1>
-        <p className="mt-3 text-sm leading-6 text-gray-400">{message}</p>
+        <p className="mt-3 text-sm leading-6 text-muted-foreground">{message}</p>
         <div className="mt-7 flex gap-3">
           <Button
             type="button"
             variant="outline"
             onClick={onLogin}
-            className="flex-1 border-white/10 bg-white/5 text-white"
+            className="flex-1 border-border dark:border-white/10 bg-muted dark:bg-white/5 text-foreground dark:text-white"
           >
             Back to Login
           </Button>
@@ -4554,35 +4557,35 @@ function RecommendationSkeleton() {
   return (
     <div className="mt-6 animate-pulse">
       <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:gap-4">
-        <div className="h-10 w-full rounded-xl bg-white/5 lg:max-w-xs" />
-        <div className="h-10 w-full max-w-sm rounded-xl bg-white/5" />
-        <div className="h-10 w-full max-w-sm rounded-xl bg-white/5 lg:ml-auto" />
+        <div className="h-10 w-full rounded-xl bg-muted dark:bg-white/5 lg:max-w-xs" />
+        <div className="h-10 w-full max-w-sm rounded-xl bg-muted dark:bg-white/5" />
+        <div className="h-10 w-full max-w-sm rounded-xl bg-muted dark:bg-white/5 lg:ml-auto" />
       </div>
 
-      <div className="mt-4 h-4 w-48 rounded bg-white/5" />
+      <div className="mt-4 h-4 w-48 rounded bg-muted dark:bg-white/5" />
 
       <div className="mt-4 grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
         {Array.from({ length: 6 }).map((_, index) => (
           <div
             key={index}
-            className="rounded-2xl border border-white/10 bg-white/[0.03] p-5"
+            className="rounded-2xl border border-border dark:border-white/10 bg-muted dark:bg-white/[0.03] p-5"
           >
             <div className="flex items-start justify-between gap-3">
               <div className="w-2/3 space-y-2">
-                <div className="h-3 w-8 rounded bg-white/5" />
-                <div className="h-4 w-full rounded bg-white/5" />
-                <div className="h-3 w-16 rounded-full bg-white/5" />
+                <div className="h-3 w-8 rounded bg-muted dark:bg-white/5" />
+                <div className="h-4 w-full rounded bg-muted dark:bg-white/5" />
+                <div className="h-3 w-16 rounded-full bg-muted dark:bg-white/5" />
               </div>
             </div>
 
-            <div className="mt-4 h-5 w-24 rounded bg-white/5" />
+            <div className="mt-4 h-5 w-24 rounded bg-muted dark:bg-white/5" />
 
             <div className="mt-5">
-              <div className="h-3 w-full rounded bg-white/5" />
-              <div className="mt-2 h-1.5 w-full rounded-full bg-white/5" />
+              <div className="h-3 w-full rounded bg-muted dark:bg-white/5" />
+              <div className="mt-2 h-1.5 w-full rounded-full bg-muted dark:bg-white/5" />
             </div>
 
-            <div className="mt-5 h-16 w-full rounded-xl bg-white/5" />
+            <div className="mt-5 h-16 w-full rounded-xl bg-muted dark:bg-white/5" />
           </div>
         ))}
       </div>
@@ -4727,18 +4730,18 @@ function Dropdown<Item extends DropdownItem>({
         aria-controls={listboxId}
         aria-label={ariaLabel}
         onClick={() => setOpen((isOpen) => !isOpen)}
-        className={`flex w-full items-center gap-2 rounded-xl border bg-white/5 px-4 py-2.5 text-left text-sm text-gray-200 outline-none backdrop-blur-xl transition ${
+        className={`flex w-full items-center gap-2 rounded-xl border bg-muted dark:bg-white/5 px-4 py-2.5 text-left text-sm text-foreground outline-none backdrop-blur-xl transition ${
           open
             ? "border-violet-500/50 ring-1 ring-violet-500/30"
-            : "border-white/10 hover:border-violet-500/30 hover:bg-white/[0.07]"
+            : "border-border dark:border-white/10 hover:border-violet-500/30 hover:bg-muted dark:hover:bg-white/[0.07]"
         } disabled:cursor-not-allowed disabled:opacity-50`}
       >
         <span className="min-w-0 flex-1 truncate">
           {disabled ? emptyMessage : renderTrigger(selected)}
         </span>
         <ChevronDown
-          className={`h-4 w-4 shrink-0 text-gray-400 transition-transform ${
-            open ? "rotate-180 text-violet-400" : ""
+          className={`h-4 w-4 shrink-0 text-muted-foreground transition-transform ${
+            open ? "rotate-180 text-violet-600 dark:text-violet-400" : ""
           }`}
         />
       </button>
@@ -4748,7 +4751,7 @@ function Dropdown<Item extends DropdownItem>({
           id={listboxId}
           role="listbox"
           aria-label={ariaLabel}
-          className={`absolute z-50 mt-2 max-h-64 w-full min-w-[16rem] overflow-y-auto rounded-xl border border-white/10 bg-[#0b0f1f]/95 p-1.5 shadow-[0_20px_50px_rgba(0,0,0,.5)] backdrop-blur-xl ${
+          className={`absolute z-50 mt-2 max-h-64 w-full min-w-[16rem] overflow-y-auto rounded-xl border border-border dark:border-white/10 bg-card/95 p-1.5 shadow-[0_20px_50px_rgba(0,0,0,.5)] backdrop-blur-xl ${
             align === "right" ? "right-0" : "left-0"
           } ${menuClassName}`}
         >
@@ -4771,7 +4774,7 @@ function Dropdown<Item extends DropdownItem>({
                 }}
                 className={`cursor-pointer rounded-lg px-2.5 py-2 text-sm transition ${
                   isActive ? "bg-violet-500/15" : ""
-                } ${isSelected ? "text-white" : "text-gray-300"}`}
+                } ${isSelected ? "text-foreground dark:text-white" : "text-foreground/80"}`}
               >
                 {renderItem(item, { active: isActive, selected: isSelected })}
               </li>
@@ -4786,7 +4789,7 @@ function Dropdown<Item extends DropdownItem>({
 function CustomerAvatar({ name }: { name: string }) {
   const initial = name.trim().charAt(0).toUpperCase() || "?";
   return (
-    <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-violet-500/15 text-[11px] font-semibold text-violet-300 ring-1 ring-inset ring-violet-500/20">
+    <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-violet-500/15 text-[11px] font-semibold text-violet-600 dark:text-violet-300 ring-1 ring-inset ring-violet-500/20">
       {initial}
     </span>
   );
@@ -4830,11 +4833,11 @@ function CustomerDropdown({
             <CustomerAvatar name={selected.name} />
             <span className="truncate">
               {selected.name}{" "}
-              <span className="text-gray-400">({selected.count})</span>
+              <span className="text-muted-foreground">({selected.count})</span>
             </span>
           </span>
         ) : (
-          <span className="text-gray-400">Select a customer</span>
+          <span className="text-muted-foreground">Select a customer</span>
         )
       }
       renderItem={(item, { selected }) => (
@@ -4843,26 +4846,26 @@ function CustomerDropdown({
           <span className="min-w-0 flex-1 text-left">
             <span
               className={`block truncate ${
-                selected ? "font-medium text-white" : "text-gray-200"
+                selected ? "font-medium text-foreground dark:text-white" : "text-foreground"
               }`}
             >
               {item.name}
             </span>
-            <span className="block truncate text-xs text-gray-400">
+            <span className="block truncate text-xs text-muted-foreground">
               {item.email}
             </span>
           </span>
           <span
             className={`shrink-0 rounded-full px-2 py-0.5 text-xs tabular-nums ${
               selected
-                ? "bg-violet-500/20 text-violet-200"
-                : "bg-white/5 text-gray-400"
+                ? "bg-violet-500/20 text-violet-600 dark:text-violet-200"
+                : "bg-muted dark:bg-white/5 text-muted-foreground"
             }`}
           >
             {item.count}
           </span>
           {selected && (
-            <Check className="h-4 w-4 shrink-0 text-violet-400" />
+            <Check className="h-4 w-4 shrink-0 text-violet-600 dark:text-violet-400" />
           )}
         </span>
       )}
@@ -4896,17 +4899,17 @@ function SortDropdown({
       renderTrigger={() => (
         <span className="truncate">
           Sort:{" "}
-          <span className="text-gray-200">{selected?.label ?? ""}</span>
+          <span className="text-foreground">{selected?.label ?? ""}</span>
         </span>
       )}
       renderItem={(item, { selected: isSelected }) => (
         <span className="flex w-full items-center gap-2.5">
           <Check
             className={`h-4 w-4 shrink-0 ${
-              isSelected ? "text-violet-400" : "text-transparent"
+              isSelected ? "text-violet-600 dark:text-violet-400" : "text-transparent"
             }`}
           />
-          <span className={isSelected ? "font-medium text-white" : "text-gray-300"}>
+          <span className={isSelected ? "font-medium text-foreground dark:text-white" : "text-foreground/80"}>
             {item.label}
           </span>
         </span>
@@ -5037,14 +5040,14 @@ function RecommendationModule({
     >
       <div className="flex flex-col justify-between gap-5 xl:flex-row xl:items-end">
         <div>
-          <div className="mb-3 flex items-center gap-2 text-sm text-violet-400">
+          <div className="mb-3 flex items-center gap-2 text-sm text-violet-600 dark:text-violet-400">
             <BrainCircuit className="h-4 w-4" />
             Machine Learning Analytics
           </div>
           <h2 className="text-3xl font-semibold md:text-4xl">
             Product Recommendations
           </h2>
-          <p className="mt-2 max-w-3xl text-gray-400">
+          <p className="mt-2 max-w-3xl text-muted-foreground">
             Generate personalized product recommendations using
               market-basket associations and customer purchase history.
           </p>
@@ -5072,13 +5075,13 @@ function RecommendationModule({
       </div>
 
       {error && (
-        <div className="mt-6 flex items-start justify-between gap-4 rounded-xl border border-red-500/20 bg-red-500/[0.06] p-4 text-sm text-red-300">
+        <div className="mt-6 flex items-start justify-between gap-4 rounded-xl border border-red-500/20 bg-red-500/[0.06] p-4 text-sm text-red-600 dark:text-red-300">
           <span>{error}</span>
           <button
             type="button"
             disabled={running}
             onClick={onRun}
-            className="shrink-0 font-medium text-red-200 hover:text-white disabled:opacity-50"
+            className="shrink-0 font-medium text-red-600 dark:text-red-200 hover:text-foreground dark:hover:text-white disabled:opacity-50"
           >
             Try Again
           </button>
@@ -5086,7 +5089,7 @@ function RecommendationModule({
       )}
 
       {message && !error && (
-        <div className="mt-6 rounded-xl border border-green-500/20 bg-green-500/[0.06] p-4 text-sm text-green-300">
+        <div className="mt-6 rounded-xl border border-green-500/20 bg-green-500/[0.06] p-4 text-sm text-green-700 dark:text-green-300">
           {message}
         </div>
       )}
@@ -5127,7 +5130,7 @@ function RecommendationModule({
           <div className="flex items-center justify-between gap-4">
             <div>
               <h3 className="font-semibold">Recommended Products</h3>
-              <p className="mt-1 text-xs text-gray-400">
+              <p className="mt-1 text-xs text-muted-foreground">
                 Ranked by predicted relevance score for each customer
               </p>
             </div>
@@ -5160,7 +5163,7 @@ function RecommendationModule({
                 type="button"
                 disabled={loading || running}
                 onClick={onRun}
-                className="flex h-9 w-9 items-center justify-center rounded-lg border border-white/10 bg-white/5 text-gray-400 transition hover:text-white disabled:opacity-50"
+                className="flex h-9 w-9 items-center justify-center rounded-lg border border-border dark:border-white/10 bg-muted dark:bg-white/5 text-muted-foreground transition hover:text-foreground dark:hover:text-white disabled:opacity-50"
                 aria-label="Refresh recommendations"
               >
                 <RefreshCw className={`h-4 w-4 ${loading ? "animate-spin" : ""}`} />
@@ -5183,14 +5186,14 @@ function RecommendationModule({
               ========================================= */}
               <div className="mt-6 flex flex-col gap-3 lg:flex-row lg:items-center lg:gap-4">
                 <div className="relative w-full lg:max-w-xs">
-                  <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" />
+                  <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
                   <input
                     type="text"
                     value={customerSearch}
                     onChange={(event) => setCustomerSearch(event.target.value)}
                     placeholder="Search customer..."
                     aria-label="Search customer"
-                    className="w-full rounded-xl border border-white/10 bg-white/5 py-2.5 pl-9 pr-3 text-sm text-gray-200 placeholder:text-gray-400 outline-none transition focus:border-violet-500/40"
+                    className="w-full rounded-xl border border-border dark:border-white/10 bg-muted dark:bg-white/5 py-2.5 pl-9 pr-3 text-sm text-foreground placeholder:text-muted-foreground outline-none transition focus:border-violet-500/40"
                   />
                 </div>
 
@@ -5209,19 +5212,19 @@ function RecommendationModule({
 
               {selectedCustomer && (
                 <div className="mt-4 flex flex-wrap items-center justify-between gap-2">
-                  <p className="text-sm text-gray-400">
+                  <p className="text-sm text-muted-foreground">
                     Recommended for{" "}
-                    <span className="font-medium text-gray-200">
+                    <span className="font-medium text-foreground">
                       {selectedCustomer.name}
                     </span>
                   </p>
-                  <p className="text-xs text-gray-400">
+                  <p className="text-xs text-muted-foreground">
                     {selectedCustomer.email}
                   </p>
                   <button
                     type="button"
                     onClick={() => onOpenCustomer(selectedCustomer.id)}
-                    className="inline-flex items-center gap-1.5 rounded-lg border border-violet-500/25 bg-violet-500/10 px-3 py-1.5 text-xs font-medium text-violet-300 transition hover:bg-violet-500/20 hover:text-white"
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-violet-500/25 bg-violet-500/10 px-3 py-1.5 text-xs font-medium text-violet-600 dark:text-violet-300 transition hover:bg-violet-500/20 hover:text-foreground dark:hover:text-white"
                   >
                     <User className="h-3.5 w-3.5" />
                     View full profile
@@ -5248,39 +5251,39 @@ function RecommendationModule({
                       initial={{ opacity: 0, y: 10 }}
                       animate={{ opacity: 1, y: 0 }}
                       transition={{ duration: 0.3, delay: index * 0.03 }}
-                      className="rounded-2xl border border-white/10 bg-white/[0.03] p-5"
+                      className="rounded-2xl border border-border dark:border-white/10 bg-muted dark:bg-white/[0.03] p-5"
                     >
                       <div className="flex items-start justify-between gap-3">
                         <div>
-                          <span className="text-xs font-medium text-gray-400">
+                          <span className="text-xs font-medium text-muted-foreground">
                             #{index + 1}
                           </span>
-                          <p className="mt-1 font-medium text-gray-100">
+                          <p className="mt-1 font-medium text-foreground">
                             {row.product.name}
                           </p>
-                          <span className="mt-1.5 inline-block rounded-full border border-cyan-500/20 bg-cyan-500/10 px-2.5 py-0.5 text-[10px] font-medium uppercase tracking-wide text-cyan-300 sm:text-[11px]">
+                          <span className="mt-1.5 inline-block rounded-full border border-cyan-500/20 bg-cyan-500/10 px-2.5 py-0.5 text-[10px] font-medium uppercase tracking-wide text-cyan-700 dark:text-cyan-300 sm:text-[11px]">
                             {row.product.category}
                           </span>
                         </div>
                         {isTopScore && (
-                          <span className="shrink-0 rounded-full border border-violet-500/20 bg-violet-500/10 px-2.5 py-1 text-[10px] text-violet-300 sm:text-[11px] sm:text-[11px]">
+                          <span className="shrink-0 rounded-full border border-violet-500/20 bg-violet-500/10 px-2.5 py-1 text-[10px] text-violet-600 dark:text-violet-300 sm:text-[11px] sm:text-[11px]">
                             Top Match
                           </span>
                         )}
                       </div>
 
-                      <p className="mt-4 text-lg font-semibold text-gray-100">
+                      <p className="mt-4 text-lg font-semibold text-foreground">
                         {formatIndianCurrency(row.product.price)}
                       </p>
 
                       <div className="mt-4">
-                        <div className="flex items-center justify-between text-xs text-gray-400">
+                        <div className="flex items-center justify-between text-xs text-muted-foreground">
                           <span>Recommendation Score</span>
-                          <span className="text-violet-300">
+                          <span className="text-violet-600 dark:text-violet-300">
                             {(row.score * 100).toFixed(1)}%
                           </span>
                         </div>
-                        <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-white/5">
+                        <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-muted dark:bg-white/5">
                           <div
                             className="h-full rounded-full bg-violet-400"
                             style={{ width: `${scorePercent}%` }}
@@ -5290,12 +5293,12 @@ function RecommendationModule({
 
                       <div className="mt-5 rounded-xl border border-violet-500/10 bg-violet-500/[0.04] p-3">
                         <div className="flex gap-2">
-                          <Sparkles className="mt-0.5 h-4 w-4 shrink-0 text-violet-400" />
+                          <Sparkles className="mt-0.5 h-4 w-4 shrink-0 text-violet-600 dark:text-violet-400" />
                           <div className="min-w-0">
-                            <p className="text-[10px] font-semibold uppercase tracking-wider text-violet-400 sm:text-[11px]">
+                            <p className="text-[10px] font-semibold uppercase tracking-wider text-violet-600 dark:text-violet-400 sm:text-[11px]">
                               Why this product?
                             </p>
-                            <p className="mt-1 text-xs leading-5 text-gray-400">
+                            <p className="mt-1 text-xs leading-5 text-muted-foreground">
                               {getReasonLabel(row.reason)}
                             </p>
                           </div>
@@ -5314,7 +5317,7 @@ function RecommendationModule({
                   <button
                     type="button"
                     onClick={() => setShowAll((current) => !current)}
-                    className="rounded-xl border border-white/10 bg-white/5 px-5 py-2.5 text-sm text-gray-300 transition hover:border-violet-500/30 hover:bg-violet-500/10 hover:text-white"
+                    className="rounded-xl border border-border dark:border-white/10 bg-muted dark:bg-white/5 px-5 py-2.5 text-sm text-foreground/80 transition hover:border-violet-500/30 hover:bg-violet-500/10 hover:text-foreground dark:hover:text-white"
                   >
                     {showAll
                       ? "Show Top 5"
@@ -5563,7 +5566,7 @@ function ForecastingModule({
 
       <div className="flex flex-col justify-between gap-5 xl:flex-row xl:items-end">
         <div>
-          <div className="mb-3 flex items-center gap-2 text-sm text-violet-400">
+          <div className="mb-3 flex items-center gap-2 text-sm text-violet-600 dark:text-violet-400">
             <BrainCircuit className="h-4 w-4" />
             Machine Learning Analytics
           </div>
@@ -5572,7 +5575,7 @@ function ForecastingModule({
             Sales Forecasting
           </h2>
 
-          <p className="mt-2 max-w-3xl text-gray-400">
+          <p className="mt-2 max-w-3xl text-muted-foreground">
             Forecast future revenue from historical order
             behavior with confidence intervals and model
             performance metrics.
@@ -5605,7 +5608,7 @@ function ForecastingModule({
               setHorizon(Number(event.target.value))
             }
             disabled={running}
-            className="h-11 rounded-xl border border-white/10 bg-white/[0.035] px-3 text-sm text-gray-300 outline-none transition-all hover:border-white/15 hover:bg-white/[0.055] focus:border-violet-400/30 focus:ring-1 focus:ring-violet-400/20 disabled:cursor-not-allowed disabled:opacity-50"
+            className="h-11 rounded-xl border border-border dark:border-white/10 bg-muted dark:bg-white/[0.035] px-3 text-sm text-foreground/80 outline-none transition-all hover:border-border dark:hover:border-white/15 hover:bg-muted dark:hover:bg-white/[0.055] focus:border-violet-400/30 focus:ring-1 focus:ring-violet-400/20 disabled:cursor-not-allowed disabled:opacity-50"
           >
             <option value={7}>7 days</option>
             <option value={14}>14 days</option>
@@ -5641,14 +5644,14 @@ function ForecastingModule({
       ====================================================== */}
 
       {error && (
-        <div className="mt-6 flex items-start justify-between gap-4 rounded-xl border border-red-500/20 bg-red-500/[0.06] p-4 text-sm text-red-300">
+        <div className="mt-6 flex items-start justify-between gap-4 rounded-xl border border-red-500/20 bg-red-500/[0.06] p-4 text-sm text-red-600 dark:text-red-300">
           <span>{error}</span>
 
           <button
             type="button"
             disabled={running}
             onClick={() => void runForecast()}
-            className="shrink-0 font-medium text-red-200 hover:text-white disabled:opacity-50"
+            className="shrink-0 font-medium text-red-600 dark:text-red-200 hover:text-foreground dark:hover:text-white disabled:opacity-50"
           >
             Try Again
           </button>
@@ -5656,7 +5659,7 @@ function ForecastingModule({
       )}
 
       {message && !error && (
-        <div className="mt-6 rounded-xl border border-green-500/20 bg-green-500/[0.06] p-4 text-sm text-green-300">
+        <div className="mt-6 rounded-xl border border-green-500/20 bg-green-500/[0.06] p-4 text-sm text-green-700 dark:text-green-300">
           {message}
         </div>
       )}
@@ -5681,22 +5684,22 @@ function ForecastingModule({
                 <div className="text-xl">⚠</div>
 
                 <div>
-                  <h3 className="font-semibold text-amber-300">
+                  <h3 className="font-semibold text-amber-700 dark:text-amber-300">
                     Low-confidence accuracy evaluation
                   </h3>
 
-                  <p className="mt-1 text-sm text-slate-300">
+                  <p className="mt-1 text-sm text-foreground/80">
                     {data.evaluation.message}
                   </p>
 
-                  <p className="mt-2 text-xs text-slate-400">
+                  <p className="mt-2 text-xs text-muted-foreground">
                     Evaluation days:{" "}
-                    <span className="font-medium text-white">
+                    <span className="font-medium text-foreground dark:text-white">
                       {data.evaluation.evaluationDays}
                     </span>
                     {" / "}
                     Recommended:{" "}
-                    <span className="font-medium text-white">
+                    <span className="font-medium text-foreground dark:text-white">
                       {data.evaluation.minimumRecommendedDays}
                     </span>
                   </p>
@@ -5803,57 +5806,57 @@ function ForecastingModule({
           ================================================== */}
 
           {data?.dataQuality && (
-            <div className="mt-6 rounded-2xl border border-white/10 bg-white/[0.035] p-5 shadow-[0_20px_70px_rgba(0,0,0,.12)] backdrop-blur-xl">
+            <div className="mt-6 rounded-2xl border border-border dark:border-white/10 bg-muted dark:bg-white/[0.035] p-5 shadow-[0_20px_70px_rgba(0,0,0,.12)] backdrop-blur-xl">
               <div className="flex flex-wrap items-center justify-between gap-4">
                 <div>
-                  <h3 className="font-semibold text-gray-200">
+                  <h3 className="font-semibold text-foreground">
                     Historical Data Quality
                   </h3>
 
-                  <p className="mt-1 text-xs text-gray-400">
+                  <p className="mt-1 text-xs text-muted-foreground">
                     Forecast confidence depends on historical
                     coverage and continuity.
                   </p>
                 </div>
 
-                <span className="rounded-full border border-violet-400/20 bg-violet-500/10 px-3 py-1 text-xs font-medium uppercase tracking-wide text-violet-300">
+                <span className="rounded-full border border-violet-400/20 bg-violet-500/10 px-3 py-1 text-xs font-medium uppercase tracking-wide text-violet-600 dark:text-violet-300">
                   {data.dataQuality.quality} quality
                 </span>
               </div>
 
               <div className="mt-4 grid gap-3 sm:grid-cols-4">
-                <div className="rounded-xl border border-white/10 bg-white/[0.025] p-4 backdrop-blur-sm">
-                  <p className="text-xs font-medium text-gray-400">
+                <div className="rounded-xl border border-border dark:border-white/10 bg-muted dark:bg-white/[0.025] p-4 backdrop-blur-sm">
+                  <p className="text-xs font-medium text-muted-foreground">
                     Observed Days
                   </p>
-                  <p className="mt-1 text-lg font-semibold text-gray-100">
+                  <p className="mt-1 text-lg font-semibold text-foreground">
                     {data.dataQuality.observedDays}
                   </p>
                 </div>
 
-                <div className="rounded-xl border border-white/10 bg-white/[0.025] p-4 backdrop-blur-sm">
-                  <p className="text-xs font-medium text-gray-400">
+                <div className="rounded-xl border border-border dark:border-white/10 bg-muted dark:bg-white/[0.025] p-4 backdrop-blur-sm">
+                  <p className="text-xs font-medium text-muted-foreground">
                     Calendar Days
                   </p>
-                  <p className="mt-1 text-lg font-semibold text-gray-100">
+                  <p className="mt-1 text-lg font-semibold text-foreground">
                     {data.dataQuality.calendarDays}
                   </p>
                 </div>
 
-                <div className="rounded-xl border border-white/10 bg-white/[0.025] p-4 backdrop-blur-sm">
-                  <p className="text-xs font-medium text-gray-400">
+                <div className="rounded-xl border border-border dark:border-white/10 bg-muted dark:bg-white/[0.025] p-4 backdrop-blur-sm">
+                  <p className="text-xs font-medium text-muted-foreground">
                     Missing Days
                   </p>
-                  <p className="mt-1 text-lg font-semibold text-gray-100">
+                  <p className="mt-1 text-lg font-semibold text-foreground">
                     {data.dataQuality.missingDays}
                   </p>
                 </div>
 
-                <div className="rounded-xl border border-white/10 bg-white/[0.025] p-4 backdrop-blur-sm">
-                  <p className="text-xs font-medium text-gray-400">
+                <div className="rounded-xl border border-border dark:border-white/10 bg-muted dark:bg-white/[0.025] p-4 backdrop-blur-sm">
+                  <p className="text-xs font-medium text-muted-foreground">
                     Coverage
                   </p>
-                  <p className="mt-1 text-lg font-semibold text-gray-100">
+                  <p className="mt-1 text-lg font-semibold text-foreground">
                     {data.dataQuality.coverage != null
                       ? `${(
                           data.dataQuality.coverage *
@@ -5897,19 +5900,19 @@ function ForecastingModule({
                       Revenue Forecast
                     </h3>
 
-                    <span className="rounded-full bg-cyan-400/10 px-2 py-1 text-[10px] font-medium uppercase tracking-wide text-cyan-300 sm:text-[11px] sm:text-[11px]">
+                    <span className="rounded-full bg-cyan-400/10 px-2 py-1 text-[10px] font-medium uppercase tracking-wide text-cyan-700 dark:text-cyan-300 sm:text-[11px] sm:text-[11px]">
                       {data?.horizon ?? horizon}-day horizon
                     </span>
                   </div>
 
-                  <p className="mt-1 text-xs text-gray-400">
+                  <p className="mt-1 text-xs text-muted-foreground">
                     Historical revenue, forecast trajectory,
                     and prediction interval
                   </p>
                 </div>
 
                 {data?.generatedAt && (
-                  <p className="text-xs text-gray-400">
+                  <p className="text-xs text-muted-foreground">
                     Generated {formatDate(data.generatedAt)}
                   </p>
                 )}
@@ -5973,14 +5976,14 @@ function ForecastingModule({
 
           <div className="mt-6">
             <DashboardCard>
-              <div className="rounded-xl border border-white/10 bg-white/[0.02] p-4 md:p-5">
+              <div className="rounded-xl border border-border dark:border-white/10 bg-muted dark:bg-white/[0.02] p-4 md:p-5">
               <div className="flex flex-col justify-between gap-4 md:flex-row md:items-center">
                 <div>
                   <h3 className="font-semibold">
                     Historical Revenue
                   </h3>
 
-                  <p className="mt-1 text-xs text-gray-400">
+                  <p className="mt-1 text-xs text-muted-foreground">
                     Historical sales used by the forecasting
                     pipeline
                   </p>
@@ -6003,8 +6006,8 @@ function ForecastingModule({
                       }
                       className={`rounded-lg border px-3 py-2 text-xs font-medium transition-all ${
                         historyFilter === value
-                          ? "border-violet-400/30 bg-violet-500/15 text-violet-300 shadow-[0_0_15px_rgba(139,92,246,0.08)]"
-                          : "border-white/10 bg-white/[0.035] text-gray-400 hover:border-white/15 hover:bg-white/[0.06] hover:text-gray-200"
+                          ? "border-violet-400/30 bg-violet-500/15 text-violet-600 dark:text-violet-300 shadow-[0_0_15px_rgba(139,92,246,0.08)]"
+                          : "border-border dark:border-white/10 bg-muted dark:bg-white/[0.035] text-muted-foreground hover:border-border dark:hover:border-white/15 hover:bg-muted dark:hover:bg-white/[0.06] hover:text-foreground"
                       }`}
                     >
                       {label}
@@ -6014,37 +6017,37 @@ function ForecastingModule({
               </div>
 
               {filteredHistory.length === 0 ? (
-                <div className="mt-5 rounded-xl border border-dashed border-white/10 bg-white/[0.02] px-5 py-7 text-center">
+                <div className="mt-5 rounded-xl border border-dashed border-border dark:border-white/10 bg-muted dark:bg-white/[0.02] px-5 py-7 text-center">
                   <div className="mx-auto flex h-10 w-10 items-center justify-center rounded-xl border border-violet-400/20 bg-violet-400/[0.08]">
-                    <BarChart3 className="h-5 w-5 text-violet-300" />
+                    <BarChart3 className="h-5 w-5 text-violet-600 dark:text-violet-300" />
                   </div>
 
-                  <h4 className="mt-3 text-sm font-semibold text-gray-100">
+                  <h4 className="mt-3 text-sm font-semibold text-foreground">
                     No historical revenue available
                   </h4>
 
-                  <p className="mx-auto mt-1.5 max-w-lg text-xs leading-5 text-gray-400">
+                  <p className="mx-auto mt-1.5 max-w-lg text-xs leading-5 text-muted-foreground">
                     Historical revenue will appear here when an observed revenue series is included in the analytics response.
                   </p>
 
                   <div className="mt-3 flex flex-col items-center gap-2 sm:flex-row sm:justify-center">
-                    <div className="inline-flex items-center rounded-full border border-white/10 bg-white/[0.035] px-3 py-1.5 text-[11px] font-medium text-gray-400 sm:text-xs">
+                    <div className="inline-flex items-center rounded-full border border-border dark:border-white/10 bg-muted dark:bg-white/[0.035] px-3 py-1.5 text-[11px] font-medium text-muted-foreground sm:text-xs">
                       {data?.historyPoints ?? 0} historical points available to the forecast pipeline
                     </div>
 
                     <a
                       href="#forecast-details"
-                      className="inline-flex items-center rounded-lg border border-violet-400/20 bg-violet-500/[0.08] px-3 py-1.5 text-[11px] font-medium text-violet-200 sm:text-xs transition hover:border-violet-400/35 hover:bg-violet-500/[0.14]"
+                      className="inline-flex items-center rounded-lg border border-violet-400/20 bg-violet-500/[0.08] px-3 py-1.5 text-[11px] font-medium text-violet-600 dark:text-violet-200 sm:text-xs transition hover:border-violet-400/35 hover:bg-violet-500/[0.14]"
                     >
                       View Forecast Details
                     </a>
                   </div>
                 </div>
               ) : (
-              <div className="mt-6 dashboard-table-scroll touch-pan-x overflow-x-auto rounded-xl border border-white/5">
+              <div className="mt-6 dashboard-table-scroll touch-pan-x overflow-x-auto rounded-xl border border-border dark:border-white/5">
                 <table className="w-full min-w-[620px] text-left text-sm">
                   <thead>
-                    <tr className="border-b border-white/10 bg-white/[0.02] text-xs uppercase tracking-wider text-gray-400">
+                    <tr className="border-b border-border dark:border-white/10 bg-muted dark:bg-white/[0.02] text-xs uppercase tracking-wider text-muted-foreground">
                       <th className="pb-4">
                         Period
                       </th>
@@ -6064,15 +6067,15 @@ function ForecastingModule({
                       (point) => (
                         <tr
                           key={point.period}
-                          className="border-b border-white/5"
+                          className="border-b border-border dark:border-white/5"
                         >
-                          <td className="py-4 text-gray-300">
+                          <td className="py-4 text-foreground/80">
                             {formatDate(
                               point.period
                             )}
                           </td>
 
-                          <td className="py-4 text-right font-semibold text-gray-100">
+                          <td className="py-4 text-right font-semibold text-foreground">
                             {point.historicalRevenue != null
                               ? formatIndianCurrency(
                                   point.historicalRevenue
@@ -6081,7 +6084,7 @@ function ForecastingModule({
                           </td>
 
                           <td className="py-4 text-right">
-                            <span className="rounded-full border border-white/10 bg-white/[0.035] px-2.5 py-1 text-xs font-medium text-gray-400">
+                            <span className="rounded-full border border-border dark:border-white/10 bg-muted dark:bg-white/[0.035] px-2.5 py-1 text-xs font-medium text-muted-foreground">
                               Historical
                             </span>
                           </td>
@@ -6095,8 +6098,8 @@ function ForecastingModule({
 
               {filteredHistory.length > 0 && (
               /* Pagination */
-              <div className="mt-5 flex flex-col justify-between gap-3 border-t border-white/10 pt-4 sm:flex-row sm:items-center">
-                <p className="text-xs text-gray-400">
+              <div className="mt-5 flex flex-col justify-between gap-3 border-t border-border dark:border-white/10 pt-4 sm:flex-row sm:items-center">
+                <p className="text-xs text-muted-foreground">
                   Showing{" "}
                   {filteredHistory.length === 0
                     ? 0
@@ -6122,12 +6125,12 @@ function ForecastingModule({
                           Math.max(1, page - 1)
                       )
                     }
-                    className="rounded-lg border border-white/10 bg-white/5 px-3 py-2 text-xs text-gray-400 transition hover:bg-white/10 hover:text-white disabled:cursor-not-allowed disabled:opacity-30"
+                    className="rounded-lg border border-border dark:border-white/10 bg-muted dark:bg-white/5 px-3 py-2 text-xs text-muted-foreground transition hover:bg-muted dark:hover:bg-white/10 hover:text-foreground dark:hover:text-white disabled:cursor-not-allowed disabled:opacity-30"
                   >
                     Previous
                   </button>
 
-                  <span className="min-w-[90px] text-center text-xs text-gray-400">
+                  <span className="min-w-[90px] text-center text-xs text-muted-foreground">
                     Page {safeHistoryPage} of{" "}
                     {historyTotalPages}
                   </span>
@@ -6147,7 +6150,7 @@ function ForecastingModule({
                           )
                       )
                     }
-                    className="rounded-lg border border-white/10 bg-white/5 px-3 py-2 text-xs text-gray-400 transition hover:bg-white/10 hover:text-white disabled:cursor-not-allowed disabled:opacity-30"
+                    className="rounded-lg border border-border dark:border-white/10 bg-muted dark:bg-white/5 px-3 py-2 text-xs text-muted-foreground transition hover:bg-muted dark:hover:bg-white/10 hover:text-foreground dark:hover:text-white disabled:cursor-not-allowed disabled:opacity-30"
                   >
                     Next
                   </button>
@@ -6279,7 +6282,7 @@ function ForecastChart({
           </defs>
 
           <CartesianGrid
-            stroke="rgba(255,255,255,0.06)"
+            stroke="var(--chart-grid)"
             vertical={false}
           />
 
@@ -6305,9 +6308,9 @@ function ForecastChart({
 
           <Tooltip
             contentStyle={{
-              background: "#090d1d",
+              background: "var(--tooltip-bg)", color: "var(--foreground)",
               border:
-                "1px solid rgba(255,255,255,.1)",
+                "1px solid var(--tooltip-border)",
               borderRadius: "12px",
             }}
             labelFormatter={(value) =>
@@ -6343,7 +6346,7 @@ function ForecastChart({
               label={{
                 value: "Forecast begins",
                 position: "insideTopRight",
-                fill: "#c4b5fd",
+                fill: "var(--chart-accent-label)",
                 fontSize: 11,
               }}
             />
@@ -6393,7 +6396,7 @@ function ForecastChart({
         </AreaChart>
       </ResponsiveContainer>
 
-      <div className="mt-3 flex flex-wrap items-center justify-center gap-5 text-xs text-gray-400">
+      <div className="mt-3 flex flex-wrap items-center justify-center gap-5 text-xs text-muted-foreground">
         <div className="flex items-center gap-2">
           <span className="h-2 w-6 rounded-full bg-violet-400" />
           Historical

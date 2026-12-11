@@ -4,6 +4,7 @@ import { Inter } from "next/font/google"; // You can choose a more futuristic fo
 import "./globals.css";
 import { cn } from "@/lib/utils"; // Import cn for utility classes
 import { ToastProvider } from "@/components/ui/toast";
+import { ThemeProvider } from "@/components/theme/theme-provider";
 
 const inter = Inter({ subsets: ["latin"] }); // Or a cyberpunk-style font
 
@@ -12,6 +13,24 @@ export const metadata: Metadata = {
   description: "AI-Driven Business Intelligence for Modern Retail",
 };
 
+/*
+ * Applied before first paint so the correct theme is visible immediately.
+ * Defaults to dark to preserve the original product look.
+ */
+const themeScript = `
+(function () {
+  try {
+    var stored = localStorage.getItem("theme");
+    var theme = stored === "light" ? "light" : "dark";
+    var root = document.documentElement;
+    root.classList.toggle("dark", theme === "dark");
+    root.style.colorScheme = theme;
+  } catch (error) {
+    document.documentElement.classList.add("dark");
+  }
+})();
+`;
+
 export default function RootLayout({
   children,
 }: Readonly<{
@@ -19,13 +38,18 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="en" suppressHydrationWarning>
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: themeScript }} />
+      </head>
       <body
         className={cn(
-          "min-h-screen bg-dark-background font-sans antialiased",
+          "min-h-screen bg-background font-sans antialiased",
           inter.className
         )}
       >
-        <ToastProvider>{children}</ToastProvider>
+        <ThemeProvider>
+          <ToastProvider>{children}</ToastProvider>
+        </ThemeProvider>
       </body>
     </html>
   );

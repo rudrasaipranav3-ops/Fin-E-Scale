@@ -47,21 +47,21 @@ function getPositionStyles(position?: string | null) {
     case "high":
       return {
         badge:
-          "border-emerald-400/20 bg-emerald-400/10 text-emerald-300",
+          "border-emerald-400/20 bg-emerald-400/10 text-emerald-700 dark:text-emerald-300",
         icon: TrendingUp,
       };
 
     case "low":
       return {
         badge:
-          "border-rose-400/20 bg-rose-400/10 text-rose-300",
+          "border-rose-400/20 bg-rose-400/10 text-rose-600 dark:text-rose-300",
         icon: TrendingDown,
       };
 
     default:
       return {
         badge:
-          "border-amber-400/20 bg-amber-400/10 text-amber-300",
+          "border-amber-400/20 bg-amber-400/10 text-amber-700 dark:text-amber-300",
         icon: Info,
       };
   }
@@ -72,19 +72,19 @@ function getImpactStyles(impact?: string | null) {
     case "positive":
       return {
         icon: CircleCheck,
-        className: "text-emerald-300",
+        className: "text-emerald-700 dark:text-emerald-300",
       };
 
     case "negative":
       return {
         icon: CircleAlert,
-        className: "text-rose-300",
+        className: "text-rose-600 dark:text-rose-300",
       };
 
     default:
       return {
         icon: Info,
-        className: "text-amber-300",
+        className: "text-amber-700 dark:text-amber-300",
       };
   }
 }
@@ -127,29 +127,29 @@ export default function ForecastExplainability({
     ) ?? null;
 
   return (
-    <section className="rounded-2xl border border-white/10 bg-[#0d1020]/90 p-5 shadow-xl">
+    <section className="rounded-2xl border border-border dark:border-white/10 bg-card/90 p-5 shadow-xl">
       {/* Header */}
       <div className="mb-5 flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
         <div>
           <div className="mb-1 flex items-center gap-2">
-            <Sparkles className="h-4 w-4 text-violet-300" />
+            <Sparkles className="h-4 w-4 text-violet-600 dark:text-violet-300" />
 
-            <span className="text-xs font-medium uppercase tracking-[0.16em] text-violet-300">
+            <span className="text-xs font-medium uppercase tracking-[0.16em] text-violet-600 dark:text-violet-300">
               AI Explainability
             </span>
           </div>
 
-          <h2 className="text-lg font-semibold text-white">
+          <h2 className="text-lg font-semibold text-foreground dark:text-white">
             Why is each forecast day different?
           </h2>
 
-          <p className="mt-1 text-sm text-slate-400">
+          <p className="mt-1 text-sm text-muted-foreground">
             Select a forecast day to understand the revenue drivers,
             demand pattern, and recommended business response.
           </p>
         </div>
 
-        <div className="rounded-full border border-violet-400/20 bg-violet-400/10 px-3 py-1.5 text-xs text-violet-200">
+        <div className="rounded-full border border-violet-400/20 bg-violet-400/10 px-3 py-1.5 text-xs text-violet-600 dark:text-violet-200">
           {validExplanations.length} forecast days
         </div>
       </div>
@@ -176,26 +176,26 @@ export default function ForecastExplainability({
                 "group rounded-xl border p-3 text-left transition-all",
                 isSelected
                   ? "border-violet-400/40 bg-violet-400/10 shadow-lg shadow-violet-950/30"
-                  : "border-white/10 bg-white/[0.025] hover:border-violet-400/25 hover:bg-white/[0.05]",
+                  : "border-border dark:border-white/10 bg-muted dark:bg-white/[0.025] hover:border-violet-400/25 hover:bg-muted dark:hover:bg-white/[0.05]",
               ].join(" ")}
             >
               <div className="mb-3 flex items-center justify-between">
                 <div className="flex items-center gap-2">
-                  <CalendarDays className="h-4 w-4 text-slate-400" />
+                  <CalendarDays className="h-4 w-4 text-muted-foreground" />
 
-                  <span className="text-xs font-medium text-slate-300">
+                  <span className="text-xs font-medium text-foreground/80">
                     {day.weekday ?? "Forecast"}
                   </span>
                 </div>
 
                 {isSelected ? (
-                  <ChevronUp className="h-4 w-4 text-violet-300" />
+                  <ChevronUp className="h-4 w-4 text-violet-600 dark:text-violet-300" />
                 ) : (
-                  <ChevronDown className="h-4 w-4 text-slate-500 group-hover:text-slate-300" />
+                  <ChevronDown className="h-4 w-4 text-muted-foreground/80 group-hover:text-foreground/80" />
                 )}
               </div>
 
-              <p className="text-sm font-semibold text-white">
+              <p className="text-sm font-semibold text-foreground dark:text-white">
                 {new Date(`${day.date}T00:00:00`).toLocaleDateString(
                   "en-IN",
                   {
@@ -206,7 +206,7 @@ export default function ForecastExplainability({
                 )}
               </p>
 
-              <p className="mt-2 text-lg font-semibold text-white">
+              <p className="mt-2 text-lg font-semibold text-foreground dark:text-white">
                 {formatCurrency(day.predictedRevenue)}
               </p>
 
@@ -218,7 +218,7 @@ export default function ForecastExplainability({
                   {day.revenuePosition ?? "normal"}
                 </span>
 
-                <span className="text-[10px] text-slate-500">
+                <span className="text-[10px] text-muted-foreground/80">
                   {day.deviationFromAveragePercent != null
                     ? `${
                         day.deviationFromAveragePercent >= 0
@@ -240,7 +240,7 @@ export default function ForecastExplainability({
           <button
             type="button"
             onClick={() => setShowAll((current) => !current)}
-            className="inline-flex items-center gap-2 rounded-xl border border-violet-400/20 bg-violet-400/[0.06] px-4 py-2 text-xs font-medium text-violet-200 transition hover:border-violet-400/35 hover:bg-violet-400/[0.1]"
+            className="inline-flex items-center gap-2 rounded-xl border border-violet-400/20 bg-violet-400/[0.06] px-4 py-2 text-xs font-medium text-violet-600 dark:text-violet-200 transition hover:border-violet-400/35 hover:bg-violet-400/[0.1]"
           >
             {showAll ? (
               <>
@@ -260,18 +260,18 @@ export default function ForecastExplainability({
       {/* Selected explanation */}
       {selectedExplanation && (
         <div className="mt-5 overflow-hidden rounded-xl border border-violet-400/20 bg-gradient-to-br from-violet-500/[0.08] to-transparent">
-          <div className="border-b border-white/10 p-5">
+          <div className="border-b border-border dark:border-white/10 p-5">
             <div className="flex flex-col gap-4 md:flex-row md:items-start md:justify-between">
               <div>
                 <div className="flex items-center gap-2">
-                  <CalendarDays className="h-4 w-4 text-violet-300" />
+                  <CalendarDays className="h-4 w-4 text-violet-600 dark:text-violet-300" />
 
-                  <span className="text-sm font-medium text-violet-200">
+                  <span className="text-sm font-medium text-violet-600 dark:text-violet-200">
                     {selectedExplanation.weekday}
                   </span>
                 </div>
 
-                <h3 className="mt-1 text-xl font-semibold text-white">
+                <h3 className="mt-1 text-xl font-semibold text-foreground dark:text-white">
                   {new Date(
                     `${selectedExplanation.date}T00:00:00`
                   ).toLocaleDateString("en-IN", {
@@ -295,41 +295,41 @@ export default function ForecastExplainability({
           </div>
 
           {/* Metrics */}
-          <div className="grid gap-px border-b border-white/10 bg-white/10 sm:grid-cols-3">
-            <div className="bg-[#0d1020] p-4">
-              <p className="text-xs text-slate-500">
+          <div className="grid gap-px border-b border-border dark:border-white/10 bg-muted dark:bg-white/10 sm:grid-cols-3">
+            <div className="bg-card p-4">
+              <p className="text-xs text-muted-foreground/80">
                 Predicted Revenue
               </p>
 
-              <p className="mt-1 text-xl font-semibold text-white">
+              <p className="mt-1 text-xl font-semibold text-foreground dark:text-white">
                 {formatCurrency(
                   selectedExplanation.predictedRevenue
                 )}
               </p>
             </div>
 
-            <div className="bg-[#0d1020] p-4">
+            <div className="bg-card p-4">
               <div className="flex items-center gap-1.5">
-                <ShoppingCart className="h-3.5 w-3.5 text-slate-500" />
+                <ShoppingCart className="h-3.5 w-3.5 text-muted-foreground/80" />
 
-                <p className="text-xs text-slate-500">
+                <p className="text-xs text-muted-foreground/80">
                   Expected Orders
                 </p>
               </div>
 
-              <p className="mt-1 text-xl font-semibold text-white">
+              <p className="mt-1 text-xl font-semibold text-foreground dark:text-white">
                 {formatNumber(
                   selectedExplanation.expectedOrders
                 )}
               </p>
             </div>
 
-            <div className="bg-[#0d1020] p-4">
-              <p className="text-xs text-slate-500">
+            <div className="bg-card p-4">
+              <p className="text-xs text-muted-foreground/80">
                 Predicted AOV
               </p>
 
-              <p className="mt-1 text-xl font-semibold text-white">
+              <p className="mt-1 text-xl font-semibold text-foreground dark:text-white">
                 {formatCurrency(
                   selectedExplanation.predictedAOV
                 )}
@@ -340,7 +340,7 @@ export default function ForecastExplainability({
           {/* Explanation */}
           <div className="grid gap-5 p-5 lg:grid-cols-[1.2fr_0.8fr]">
             <div>
-              <h4 className="mb-3 text-sm font-semibold text-white">
+              <h4 className="mb-3 text-sm font-semibold text-foreground dark:text-white">
                 Why this day is{" "}
                 {selectedExplanation.revenuePosition === "high"
                   ? "strong"
@@ -362,14 +362,14 @@ export default function ForecastExplainability({
                     return (
                       <div
                         key={`${reason.type}-${index}`}
-                        className="flex gap-3 rounded-lg border border-white/10 bg-white/[0.025] p-3"
+                        className="flex gap-3 rounded-lg border border-border dark:border-white/10 bg-muted dark:bg-white/[0.025] p-3"
                       >
                         <ImpactIcon
                           className={`mt-0.5 h-4 w-4 shrink-0 ${impactStyles.className}`}
                         />
 
                         <div>
-                          <p className="text-sm leading-5 text-slate-300">
+                          <p className="text-sm leading-5 text-foreground/80">
                             {reason.message}
                           </p>
                         </div>
@@ -381,12 +381,12 @@ export default function ForecastExplainability({
 
               {selectedExplanation.deviationFromAveragePercent !=
                 null && (
-                <div className="mt-4 rounded-lg border border-white/10 bg-white/[0.025] p-3">
-                  <p className="text-xs text-slate-500">
+                <div className="mt-4 rounded-lg border border-border dark:border-white/10 bg-muted dark:bg-white/[0.025] p-3">
+                  <p className="text-xs text-muted-foreground/80">
                     Revenue deviation from forecast average
                   </p>
 
-                  <p className="mt-1 text-sm font-semibold text-white">
+                  <p className="mt-1 text-sm font-semibold text-foreground dark:text-white">
                     {selectedExplanation.deviationFromAveragePercent >=
                     0
                       ? "+"
@@ -403,14 +403,14 @@ export default function ForecastExplainability({
             {/* Business implication */}
             <div className="rounded-xl border border-violet-400/20 bg-violet-400/[0.06] p-4">
               <div className="flex items-center gap-2">
-                <Sparkles className="h-4 w-4 text-violet-300" />
+                <Sparkles className="h-4 w-4 text-violet-600 dark:text-violet-300" />
 
-                <h4 className="text-sm font-semibold text-white">
+                <h4 className="text-sm font-semibold text-foreground dark:text-white">
                   Business implication
                 </h4>
               </div>
 
-              <p className="mt-3 text-sm leading-6 text-slate-300">
+              <p className="mt-3 text-sm leading-6 text-foreground/80">
                 {selectedExplanation.businessImplication ??
                   "Use the forecast as an input for operational planning and business decisions."}
               </p>
@@ -420,8 +420,8 @@ export default function ForecastExplainability({
       )}
 
       {!selectedExplanation && (
-        <div className="mt-4 rounded-xl border border-dashed border-white/10 bg-white/[0.02] p-5 text-center">
-          <p className="text-sm text-slate-400">
+        <div className="mt-4 rounded-xl border border-dashed border-border dark:border-white/10 bg-muted dark:bg-white/[0.02] p-5 text-center">
+          <p className="text-sm text-muted-foreground">
             Select a forecast day above to see why its predicted
             revenue is high, low, or normal.
           </p>

@@ -58,14 +58,14 @@ function TrendSummary({
     trend?.changePercent ?? null;
 
   return (
-    <div className="rounded-xl border border-white/10 bg-white/[0.025] p-4">
+    <div className="rounded-xl border border-border dark:border-white/10 bg-muted dark:bg-white/[0.025] p-4">
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-2">
-          <div className="rounded-lg border border-white/10 bg-[#090d1d] p-2 text-gray-400 shadow-sm">
+          <div className="rounded-lg border border-border dark:border-white/10 bg-card p-2 text-muted-foreground shadow-sm">
             {icon}
           </div>
 
-          <p className="text-sm font-semibold text-gray-200">
+          <p className="text-sm font-semibold text-foreground">
             {title}
           </p>
         </div>
@@ -97,23 +97,23 @@ function TrendSummary({
         </p>
       </div>
 
-      <div className="mt-4 grid grid-cols-2 gap-3 border-t border-white/10 pt-3">
+      <div className="mt-4 grid grid-cols-2 gap-3 border-t border-border dark:border-white/10 pt-3">
         <div>
-          <p className="text-xs text-gray-400">
+          <p className="text-xs text-muted-foreground">
             {recentLabel}
           </p>
 
-          <p className="mt-1 text-sm font-semibold text-gray-100">
+          <p className="mt-1 text-sm font-semibold text-foreground">
             {formatValue(recentValue)}
           </p>
         </div>
 
         <div>
-          <p className="text-xs text-gray-400">
+          <p className="text-xs text-muted-foreground">
             {projectedLabel}
           </p>
 
-          <p className="mt-1 text-sm font-semibold text-gray-100">
+          <p className="mt-1 text-sm font-semibold text-foreground">
             {formatValue(projectedValue)}
           </p>
         </div>
@@ -127,12 +127,12 @@ export default function BusinessInsightsPanel({
 }: BusinessInsightsPanelProps) {
   if (!insights) {
     return (
-      <section className="rounded-2xl border border-white/10 bg-white/[0.025] p-5 shadow-[0_20px_70px_rgba(0,0,0,.15)] backdrop-blur-xl">
-        <h2 className="text-lg font-semibold text-gray-100">
+      <section className="rounded-2xl border border-border dark:border-white/10 bg-muted dark:bg-white/[0.025] p-5 shadow-[0_20px_70px_rgba(0,0,0,.15)] backdrop-blur-xl">
+        <h2 className="text-lg font-semibold text-foreground">
           AI Business Insights
         </h2>
 
-        <p className="mt-2 text-sm text-gray-400">
+        <p className="mt-2 text-sm text-muted-foreground">
           Business insights are not available yet.
         </p>
       </section>
@@ -146,28 +146,28 @@ export default function BusinessInsightsPanel({
   const lowestDay = outlook?.lowestDay;
 
   return (
-    <section className="rounded-2xl border border-white/10 bg-white/[0.025] p-5 shadow-[0_20px_70px_rgba(0,0,0,.15)] backdrop-blur-xl">
+    <section className="rounded-2xl border border-border dark:border-white/10 bg-muted dark:bg-white/[0.025] p-5 shadow-[0_20px_70px_rgba(0,0,0,.15)] backdrop-blur-xl">
       {/* HEADER */}
       <div className="mb-6 flex flex-col gap-2 md:flex-row md:items-center md:justify-between">
         <div>
           <div className="flex items-center gap-2">
-            <div className="rounded-lg bg-indigo-500/10 p-2 text-indigo-300">
+            <div className="rounded-lg bg-indigo-500/10 p-2 text-indigo-600 dark:text-indigo-300">
               <TrendingUp className="h-5 w-5" />
             </div>
 
-            <h2 className="text-lg font-semibold text-gray-100">
+            <h2 className="text-lg font-semibold text-foreground">
               AI Business Insights
             </h2>
           </div>
 
-          <p className="mt-2 text-sm text-gray-400">
+          <p className="mt-2 text-sm text-muted-foreground">
             Automated interpretation of forecast,
             demand, revenue, and AOV trends.
           </p>
         </div>
 
         {insights.generatedAt && (
-          <p className="text-xs text-gray-400">
+          <p className="text-xs text-muted-foreground">
             Generated{" "}
             {formatShortDate(
               insights.generatedAt
@@ -178,22 +178,22 @@ export default function BusinessInsightsPanel({
 
       {/* REVENUE OUTLOOK */}
       <div className="mb-6">
-        <h3 className="mb-3 text-sm font-semibold uppercase tracking-wide text-gray-400">
+        <h3 className="mb-3 text-sm font-semibold uppercase tracking-wide text-muted-foreground">
           Revenue Outlook
         </h3>
 
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-4">
           {/* NEXT 7 DAYS */}
-          <div className="rounded-xl border border-white/10 bg-blue-500/[0.08] p-4">
+          <div className="rounded-xl border border-border dark:border-white/10 bg-blue-500/[0.08] p-4">
             <div className="flex items-center gap-2">
-              <CalendarDays className="h-4 w-4 text-blue-300" />
+              <CalendarDays className="h-4 w-4 text-blue-600 dark:text-blue-300" />
 
-              <p className="text-[11px] font-medium text-gray-400">
+              <p className="text-[11px] font-medium text-muted-foreground">
                 Next 7 Days
               </p>
             </div>
 
-            <p className="mt-2 text-xl font-bold text-gray-100">
+            <p className="mt-2 text-xl font-bold text-foreground">
               {formatCurrency(
                 outlook?.next7Days
               )}
@@ -201,16 +201,16 @@ export default function BusinessInsightsPanel({
           </div>
 
           {/* NEXT 30 DAYS */}
-          <div className="rounded-xl border border-white/10 bg-purple-500/[0.08] p-4">
+          <div className="rounded-xl border border-border dark:border-white/10 bg-purple-500/[0.08] p-4">
             <div className="flex items-center gap-2">
-              <CalendarDays className="h-4 w-4 text-purple-300" />
+              <CalendarDays className="h-4 w-4 text-purple-600 dark:text-purple-300" />
 
-              <p className="text-[11px] font-medium text-gray-400">
+              <p className="text-[11px] font-medium text-muted-foreground">
                 Next 30 Days
               </p>
             </div>
 
-            <p className="mt-2 text-xl font-bold text-gray-100">
+            <p className="mt-2 text-xl font-bold text-foreground">
               {formatCurrency(
                 outlook?.next30Days
               )}
@@ -218,62 +218,62 @@ export default function BusinessInsightsPanel({
           </div>
 
           {/* PEAK DAY */}
-          <div className="rounded-xl border border-white/10 bg-emerald-500/[0.08] p-4">
+          <div className="rounded-xl border border-border dark:border-white/10 bg-emerald-500/[0.08] p-4">
             <div className="flex items-center gap-2">
-              <TrendingUp className="h-4 w-4 text-emerald-300" />
+              <TrendingUp className="h-4 w-4 text-emerald-700 dark:text-emerald-300" />
 
-              <p className="text-[11px] font-medium text-gray-400">
+              <p className="text-[11px] font-medium text-muted-foreground">
                 Peak Forecast Day
               </p>
             </div>
 
             {peakDay ? (
               <>
-                <p className="mt-2 text-xl font-bold text-gray-100">
+                <p className="mt-2 text-xl font-bold text-foreground">
                   {formatCurrency(
                     peakDay.predictedRevenue
                   )}
                 </p>
 
-                <p className="mt-1 text-xs text-gray-400">
+                <p className="mt-1 text-xs text-muted-foreground">
                   {formatShortDate(
                     peakDay.date
                   )}
                 </p>
               </>
             ) : (
-              <p className="mt-2 text-xl font-bold text-gray-300">
+              <p className="mt-2 text-xl font-bold text-foreground/80">
                 —
               </p>
             )}
           </div>
 
           {/* LOWEST DAY */}
-          <div className="rounded-xl border border-white/10 bg-red-500/[0.08] p-4">
+          <div className="rounded-xl border border-border dark:border-white/10 bg-red-500/[0.08] p-4">
             <div className="flex items-center gap-2">
-              <TrendingDown className="h-4 w-4 text-red-300" />
+              <TrendingDown className="h-4 w-4 text-red-600 dark:text-red-300" />
 
-              <p className="text-[11px] font-medium text-gray-400">
+              <p className="text-[11px] font-medium text-muted-foreground">
                 Lowest Forecast Day
               </p>
             </div>
 
             {lowestDay ? (
               <>
-                <p className="mt-2 text-xl font-bold text-gray-100">
+                <p className="mt-2 text-xl font-bold text-foreground">
                   {formatCurrency(
                     lowestDay.predictedRevenue
                   )}
                 </p>
 
-                <p className="mt-1 text-xs text-gray-400">
+                <p className="mt-1 text-xs text-muted-foreground">
                   {formatShortDate(
                     lowestDay.date
                   )}
                 </p>
               </>
             ) : (
-              <p className="mt-2 text-xl font-bold text-gray-300">
+              <p className="mt-2 text-xl font-bold text-foreground/80">
                 —
               </p>
             )}
@@ -283,7 +283,7 @@ export default function BusinessInsightsPanel({
 
       {/* TREND ANALYSIS */}
       <div>
-        <h3 className="mb-3 text-sm font-semibold uppercase tracking-wide text-gray-400">
+        <h3 className="mb-3 text-sm font-semibold uppercase tracking-wide text-muted-foreground">
           Business Trend Analysis
         </h3>
 
@@ -361,8 +361,8 @@ export default function BusinessInsightsPanel({
       {/* PEAK DAYS */}
       {insights.peakDays &&
         insights.peakDays.length > 0 && (
-          <div className="mt-6 border-t border-white/10 pt-6">
-            <h3 className="mb-3 text-sm font-semibold uppercase tracking-wide text-gray-400">
+          <div className="mt-6 border-t border-border dark:border-white/10 pt-6">
+            <h3 className="mb-3 text-sm font-semibold uppercase tracking-wide text-muted-foreground">
               Expected Peak Days
             </h3>
 
@@ -374,13 +374,13 @@ export default function BusinessInsightsPanel({
                     key={day.date}
                     className="rounded-xl border border-emerald-400/20 bg-emerald-500/[0.08] p-4"
                   >
-                    <p className="text-sm font-semibold text-gray-100">
+                    <p className="text-sm font-semibold text-foreground">
                       {formatShortDate(
                         day.date
                       )}
                     </p>
 
-                    <p className="mt-1 text-lg font-bold text-emerald-300">
+                    <p className="mt-1 text-lg font-bold text-emerald-700 dark:text-emerald-300">
                       {formatCurrency(
                         day.predictedRevenue
                       )}
@@ -388,7 +388,7 @@ export default function BusinessInsightsPanel({
 
                     {day.deviationFromAveragePercent !==
                       undefined && (
-                      <p className="mt-1 text-xs text-gray-400">
+                      <p className="mt-1 text-xs text-muted-foreground">
                         {formatPercent(
                           day.deviationFromAveragePercent
                         )}{" "}

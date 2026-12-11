@@ -143,16 +143,16 @@ export function getTrendTextClass(
 ): string {
   switch (direction) {
     case "increasing":
-      return "text-emerald-600";
+      return "text-emerald-600 dark:text-emerald-300";
 
     case "decreasing":
-      return "text-red-600";
+      return "text-red-600 dark:text-red-300";
 
     case "stable":
-      return "text-amber-600";
+      return "text-amber-600 dark:text-amber-300";
 
     default:
-      return "text-gray-500";
+      return "text-muted-foreground";
   }
 }
 
@@ -164,16 +164,16 @@ export function getPriorityClass(
 ): string {
   switch (priority) {
     case "high":
-      return "border-red-200 bg-red-50 text-red-700";
+      return "border-red-500/30 bg-red-500/10 text-red-600 dark:text-red-300";
 
     case "medium":
-      return "border-amber-200 bg-amber-50 text-amber-700";
+      return "border-amber-500/30 bg-amber-500/10 text-amber-600 dark:text-amber-300";
 
     case "low":
-      return "border-blue-200 bg-blue-50 text-blue-700";
+      return "border-blue-500/30 bg-blue-500/10 text-blue-600 dark:text-blue-300";
 
     default:
-      return "border-gray-200 bg-gray-50 text-gray-700";
+      return "border-border bg-muted text-muted-foreground";
   }
 }
 
@@ -185,16 +185,16 @@ export function getRiskClass(
 ): string {
   switch (level) {
     case "high":
-      return "border-red-200 bg-red-50 text-red-700";
+      return "border-red-500/30 bg-red-500/10 text-red-600 dark:text-red-300";
 
     case "medium":
-      return "border-amber-200 bg-amber-50 text-amber-700";
+      return "border-amber-500/30 bg-amber-500/10 text-amber-600 dark:text-amber-300";
 
     case "low":
-      return "border-blue-200 bg-blue-50 text-blue-700";
+      return "border-blue-500/30 bg-blue-500/10 text-blue-600 dark:text-blue-300";
 
     default:
-      return "border-gray-200 bg-gray-50 text-gray-700";
+      return "border-border bg-muted text-muted-foreground";
   }
 }
 

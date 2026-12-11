@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
+import { ThemeToggle } from "@/components/theme/theme-toggle";
 import {
   User,
   Bell,
@@ -257,8 +258,8 @@ export default function SettingsPage() {
 
   if (loading || !settings) {
     return (
-      <main className="min-h-screen bg-[#07070a] text-white flex items-center justify-center">
-        <div className="text-sm text-white/60">
+      <main className="min-h-screen bg-background text-foreground dark:text-white flex items-center justify-center">
+        <div className="text-sm text-foreground/60 dark:text-white/60">
           Loading settings...
         </div>
       </main>
@@ -266,15 +267,15 @@ export default function SettingsPage() {
   }
 
   return (
-    <main className="min-h-screen bg-[#07070a] text-white">
+    <main className="min-h-screen bg-background text-foreground dark:text-white">
       <div className="mx-auto w-full max-w-6xl px-4 py-6 sm:px-6 lg:px-8">
 
         {/* Header */}
         <div className="mb-8">
-          <div className="flex items-center gap-2 text-sm text-white/50 mb-3">
+          <div className="flex items-center gap-2 text-sm text-foreground/50 dark:text-white/50 mb-3">
             <span>Account</span>
             <ChevronRight className="h-4 w-4" />
-            <span className="text-white/80">Settings</span>
+            <span className="text-foreground/80 dark:text-white/80">Settings</span>
           </div>
 
           <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
@@ -283,27 +284,31 @@ export default function SettingsPage() {
                 Settings
               </h1>
 
-              <p className="mt-2 max-w-2xl text-sm sm:text-base text-white/60">
+              <p className="mt-2 max-w-2xl text-sm sm:text-base text-foreground/60 dark:text-white/60">
                 Manage your account, notifications, dashboard preferences, and
                 security settings.
               </p>
             </div>
 
-            <button
-              type="button"
-              onClick={() => router.push("/dashboard")}
-              className="inline-flex w-fit items-center gap-2 rounded-xl border border-white/10 bg-white/5 px-4 py-2.5 text-sm font-medium text-white transition hover:bg-white/10 focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-400"
-            >
-              <ChevronRight className="h-4 w-4 rotate-180" />
-              Back to Dashboard
-            </button>
+            <div className="flex items-center gap-2">
+              <ThemeToggle />
+
+              <button
+                type="button"
+                onClick={() => router.push("/dashboard")}
+                className="inline-flex w-fit items-center gap-2 rounded-xl border border-border dark:border-white/10 bg-muted dark:bg-white/5 px-4 py-2.5 text-sm font-medium text-foreground dark:text-white transition hover:bg-muted dark:hover:bg-white/10 focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-400"
+              >
+                <ChevronRight className="h-4 w-4 rotate-180" />
+                Back to Dashboard
+              </button>
+            </div>
           </div>
         </div>
 
         {success && (
           <div
             role="status"
-            className="mb-6 rounded-xl border border-emerald-400/20 bg-emerald-400/10 px-4 py-3 text-sm text-emerald-300"
+            className="mb-6 rounded-xl border border-emerald-400/20 bg-emerald-400/10 px-4 py-3 text-sm text-emerald-700 dark:text-emerald-300"
           >
             {success}
           </div>
@@ -312,7 +317,7 @@ export default function SettingsPage() {
         {error && (
           <div
             role="alert"
-            className="mb-6 rounded-xl border border-red-400/20 bg-red-400/10 px-4 py-3 text-sm text-red-300"
+            className="mb-6 rounded-xl border border-red-400/20 bg-red-400/10 px-4 py-3 text-sm text-red-600 dark:text-red-300"
           >
             {error}
           </div>
@@ -357,7 +362,7 @@ export default function SettingsPage() {
             title="Notifications"
             description="Choose which SmartSales AI alerts you want to receive."
           >
-            <div className="divide-y divide-white/10">
+            <div className="divide-y divide-border dark:divide-white/10">
 
               <ToggleRow
                 title="Forecast alerts"
@@ -500,17 +505,17 @@ export default function SettingsPage() {
           >
             <div className="space-y-4">
 
-              <div className="flex flex-col gap-4 rounded-xl border border-white/10 bg-white/[0.025] p-4 sm:flex-row sm:items-center sm:justify-between">
+              <div className="flex flex-col gap-4 rounded-xl border border-border dark:border-white/10 bg-muted dark:bg-white/[0.025] p-4 sm:flex-row sm:items-center sm:justify-between">
                 <div className="flex items-start gap-3">
-                  <div className="mt-0.5 rounded-lg bg-white/5 p-2">
-                    <Lock className="h-4 w-4 text-white/70" />
+                  <div className="mt-0.5 rounded-lg bg-muted dark:bg-white/5 p-2">
+                    <Lock className="h-4 w-4 text-foreground/70 dark:text-white/70" />
                   </div>
 
                   <div>
-                    <p className="text-sm font-medium text-white">
+                    <p className="text-sm font-medium text-foreground dark:text-white">
                       Password
                     </p>
-                    <p className="mt-1 text-xs sm:text-sm text-white/55">
+                    <p className="mt-1 text-xs sm:text-sm text-foreground/55 dark:text-white/55">
                       Change your account password.
                     </p>
                   </div>
@@ -523,21 +528,21 @@ export default function SettingsPage() {
                     setPasswordSuccess("");
                     setShowPasswordModal(true);
                   }}
-                  className="inline-flex items-center justify-center gap-2 rounded-lg border border-white/15 bg-white/5 px-4 py-2 text-sm font-medium text-white transition hover:bg-white/10 focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-400"
+                  className="inline-flex items-center justify-center gap-2 rounded-lg border border-border dark:border-white/15 bg-muted dark:bg-white/5 px-4 py-2 text-sm font-medium text-foreground dark:text-white transition hover:bg-muted dark:hover:bg-white/10 focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-400"
                 >
                   Change Password
                 </button>
               </div>
 
-              <div className="flex items-start gap-3 rounded-xl border border-white/10 bg-white/[0.02] p-4">
-                <Mail className="mt-0.5 h-4 w-4 shrink-0 text-white/60" />
+              <div className="flex items-start gap-3 rounded-xl border border-border dark:border-white/10 bg-muted dark:bg-white/[0.02] p-4">
+                <Mail className="mt-0.5 h-4 w-4 shrink-0 text-foreground/60 dark:text-white/60" />
 
                 <div>
-                  <p className="text-sm font-medium text-white">
+                  <p className="text-sm font-medium text-foreground dark:text-white">
                     Account email
                   </p>
 
-                  <p className="mt-1 text-xs sm:text-sm text-white/55">
+                  <p className="mt-1 text-xs sm:text-sm text-foreground/55 dark:text-white/55">
                     Your account email is currently used for authentication
                     and password recovery.
                   </p>
@@ -574,7 +579,7 @@ export default function SettingsPage() {
           }}
         >
           <div
-            className="w-full max-w-md rounded-2xl border border-white/10 bg-[#101014] p-6 shadow-2xl"
+            className="w-full max-w-md rounded-2xl border border-border dark:border-white/10 bg-card p-6 shadow-2xl"
             role="dialog"
             aria-modal="true"
             aria-labelledby="change-password-title"
@@ -582,12 +587,12 @@ export default function SettingsPage() {
             <div className="mb-6">
               <h2
                 id="change-password-title"
-                className="text-lg font-semibold text-white"
+                className="text-lg font-semibold text-foreground dark:text-white"
               >
                 Change Password
               </h2>
 
-              <p className="mt-1 text-sm text-white/55">
+              <p className="mt-1 text-sm text-foreground/55 dark:text-white/55">
                 Enter your current password and choose a new password.
               </p>
             </div>
@@ -595,7 +600,7 @@ export default function SettingsPage() {
             {passwordError && (
               <div
                 role="alert"
-                className="mb-4 rounded-xl border border-red-400/20 bg-red-400/10 px-4 py-3 text-sm text-red-300"
+                className="mb-4 rounded-xl border border-red-400/20 bg-red-400/10 px-4 py-3 text-sm text-red-600 dark:text-red-300"
               >
                 {passwordError}
               </div>
@@ -604,7 +609,7 @@ export default function SettingsPage() {
             {passwordSuccess && (
               <div
                 role="status"
-                className="mb-4 rounded-xl border border-emerald-400/20 bg-emerald-400/10 px-4 py-3 text-sm text-emerald-300"
+                className="mb-4 rounded-xl border border-emerald-400/20 bg-emerald-400/10 px-4 py-3 text-sm text-emerald-700 dark:text-emerald-300"
               >
                 {passwordSuccess}
               </div>
@@ -614,7 +619,7 @@ export default function SettingsPage() {
               <div>
                 <label
                   htmlFor="current-password"
-                  className="mb-2 block text-sm font-medium text-white"
+                  className="mb-2 block text-sm font-medium text-foreground dark:text-white"
                 >
                   Current password
                 </label>
@@ -627,7 +632,7 @@ export default function SettingsPage() {
                   onChange={(event) =>
                     setCurrentPassword(event.target.value)
                   }
-                  className="w-full rounded-xl border border-white/10 bg-black/30 px-4 py-3 text-sm text-white outline-none transition placeholder:text-white/30 focus:border-violet-400/60 focus:ring-2 focus:ring-violet-400/20"
+                  className="w-full rounded-xl border border-border dark:border-white/10 bg-muted dark:bg-black/30 px-4 py-3 text-sm text-foreground dark:text-white outline-none transition placeholder:text-muted-foreground dark:placeholder:text-white/30 focus:border-violet-400/60 focus:ring-2 focus:ring-violet-400/20"
                   placeholder="Enter current password"
                 />
               </div>
@@ -635,7 +640,7 @@ export default function SettingsPage() {
               <div>
                 <label
                   htmlFor="new-password"
-                  className="mb-2 block text-sm font-medium text-white"
+                  className="mb-2 block text-sm font-medium text-foreground dark:text-white"
                 >
                   New password
                 </label>
@@ -648,7 +653,7 @@ export default function SettingsPage() {
                   onChange={(event) =>
                     setNewPassword(event.target.value)
                   }
-                  className="w-full rounded-xl border border-white/10 bg-black/30 px-4 py-3 text-sm text-white outline-none transition placeholder:text-white/30 focus:border-violet-400/60 focus:ring-2 focus:ring-violet-400/20"
+                  className="w-full rounded-xl border border-border dark:border-white/10 bg-muted dark:bg-black/30 px-4 py-3 text-sm text-foreground dark:text-white outline-none transition placeholder:text-muted-foreground dark:placeholder:text-white/30 focus:border-violet-400/60 focus:ring-2 focus:ring-violet-400/20"
                   placeholder="Minimum 8 characters"
                 />
               </div>
@@ -656,7 +661,7 @@ export default function SettingsPage() {
               <div>
                 <label
                   htmlFor="confirm-password"
-                  className="mb-2 block text-sm font-medium text-white"
+                  className="mb-2 block text-sm font-medium text-foreground dark:text-white"
                 >
                   Confirm new password
                 </label>
@@ -669,7 +674,7 @@ export default function SettingsPage() {
                   onChange={(event) =>
                     setConfirmPassword(event.target.value)
                   }
-                  className="w-full rounded-xl border border-white/10 bg-black/30 px-4 py-3 text-sm text-white outline-none transition placeholder:text-white/30 focus:border-violet-400/60 focus:ring-2 focus:ring-violet-400/20"
+                  className="w-full rounded-xl border border-border dark:border-white/10 bg-muted dark:bg-black/30 px-4 py-3 text-sm text-foreground dark:text-white outline-none transition placeholder:text-muted-foreground dark:placeholder:text-white/30 focus:border-violet-400/60 focus:ring-2 focus:ring-violet-400/20"
                   placeholder="Re-enter new password"
                 />
               </div>
@@ -686,7 +691,7 @@ export default function SettingsPage() {
                   setNewPassword("");
                   setConfirmPassword("");
                 }}
-                className="inline-flex items-center justify-center rounded-xl border border-white/10 bg-white/5 px-4 py-2.5 text-sm font-medium text-white transition hover:bg-white/10 focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-400"
+                className="inline-flex items-center justify-center rounded-xl border border-border dark:border-white/10 bg-muted dark:bg-white/5 px-4 py-2.5 text-sm font-medium text-foreground dark:text-white transition hover:bg-muted dark:hover:bg-white/10 focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-400"
               >
                 Cancel
               </button>
@@ -725,19 +730,19 @@ function SettingsCard({
   children: React.ReactNode;
 }) {
   return (
-    <section className="overflow-hidden rounded-2xl border border-white/10 bg-white/[0.025]">
-      <div className="border-b border-white/10 px-5 py-5 sm:px-6">
+    <section className="overflow-hidden rounded-2xl border border-border dark:border-white/10 bg-muted dark:bg-white/[0.025]">
+      <div className="border-b border-border dark:border-white/10 px-5 py-5 sm:px-6">
         <div className="flex items-start gap-3">
-          <div className="rounded-xl border border-white/10 bg-white/5 p-2.5">
+          <div className="rounded-xl border border-border dark:border-white/10 bg-muted dark:bg-white/5 p-2.5">
             {icon}
           </div>
 
           <div>
-            <h2 className="text-base sm:text-lg font-semibold text-white">
+            <h2 className="text-base sm:text-lg font-semibold text-foreground dark:text-white">
               {title}
             </h2>
 
-            <p className="mt-1 text-xs sm:text-sm text-white/55">
+            <p className="mt-1 text-xs sm:text-sm text-foreground/55 dark:text-white/55">
               {description}
             </p>
           </div>
@@ -760,11 +765,11 @@ function InfoField({
 }) {
   return (
     <div>
-      <label className="mb-2 block text-xs font-medium uppercase tracking-wide text-white/45">
+      <label className="mb-2 block text-xs font-medium uppercase tracking-wide text-foreground/45 dark:text-white/45">
         {label}
       </label>
 
-      <div className="rounded-xl border border-white/10 bg-black/20 px-4 py-3 text-sm text-white">
+      <div className="rounded-xl border border-border dark:border-white/10 bg-muted dark:bg-black/20 px-4 py-3 text-sm text-foreground dark:text-white">
         {value}
       </div>
     </div>
@@ -785,11 +790,11 @@ function ToggleRow({
   return (
     <div className="flex items-center justify-between gap-4 py-4">
       <div className="min-w-0">
-        <p className="text-sm font-medium text-white">
+        <p className="text-sm font-medium text-foreground dark:text-white">
           {title}
         </p>
 
-        <p className="mt-1 text-xs sm:text-sm text-white/50">
+        <p className="mt-1 text-xs sm:text-sm text-foreground/50 dark:text-white/50">
           {description}
         </p>
       </div>
@@ -801,11 +806,11 @@ function ToggleRow({
         aria-label={`${title}: ${checked ? "enabled" : "disabled"}`}
         onClick={() => onChange(!checked)}
         className={`relative h-6 w-11 shrink-0 rounded-full transition focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-400 ${
-          checked ? "bg-violet-600" : "bg-white/15"
+          checked ? "bg-violet-600" : "bg-muted dark:bg-white/15"
         }`}
       >
         <span
-          className={`absolute left-1 top-1 h-4 w-4 rounded-full bg-white transition-transform ${
+          className={`absolute left-1 top-1 h-4 w-4 rounded-full bg-muted dark:bg-white transition-transform ${
             checked ? "translate-x-6" : "translate-x-0"
           }`}
         />
@@ -829,24 +834,24 @@ function SelectField({
 }) {
   return (
     <div>
-      <label className="mb-1 block text-sm font-medium text-white">
+      <label className="mb-1 block text-sm font-medium text-foreground dark:text-white">
         {label}
       </label>
 
-      <p className="mb-2 text-xs sm:text-sm text-white/50">
+      <p className="mb-2 text-xs sm:text-sm text-foreground/50 dark:text-white/50">
         {description}
       </p>
 
       <select
         value={value}
         onChange={(event) => onChange(event.target.value)}
-        className="w-full rounded-xl border border-white/10 bg-black/30 px-4 py-3 text-sm text-white outline-none transition focus:border-violet-400/60 focus:ring-2 focus:ring-violet-400/20"
+        className="w-full rounded-xl border border-border dark:border-white/10 bg-muted dark:bg-black/30 px-4 py-3 text-sm text-foreground dark:text-white outline-none transition focus:border-violet-400/60 focus:ring-2 focus:ring-violet-400/20"
       >
         {options.map((option) => (
           <option
             key={option.value}
             value={option.value}
-            className="bg-[#101014] text-white"
+            className="bg-card text-foreground dark:text-white"
           >
             {option.label}
           </option>

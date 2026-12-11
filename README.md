@@ -231,6 +231,7 @@ The dashboard includes a set of workflow features that make the analytics usable
 - **Exports** — every major table has an export menu that writes a UTF-8 CSV, opens the browser print dialog (Save as PDF), or copies a shareable link to the current dashboard view.
 - **Shareable deep links** — the active section is reflected in the URL as `/dashboard?tab=<section>`, so views can be bookmarked, refreshed or sent to a teammate.
 - **Toast notifications** — long-running actions such as recommendation runs report success and failure with non-blocking toasts instead of silent console errors.
+- **Light & dark themes** — the product defaults to the original dark neon look. The sun/moon button in the dashboard and settings headers switches to a fully readable light theme; the preference is saved in `localStorage` and applied before first paint so reloads do not flash.
 
 ---
 

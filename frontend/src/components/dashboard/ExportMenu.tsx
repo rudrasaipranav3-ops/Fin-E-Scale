@@ -116,7 +116,7 @@ export function ExportMenu({
         onClick={() => setOpen((current) => !current)}
         aria-haspopup="menu"
         aria-expanded={open}
-        className="inline-flex h-9 items-center gap-2 rounded-lg border border-white/10 bg-white/5 px-3 text-xs font-medium text-gray-300 transition hover:border-violet-500/30 hover:bg-violet-500/10 hover:text-white disabled:cursor-not-allowed disabled:opacity-50"
+        className="inline-flex h-9 items-center gap-2 rounded-lg border border-border dark:border-white/10 bg-muted dark:bg-white/5 px-3 text-xs font-medium text-foreground/80 transition hover:border-violet-500/30 hover:bg-violet-500/10 hover:text-foreground dark:hover:text-white disabled:cursor-not-allowed disabled:opacity-50"
       >
         Export
         <ChevronDown
@@ -128,15 +128,15 @@ export function ExportMenu({
         <div
           role="menu"
           aria-label="Export options"
-          className="absolute right-0 top-full z-40 mt-2 w-56 overflow-hidden rounded-xl border border-white/10 bg-[#0b1020] p-1.5 shadow-2xl shadow-black/50"
+          className="absolute right-0 top-full z-40 mt-2 w-56 overflow-hidden rounded-xl border border-border dark:border-white/10 bg-card p-1.5 shadow-2xl shadow-black/50"
         >
           <button
             type="button"
             role="menuitem"
             onClick={handleCsv}
-            className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-sm text-gray-300 transition hover:bg-white/5 hover:text-white"
+            className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-sm text-foreground/80 transition hover:bg-muted dark:hover:bg-white/5 hover:text-foreground dark:hover:text-white"
           >
-            <FileSpreadsheet className="h-4 w-4 text-green-400" />
+            <FileSpreadsheet className="h-4 w-4 text-green-700 dark:text-green-400" />
             Export CSV
           </button>
 
@@ -144,9 +144,9 @@ export function ExportMenu({
             type="button"
             role="menuitem"
             onClick={handlePrint}
-            className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-sm text-gray-300 transition hover:bg-white/5 hover:text-white"
+            className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-sm text-foreground/80 transition hover:bg-muted dark:hover:bg-white/5 hover:text-foreground dark:hover:text-white"
           >
-            <Printer className="h-4 w-4 text-violet-400" />
+            <Printer className="h-4 w-4 text-violet-600 dark:text-violet-400" />
             Print / Save as PDF
           </button>
 
@@ -155,12 +155,12 @@ export function ExportMenu({
             role="menuitem"
             onClick={() => void handleShare()}
             disabled={copying}
-            className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-sm text-gray-300 transition hover:bg-white/5 hover:text-white disabled:opacity-60"
+            className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-sm text-foreground/80 transition hover:bg-muted dark:hover:bg-white/5 hover:text-foreground dark:hover:text-white disabled:opacity-60"
           >
             {copying ? (
-              <Loader2 className="h-4 w-4 animate-spin text-cyan-400" />
+              <Loader2 className="h-4 w-4 animate-spin text-cyan-700 dark:text-cyan-400" />
             ) : (
-              <Link2 className="h-4 w-4 text-cyan-400" />
+              <Link2 className="h-4 w-4 text-cyan-700 dark:text-cyan-400" />
             )}
             Copy share link
           </button>

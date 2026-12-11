@@ -162,13 +162,13 @@ function getInitials(name: string | null, email: string | null): string {
 function riskTone(riskLevel: string | undefined): string {
   switch ((riskLevel ?? "").toLowerCase()) {
     case "high":
-      return "border-red-500/25 bg-red-500/10 text-red-300";
+      return "border-red-500/25 bg-red-500/10 text-red-600 dark:text-red-300";
     case "medium":
-      return "border-amber-500/25 bg-amber-500/10 text-amber-300";
+      return "border-amber-500/25 bg-amber-500/10 text-amber-700 dark:text-amber-300";
     case "low":
-      return "border-green-500/25 bg-green-500/10 text-green-300";
+      return "border-green-500/25 bg-green-500/10 text-green-700 dark:text-green-300";
     default:
-      return "border-white/10 bg-white/5 text-gray-300";
+      return "border-border dark:border-white/10 bg-muted dark:bg-white/5 text-foreground/80";
   }
 }
 
@@ -304,12 +304,12 @@ export function CustomerProfileDrawer({
             animate={{ x: 0 }}
             exit={{ x: "100%" }}
             transition={{ type: "tween", duration: 0.22 }}
-            className="absolute right-0 top-0 flex h-dvh w-full max-w-xl flex-col border-l border-white/10 bg-[#070b18] shadow-2xl shadow-black/60"
+            className="absolute right-0 top-0 flex h-dvh w-full max-w-xl flex-col border-l border-border dark:border-white/10 bg-card shadow-2xl shadow-black/60"
           >
             {/* Header */}
-            <div className="flex items-start justify-between gap-4 border-b border-white/10 p-5">
+            <div className="flex items-start justify-between gap-4 border-b border-border dark:border-white/10 p-5">
               <div className="flex min-w-0 items-center gap-3">
-                <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl border border-violet-500/25 bg-violet-500/10 text-sm font-semibold text-violet-300">
+                <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl border border-violet-500/25 bg-violet-500/10 text-sm font-semibold text-violet-600 dark:text-violet-300">
                   {loading && !customer ? (
                     <Loader2 className="h-5 w-5 animate-spin" />
                   ) : (
@@ -321,16 +321,16 @@ export function CustomerProfileDrawer({
                 </div>
 
                 <div className="min-w-0">
-                  <p className="text-[11px] uppercase tracking-wider text-gray-500">
+                  <p className="text-[11px] uppercase tracking-wider text-muted-foreground/80">
                     Customer 360
                   </p>
                   <h2
                     id="customer-profile-title"
-                    className="truncate text-lg font-semibold text-white"
+                    className="truncate text-lg font-semibold text-foreground dark:text-white"
                   >
                     {customer?.name || customer?.email || "Customer profile"}
                   </h2>
-                  <p className="truncate text-xs text-gray-400">
+                  <p className="truncate text-xs text-muted-foreground">
                     {customer?.email || customer?.externalId || ""}
                   </p>
                 </div>
@@ -341,7 +341,7 @@ export function CustomerProfileDrawer({
                 type="button"
                 onClick={onClose}
                 aria-label="Close"
-                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-white/10 bg-white/5 text-gray-400 transition hover:text-white"
+                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-border dark:border-white/10 bg-muted dark:bg-white/5 text-muted-foreground transition hover:text-foreground dark:hover:text-white"
               >
                 <X className="h-4 w-4" />
               </button>
@@ -352,7 +352,7 @@ export function CustomerProfileDrawer({
               {loading && !profile ? (
                 <ProfileSkeleton />
               ) : error && !profile ? (
-                <div className="rounded-xl border border-red-500/20 bg-red-500/[0.06] p-4 text-sm text-red-300">
+                <div className="rounded-xl border border-red-500/20 bg-red-500/[0.06] p-4 text-sm text-red-600 dark:text-red-300">
                   <div className="flex items-start gap-2">
                     <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
                     <span>{error}</span>
@@ -410,16 +410,16 @@ export function CustomerProfileDrawer({
 
                     <div className="mt-3 space-y-2">
                       {profile.segment && (
-                        <div className="flex items-center justify-between gap-3 rounded-xl border border-white/10 bg-white/[0.03] px-3.5 py-3">
-                          <div className="flex items-center gap-2 text-sm text-gray-300">
-                            <UserRound className="h-4 w-4 text-violet-400" />
+                        <div className="flex items-center justify-between gap-3 rounded-xl border border-border dark:border-white/10 bg-muted dark:bg-white/[0.03] px-3.5 py-3">
+                          <div className="flex items-center gap-2 text-sm text-foreground/80">
+                            <UserRound className="h-4 w-4 text-violet-600 dark:text-violet-400" />
                             Segment
                           </div>
                           <div className="text-right">
-                            <p className="text-sm font-medium text-white">
+                            <p className="text-sm font-medium text-foreground dark:text-white">
                               {profile.segment.segmentName}
                             </p>
-                            <p className="text-[11px] text-gray-500">
+                            <p className="text-[11px] text-muted-foreground/80">
                               Cluster #{profile.segment.clusterNumber}
                             </p>
                           </div>
@@ -427,9 +427,9 @@ export function CustomerProfileDrawer({
                       )}
 
                       {profile.churn && (
-                        <div className="flex items-center justify-between gap-3 rounded-xl border border-white/10 bg-white/[0.03] px-3.5 py-3">
-                          <div className="flex items-center gap-2 text-sm text-gray-300">
-                            <HeartCrack className="h-4 w-4 text-red-400" />
+                        <div className="flex items-center justify-between gap-3 rounded-xl border border-border dark:border-white/10 bg-muted dark:bg-white/[0.03] px-3.5 py-3">
+                          <div className="flex items-center gap-2 text-sm text-foreground/80">
+                            <HeartCrack className="h-4 w-4 text-red-600 dark:text-red-400" />
                             Churn risk
                           </div>
                           <div className="flex items-center gap-2">
@@ -440,7 +440,7 @@ export function CustomerProfileDrawer({
                             >
                               {profile.churn.riskLevel}
                             </span>
-                            <span className="text-sm font-medium text-white">
+                            <span className="text-sm font-medium text-foreground dark:text-white">
                               {(profile.churn.churnProbability * 100).toFixed(
                                 1
                               )}
@@ -451,17 +451,17 @@ export function CustomerProfileDrawer({
                       )}
 
                       {profile.clv && (
-                        <div className="flex items-center justify-between gap-3 rounded-xl border border-white/10 bg-white/[0.03] px-3.5 py-3">
-                          <div className="flex items-center gap-2 text-sm text-gray-300">
-                            <Sparkles className="h-4 w-4 text-cyan-400" />
+                        <div className="flex items-center justify-between gap-3 rounded-xl border border-border dark:border-white/10 bg-muted dark:bg-white/[0.03] px-3.5 py-3">
+                          <div className="flex items-center gap-2 text-sm text-foreground/80">
+                            <Sparkles className="h-4 w-4 text-cyan-700 dark:text-cyan-400" />
                             Predicted CLV
                           </div>
                           <div className="text-right">
-                            <p className="text-sm font-medium text-white">
+                            <p className="text-sm font-medium text-foreground dark:text-white">
                               {formatCurrency(profile.clv.predictedValue)}
                             </p>
                             {profile.clv.confidenceScore != null && (
-                              <p className="text-[11px] text-gray-500">
+                              <p className="text-[11px] text-muted-foreground/80">
                                 {(profile.clv.confidenceScore * 100).toFixed(0)}
                                 % confidence
                               </p>
@@ -473,7 +473,7 @@ export function CustomerProfileDrawer({
                       {!profile.segment &&
                         !profile.churn &&
                         !profile.clv && (
-                          <p className="rounded-xl border border-dashed border-white/10 px-3.5 py-3 text-xs text-gray-500">
+                          <p className="rounded-xl border border-dashed border-border dark:border-white/10 px-3.5 py-3 text-xs text-muted-foreground/80">
                             No predictions yet. Run segmentation, churn and CLV
                             to enrich this profile.
                           </p>
@@ -489,7 +489,7 @@ export function CustomerProfileDrawer({
                     />
 
                     {profile.orders.length === 0 ? (
-                      <p className="mt-3 text-xs text-gray-500">
+                      <p className="mt-3 text-xs text-muted-foreground/80">
                         No orders recorded for this customer.
                       </p>
                     ) : (
@@ -497,14 +497,14 @@ export function CustomerProfileDrawer({
                         {profile.orders.map((order) => (
                           <div
                             key={order.id}
-                            className="rounded-xl border border-white/10 bg-white/[0.03] p-3"
+                            className="rounded-xl border border-border dark:border-white/10 bg-muted dark:bg-white/[0.03] p-3"
                           >
                             <div className="flex items-center justify-between gap-3">
                               <div className="min-w-0">
-                                <p className="truncate text-sm font-medium text-violet-300">
+                                <p className="truncate text-sm font-medium text-violet-600 dark:text-violet-300">
                                   {order.orderId}
                                 </p>
-                                <p className="text-[11px] text-gray-500">
+                                <p className="text-[11px] text-muted-foreground/80">
                                   {formatDate(order.orderDate)} ·{" "}
                                   {order.itemCount} item
                                   {order.itemCount === 1 ? "" : "s"}
@@ -512,17 +512,17 @@ export function CustomerProfileDrawer({
                               </div>
 
                               <div className="text-right">
-                                <p className="text-sm font-medium text-green-400">
+                                <p className="text-sm font-medium text-green-700 dark:text-green-400">
                                   {formatCurrency(order.totalAmount)}
                                 </p>
-                                <p className="text-[11px] capitalize text-gray-500">
+                                <p className="text-[11px] capitalize text-muted-foreground/80">
                                   {order.status}
                                 </p>
                               </div>
                             </div>
 
                             {order.items.length > 0 && (
-                              <p className="mt-2 truncate border-t border-white/5 pt-2 text-[11px] text-gray-400">
+                              <p className="mt-2 truncate border-t border-border dark:border-white/5 pt-2 text-[11px] text-muted-foreground">
                                 {order.items
                                   .map(
                                     (item) =>
@@ -545,7 +545,7 @@ export function CustomerProfileDrawer({
                     />
 
                     {profile.recommendations.length === 0 ? (
-                      <p className="mt-3 text-xs text-gray-500">
+                      <p className="mt-3 text-xs text-muted-foreground/80">
                         No recommendations generated for this customer yet.
                       </p>
                     ) : (
@@ -553,26 +553,26 @@ export function CustomerProfileDrawer({
                         {profile.recommendations.map((row) => (
                           <div
                             key={row.id}
-                            className="rounded-xl border border-white/10 bg-white/[0.03] p-3"
+                            className="rounded-xl border border-border dark:border-white/10 bg-muted dark:bg-white/[0.03] p-3"
                           >
                             <div className="flex items-start justify-between gap-3">
                               <div className="min-w-0">
-                                <p className="truncate text-sm font-medium text-gray-100">
+                                <p className="truncate text-sm font-medium text-foreground">
                                   {row.product.name}
                                 </p>
-                                <p className="text-[11px] text-gray-500">
+                                <p className="text-[11px] text-muted-foreground/80">
                                   {row.product.category || "Uncategorized"} ·{" "}
                                   {formatCurrency(row.product.price)}
                                 </p>
                               </div>
 
-                              <span className="shrink-0 rounded-full border border-violet-500/20 bg-violet-500/10 px-2.5 py-0.5 text-[11px] font-medium text-violet-300">
+                              <span className="shrink-0 rounded-full border border-violet-500/20 bg-violet-500/10 px-2.5 py-0.5 text-[11px] font-medium text-violet-600 dark:text-violet-300">
                                 {(row.score * 100).toFixed(1)}%
                               </span>
                             </div>
 
                             {row.reason && (
-                              <p className="mt-1.5 text-[11px] leading-5 text-gray-400">
+                              <p className="mt-1.5 text-[11px] leading-5 text-muted-foreground">
                                 {row.reason}
                               </p>
                             )}
@@ -601,12 +601,12 @@ function Metric({
   value: string;
 }) {
   return (
-    <div className="rounded-xl border border-white/10 bg-white/[0.03] p-3.5">
-      <div className="flex items-center gap-1.5 text-[11px] uppercase tracking-wider text-gray-500">
-        <Icon className="h-3.5 w-3.5 text-violet-400" />
+    <div className="rounded-xl border border-border dark:border-white/10 bg-muted dark:bg-white/[0.03] p-3.5">
+      <div className="flex items-center gap-1.5 text-[11px] uppercase tracking-wider text-muted-foreground/80">
+        <Icon className="h-3.5 w-3.5 text-violet-600 dark:text-violet-400" />
         {label}
       </div>
-      <p className="mt-1.5 truncate text-base font-semibold text-white">
+      <p className="mt-1.5 truncate text-base font-semibold text-foreground dark:text-white">
         {value}
       </p>
     </div>
@@ -621,8 +621,8 @@ function SectionTitle({
   title: string;
 }) {
   return (
-    <h3 className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-gray-400">
-      <Icon className="h-4 w-4 text-violet-400" />
+    <h3 className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+      <Icon className="h-4 w-4 text-violet-600 dark:text-violet-400" />
       {title}
     </h3>
   );
@@ -635,14 +635,14 @@ function ProfileSkeleton() {
         {Array.from({ length: 4 }).map((_, index) => (
           <div
             key={index}
-            className="h-20 animate-pulse rounded-xl border border-white/5 bg-white/[0.03]"
+            className="h-20 animate-pulse rounded-xl border border-border dark:border-white/5 bg-muted dark:bg-white/[0.03]"
           />
         ))}
       </div>
       {Array.from({ length: 4 }).map((_, index) => (
         <div
           key={index}
-          className="h-14 animate-pulse rounded-xl border border-white/5 bg-white/[0.03]"
+          className="h-14 animate-pulse rounded-xl border border-border dark:border-white/5 bg-muted dark:bg-white/[0.03]"
         />
       ))}
     </div>

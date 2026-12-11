@@ -90,45 +90,45 @@ function getStatusClasses(status: string) {
     case "excellent":
       return {
         badge:
-          "border-emerald-400/20 bg-emerald-400/10 text-emerald-300",
-        icon: "text-emerald-400",
-        score: "text-emerald-300",
+          "border-emerald-400/20 bg-emerald-400/10 text-emerald-700 dark:text-emerald-300",
+        icon: "text-emerald-700 dark:text-emerald-400",
+        score: "text-emerald-700 dark:text-emerald-300",
         progress: "bg-emerald-400",
       };
 
     case "good":
       return {
         badge:
-          "border-sky-400/20 bg-sky-400/10 text-sky-300",
-        icon: "text-sky-400",
-        score: "text-sky-300",
+          "border-sky-400/20 bg-sky-400/10 text-sky-700 dark:text-sky-300",
+        icon: "text-sky-700 dark:text-sky-400",
+        score: "text-sky-700 dark:text-sky-300",
         progress: "bg-sky-400",
       };
 
     case "needs_review":
       return {
         badge:
-          "border-amber-400/20 bg-amber-400/10 text-amber-300",
-        icon: "text-amber-400",
-        score: "text-amber-300",
+          "border-amber-400/20 bg-amber-400/10 text-amber-700 dark:text-amber-300",
+        icon: "text-amber-700 dark:text-amber-400",
+        score: "text-amber-700 dark:text-amber-300",
         progress: "bg-amber-400",
       };
 
     case "poor":
       return {
         badge:
-          "border-red-400/20 bg-red-400/10 text-red-300",
-        icon: "text-red-400",
-        score: "text-red-300",
+          "border-red-400/20 bg-red-400/10 text-red-600 dark:text-red-300",
+        icon: "text-red-600 dark:text-red-400",
+        score: "text-red-600 dark:text-red-300",
         progress: "bg-red-400",
       };
 
     default:
       return {
         badge:
-          "border-white/10 bg-white/[0.035] text-gray-300",
-        icon: "text-gray-400",
-        score: "text-gray-200",
+          "border-border dark:border-white/10 bg-muted dark:bg-white/[0.035] text-foreground/80",
+        icon: "text-muted-foreground",
+        score: "text-foreground",
         progress: "bg-violet-400",
       };
   }
@@ -136,16 +136,16 @@ function getStatusClasses(status: string) {
 
 function getIssueIcon(type: DatasetQualityIssue["type"]) {
   if (type === "error") {
-    return <XCircle className="h-4 w-4 shrink-0 text-red-400" />;
+    return <XCircle className="h-4 w-4 shrink-0 text-red-600 dark:text-red-400" />;
   }
 
   if (type === "warning") {
     return (
-      <AlertCircle className="h-4 w-4 shrink-0 text-amber-400" />
+      <AlertCircle className="h-4 w-4 shrink-0 text-amber-700 dark:text-amber-400" />
     );
   }
 
-  return <Info className="h-4 w-4 shrink-0 text-sky-400" />;
+  return <Info className="h-4 w-4 shrink-0 text-sky-700 dark:text-sky-400" />;
 }
 
 export default function DatasetQualityPanel({
@@ -182,26 +182,26 @@ export default function DatasetQualityPanel({
     missingColumns.length === 0;
 
   return (
-    <section className="mt-6 overflow-hidden rounded-2xl border border-white/10 bg-white/[0.035] shadow-[0_20px_70px_rgba(0,0,0,.15)] backdrop-blur-xl">
+    <section className="mt-6 overflow-hidden rounded-2xl border border-border dark:border-white/10 bg-muted dark:bg-white/[0.035] shadow-[0_20px_70px_rgba(0,0,0,.15)] backdrop-blur-xl">
       {/* Header */}
-      <div className="border-b border-white/10 px-5 py-5 sm:px-6">
+      <div className="border-b border-border dark:border-white/10 px-5 py-5 sm:px-6">
         <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
           <div className="flex items-start gap-3">
             <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-violet-400/20 bg-violet-400/10">
-              <FileCheck2 className="h-5 w-5 text-violet-300" />
+              <FileCheck2 className="h-5 w-5 text-violet-600 dark:text-violet-300" />
             </div>
 
             <div>
-              <h3 className="text-base font-semibold text-white">
+              <h3 className="text-base font-semibold text-foreground dark:text-white">
                 Data Quality
               </h3>
 
-              <p className="mt-1 text-sm text-gray-400">
+              <p className="mt-1 text-sm text-muted-foreground">
                 Validation results for the selected dataset.
               </p>
 
               {dataset?.name && (
-                <p className="mt-2 text-xs text-gray-500">
+                <p className="mt-2 text-xs text-muted-foreground/80">
                   {dataset.name}
                   {dataset.size
                     ? ` • ${formatFileSize(dataset.size)}`
@@ -226,9 +226,9 @@ export default function DatasetQualityPanel({
       </div>
 
       {/* Quality score */}
-      <div className="grid gap-5 border-b border-white/10 px-5 py-5 sm:grid-cols-[180px_1fr] sm:px-6">
+      <div className="grid gap-5 border-b border-border dark:border-white/10 px-5 py-5 sm:grid-cols-[180px_1fr] sm:px-6">
         <div className="flex items-center gap-4">
-          <div className="relative flex h-24 w-24 shrink-0 items-center justify-center rounded-full border border-white/10 bg-black/10">
+          <div className="relative flex h-24 w-24 shrink-0 items-center justify-center rounded-full border border-border dark:border-white/10 bg-muted dark:bg-black/10">
             <div className="text-center">
               <div
                 className={`text-2xl font-bold ${statusClasses.score}`}
@@ -236,18 +236,18 @@ export default function DatasetQualityPanel({
                 {score}
               </div>
 
-              <div className="text-[10px] uppercase tracking-wider text-gray-500">
+              <div className="text-[10px] uppercase tracking-wider text-muted-foreground/80">
                 / 100
               </div>
             </div>
           </div>
 
           <div>
-            <p className="text-sm font-semibold text-gray-200">
+            <p className="text-sm font-semibold text-foreground">
               Quality Score
             </p>
 
-            <p className="mt-1 text-xs leading-5 text-gray-500">
+            <p className="mt-1 text-xs leading-5 text-muted-foreground/80">
               Based on schema, row validity and duplicate checks.
             </p>
           </div>
@@ -255,7 +255,7 @@ export default function DatasetQualityPanel({
 
         <div className="flex flex-col justify-center">
           <div className="mb-2 flex items-center justify-between text-xs">
-            <span className="text-gray-500">
+            <span className="text-muted-foreground/80">
               Dataset quality
             </span>
 
@@ -264,14 +264,14 @@ export default function DatasetQualityPanel({
             </span>
           </div>
 
-          <div className="h-2 overflow-hidden rounded-full bg-white/10">
+          <div className="h-2 overflow-hidden rounded-full bg-muted dark:bg-white/10">
             <div
               className={`h-full rounded-full transition-all duration-500 ${statusClasses.progress}`}
               style={{ width: `${score}%` }}
             />
           </div>
 
-          <p className="mt-2 text-xs text-gray-500">
+          <p className="mt-2 text-xs text-muted-foreground/80">
             {quality.valid
               ? "The dataset passed the required validation checks."
               : "The dataset requires attention before it can be imported."}
@@ -280,7 +280,7 @@ export default function DatasetQualityPanel({
       </div>
 
       {/* Summary metrics */}
-      <div className="grid grid-cols-2 divide-x divide-y divide-white/10 border-b border-white/10 sm:grid-cols-4 sm:divide-y-0">
+      <div className="grid grid-cols-2 divide-x divide-y divide-border dark:divide-white/10 border-b border-border dark:border-white/10 sm:grid-cols-4 sm:divide-y-0">
         <Metric
           label="Total Rows"
           value={summary.totalRows}
@@ -289,7 +289,7 @@ export default function DatasetQualityPanel({
         <Metric
           label="Valid Rows"
           value={summary.validRows}
-          valueClass="text-emerald-300"
+          valueClass="text-emerald-700 dark:text-emerald-300"
         />
 
         <Metric
@@ -297,8 +297,8 @@ export default function DatasetQualityPanel({
           value={summary.invalidRows}
           valueClass={
             summary.invalidRows > 0
-              ? "text-red-300"
-              : "text-gray-300"
+              ? "text-red-600 dark:text-red-300"
+              : "text-foreground/80"
           }
         />
 
@@ -307,8 +307,8 @@ export default function DatasetQualityPanel({
           value={summary.duplicateRows}
           valueClass={
             summary.duplicateRows > 0
-              ? "text-amber-300"
-              : "text-gray-300"
+              ? "text-amber-700 dark:text-amber-300"
+              : "text-foreground/80"
           }
         />
       </div>
@@ -316,7 +316,7 @@ export default function DatasetQualityPanel({
       {/* Validation checks */}
       <div className="grid gap-6 px-5 py-5 sm:px-6 lg:grid-cols-2">
         <div>
-          <h4 className="text-sm font-semibold text-gray-200">
+          <h4 className="text-sm font-semibold text-foreground">
             Validation Checks
           </h4>
 
@@ -356,44 +356,44 @@ export default function DatasetQualityPanel({
         </div>
 
         <div>
-          <h4 className="text-sm font-semibold text-gray-200">
+          <h4 className="text-sm font-semibold text-foreground">
             Schema
           </h4>
 
-          <div className="mt-3 rounded-xl border border-white/10 bg-white/[0.02] p-4">
+          <div className="mt-3 rounded-xl border border-border dark:border-white/10 bg-muted dark:bg-white/[0.02] p-4">
             <div className="flex items-center justify-between text-xs">
-              <span className="text-gray-500">
+              <span className="text-muted-foreground/80">
                 Required columns
               </span>
 
-              <span className="font-medium text-gray-300">
+              <span className="font-medium text-foreground/80">
                 {quality.columns.required.length}
               </span>
             </div>
 
             <div className="mt-3 flex items-center justify-between text-xs">
-              <span className="text-gray-500">
+              <span className="text-muted-foreground/80">
                 Available columns
               </span>
 
-              <span className="font-medium text-gray-300">
+              <span className="font-medium text-foreground/80">
                 {quality.columns.present.length}
               </span>
             </div>
 
             <div className="mt-3 flex items-center justify-between text-xs">
-              <span className="text-gray-500">
+              <span className="text-muted-foreground/80">
                 Additional columns
               </span>
 
-              <span className="font-medium text-gray-300">
+              <span className="font-medium text-foreground/80">
                 {unexpectedColumns.length}
               </span>
             </div>
 
             {missingColumns.length > 0 && (
               <div className="mt-4 rounded-lg border border-red-400/15 bg-red-400/[0.06] p-3">
-                <p className="text-xs font-medium text-red-300">
+                <p className="text-xs font-medium text-red-600 dark:text-red-300">
                   Missing columns
                 </p>
 
@@ -402,7 +402,7 @@ export default function DatasetQualityPanel({
                     (column) => (
                       <span
                         key={column}
-                        className="rounded-md border border-red-400/10 bg-red-400/10 px-2 py-1 text-[11px] text-red-300"
+                        className="rounded-md border border-red-400/10 bg-red-400/10 px-2 py-1 text-[11px] text-red-600 dark:text-red-300"
                       >
                         {column}
                       </span>
@@ -414,7 +414,7 @@ export default function DatasetQualityPanel({
 
             {unexpectedColumns.length > 0 && (
               <div className="mt-4">
-                <p className="text-xs font-medium text-gray-500">
+                <p className="text-xs font-medium text-muted-foreground/80">
                   Additional columns
                 </p>
 
@@ -423,7 +423,7 @@ export default function DatasetQualityPanel({
                     (column) => (
                       <span
                         key={column}
-                        className="rounded-md border border-white/10 bg-white/[0.035] px-2 py-1 text-[11px] text-gray-400"
+                        className="rounded-md border border-border dark:border-white/10 bg-muted dark:bg-white/[0.035] px-2 py-1 text-[11px] text-muted-foreground"
                       >
                         {column}
                       </span>
@@ -438,8 +438,8 @@ export default function DatasetQualityPanel({
 
       {/* Issues */}
       {quality.issues?.length > 0 && (
-        <div className="border-t border-white/10 px-5 py-5 sm:px-6">
-          <h4 className="text-sm font-semibold text-gray-200">
+        <div className="border-t border-border dark:border-white/10 px-5 py-5 sm:px-6">
+          <h4 className="text-sm font-semibold text-foreground">
             Issues Detected
           </h4>
 
@@ -448,17 +448,17 @@ export default function DatasetQualityPanel({
               (issue, index) => (
                 <div
                   key={`${issue.field ?? "issue"}-${index}`}
-                  className="flex items-start gap-3 rounded-xl border border-white/10 bg-white/[0.02] p-3"
+                  className="flex items-start gap-3 rounded-xl border border-border dark:border-white/10 bg-muted dark:bg-white/[0.02] p-3"
                 >
                   {getIssueIcon(issue.type)}
 
                   <div className="min-w-0 flex-1">
-                    <p className="text-xs leading-5 text-gray-300">
+                    <p className="text-xs leading-5 text-foreground/80">
                       {issue.message}
                     </p>
 
                     {issue.field && (
-                      <p className="mt-1 text-[11px] text-gray-500">
+                      <p className="mt-1 text-[11px] text-muted-foreground/80">
                         Field: {issue.field}
                       </p>
                     )}
@@ -466,7 +466,7 @@ export default function DatasetQualityPanel({
 
                   {typeof issue.count ===
                     "number" && (
-                    <span className="shrink-0 rounded-full bg-white/[0.04] px-2 py-1 text-[10px] font-medium text-gray-400">
+                    <span className="shrink-0 rounded-full bg-muted dark:bg-white/[0.04] px-2 py-1 text-[10px] font-medium text-muted-foreground">
                       {issue.count}
                     </span>
                   )}
@@ -479,8 +479,8 @@ export default function DatasetQualityPanel({
 
       {/* Recommendations */}
       {quality.recommendations?.length > 0 && (
-        <div className="border-t border-white/10 px-5 py-5 sm:px-6">
-          <h4 className="text-sm font-semibold text-gray-200">
+        <div className="border-t border-border dark:border-white/10 px-5 py-5 sm:px-6">
+          <h4 className="text-sm font-semibold text-foreground">
             Recommendations
           </h4>
 
@@ -491,9 +491,9 @@ export default function DatasetQualityPanel({
                   key={`${recommendation}-${index}`}
                   className="flex items-start gap-3 rounded-xl border border-violet-400/10 bg-violet-400/[0.04] p-3"
                 >
-                  <Info className="mt-0.5 h-4 w-4 shrink-0 text-violet-300" />
+                  <Info className="mt-0.5 h-4 w-4 shrink-0 text-violet-600 dark:text-violet-300" />
 
-                  <p className="text-xs leading-5 text-gray-300">
+                  <p className="text-xs leading-5 text-foreground/80">
                     {recommendation}
                   </p>
                 </div>
@@ -504,21 +504,21 @@ export default function DatasetQualityPanel({
       )}
 
       {/* Footer / import action */}
-      <div className="flex flex-col gap-3 border-t border-white/10 px-5 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-6">
+      <div className="flex flex-col gap-3 border-t border-border dark:border-white/10 px-5 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-6">
         <div className="flex items-center gap-2 text-xs">
           {canImport ? (
             <>
-              <Check className="h-4 w-4 text-emerald-400" />
+              <Check className="h-4 w-4 text-emerald-700 dark:text-emerald-400" />
 
-              <span className="text-gray-400">
+              <span className="text-muted-foreground">
                 Dataset is ready for import.
               </span>
             </>
           ) : (
             <>
-              <FileWarning className="h-4 w-4 text-amber-400" />
+              <FileWarning className="h-4 w-4 text-amber-700 dark:text-amber-400" />
 
-              <span className="text-gray-400">
+              <span className="text-muted-foreground">
                 Resolve the reported issues before importing.
               </span>
             </>
@@ -545,7 +545,7 @@ export default function DatasetQualityPanel({
 function Metric({
   label,
   value,
-  valueClass = "text-gray-200",
+  valueClass = "text-foreground",
 }: {
   label: string;
   value: number;
@@ -559,7 +559,7 @@ function Metric({
         {value.toLocaleString()}
       </div>
 
-      <div className="mt-1 text-[11px] uppercase tracking-wide text-gray-500">
+      <div className="mt-1 text-[11px] uppercase tracking-wide text-muted-foreground/80">
         {label}
       </div>
     </div>
@@ -576,7 +576,7 @@ function CheckRow({
   detail: string;
 }) {
   return (
-    <div className="flex items-center gap-3 rounded-xl border border-white/10 bg-white/[0.02] px-3 py-3">
+    <div className="flex items-center gap-3 rounded-xl border border-border dark:border-white/10 bg-muted dark:bg-white/[0.02] px-3 py-3">
       <div
         className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-lg ${
           passed
@@ -585,22 +585,22 @@ function CheckRow({
         }`}
       >
         {passed ? (
-          <Check className="h-4 w-4 text-emerald-400" />
+          <Check className="h-4 w-4 text-emerald-700 dark:text-emerald-400" />
         ) : (
-          <XCircle className="h-4 w-4 text-red-400" />
+          <XCircle className="h-4 w-4 text-red-600 dark:text-red-400" />
         )}
       </div>
 
       <div className="min-w-0">
-        <p className="text-xs font-medium text-gray-300">
+        <p className="text-xs font-medium text-foreground/80">
           {label}
         </p>
 
         <p
           className={`mt-0.5 text-[11px] ${
             passed
-              ? "text-gray-500"
-              : "text-red-300"
+              ? "text-muted-foreground/80"
+              : "text-red-600 dark:text-red-300"
           }`}
         >
           {detail}

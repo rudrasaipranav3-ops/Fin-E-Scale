@@ -48,19 +48,19 @@ function TrendCard({
     trend?.changePercent ?? null;
 
   return (
-    <div className="rounded-2xl border border-white/10 bg-white/[0.035] p-5 shadow-[0_20px_70px_rgba(0,0,0,.15)] backdrop-blur-xl transition-all hover:border-violet-500/30 hover:bg-white/[0.05]">
+    <div className="rounded-2xl border border-border dark:border-white/10 bg-muted dark:bg-white/[0.035] p-5 shadow-[0_20px_70px_rgba(0,0,0,.15)] backdrop-blur-xl transition-all hover:border-violet-500/30 hover:bg-muted dark:hover:bg-white/[0.05]">
       <div className="flex items-start justify-between">
         <div>
-          <p className="text-sm font-medium text-gray-300">
+          <p className="text-sm font-medium text-foreground/80">
             {title}
           </p>
 
-          <p className="mt-1 text-xs text-gray-400">
+          <p className="mt-1 text-xs text-muted-foreground">
             {description}
           </p>
         </div>
 
-        <div className="rounded-xl border border-white/10 bg-white/[0.025] p-3 text-gray-300 backdrop-blur-sm">
+        <div className="rounded-xl border border-border dark:border-white/10 bg-muted dark:bg-white/[0.025] p-3 text-foreground/80 backdrop-blur-sm">
           {icon}
         </div>
       </div>
@@ -91,30 +91,30 @@ function TrendCard({
         {getTrendLabel(direction)}
       </p>
 
-      <div className="mt-5 grid grid-cols-2 gap-3 border-t border-white/10 pt-4">
+      <div className="mt-5 grid grid-cols-2 gap-3 border-t border-border dark:border-white/10 pt-4">
         <div>
-          <p className="text-xs text-gray-400">
+          <p className="text-xs text-muted-foreground">
             Recent
           </p>
 
-          <p className="mt-1 text-sm font-semibold text-gray-200">
+          <p className="mt-1 text-sm font-semibold text-foreground">
             {formatValue(recentValue)}
           </p>
         </div>
 
         <div>
-          <p className="text-xs text-gray-400">
+          <p className="text-xs text-muted-foreground">
             Projected
           </p>
 
-          <p className="mt-1 text-sm font-semibold text-gray-200">
+          <p className="mt-1 text-sm font-semibold text-foreground">
             {formatValue(projectedValue)}
           </p>
         </div>
       </div>
 
-      <div className="mt-4 rounded-lg border border-white/10 bg-white/[0.025] px-3 py-2 backdrop-blur-sm">
-        <p className="text-xs text-gray-400">
+      <div className="mt-4 rounded-lg border border-border dark:border-white/10 bg-muted dark:bg-white/[0.025] px-3 py-2 backdrop-blur-sm">
+        <p className="text-xs text-muted-foreground">
           Change compares recent observed performance
           with the next 7-day forecast.
         </p>
@@ -131,11 +131,11 @@ export default function ForecastTrendCards({
   return (
     <section>
       <div className="mb-4">
-        <h2 className="text-lg font-semibold text-gray-200">
+        <h2 className="text-lg font-semibold text-foreground">
           Trend Analysis
         </h2>
 
-        <p className="mt-1 text-sm text-gray-400">
+        <p className="mt-1 text-sm text-muted-foreground">
           Comparison between recent observed business
           performance and the V4.1 forecast.
         </p>

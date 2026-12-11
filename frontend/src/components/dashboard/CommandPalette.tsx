@@ -74,6 +74,7 @@ type CommandPaletteProps = {
 };
 
 const SECTION_ORDER = ["Navigate", "Actions", "Customers", "Products"];
+const EMPTY_CUSTOMERS: CustomerResult[] = [];
 
 const API_URL =
   process.env.NEXT_PUBLIC_API_URL?.replace(/\/$/, "") ||
@@ -96,12 +97,37 @@ export function CommandPalette({
   const [query, setQuery] = useState("");
   const [activeIndex, setActiveIndex] = useState(0);
   const [customers, setCustomers] = useState<CustomerResult[]>([]);
-  const [loadingCustomers, setLoadingCustomers] = useState(false);
+  const [customersTerm, setCustomersTerm] = useState("");
+  const [loadingTerm, setLoadingTerm] = useState<string | null>(null);
+  const [prevOpen, setPrevOpen] = useState(open);
 
   const inputRef = useRef<HTMLInputElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
 
   const close = useCallback(() => onOpenChange(false), [onOpenChange]);
+
+  /*
+   * Reset the palette as it opens. Adjusting state during render (rather than
+   * in an effect) keeps the first painted frame of the dialog clean and avoids
+   * the cascading renders that `setState` inside an effect causes.
+   */
+  if (open !== prevOpen) {
+    setPrevOpen(open);
+
+    if (open) {
+      setQuery("");
+      setActiveIndex(0);
+      setCustomers([]);
+      setCustomersTerm("");
+      setLoadingTerm(null);
+    }
+  }
+
+  const term = query.trim();
+  const activeCustomers =
+    term.length >= 2 && customersTerm === term ? customers : EMPTY_CUSTOMERS;
+  const loadingCustomers =
+    term.length >= 2 && loadingTerm === term;
 
   /* ---------------------------------------------------------
      GLOBAL SHORTCUT + RESET
@@ -133,10 +159,6 @@ export function CommandPalette({
   useEffect(() => {
     if (!open) return;
 
-    setQuery("");
-    setActiveIndex(0);
-    setCustomers([]);
-
     const frame = window.requestAnimationFrame(() => {
       inputRef.current?.focus();
     });
@@ -153,15 +175,11 @@ export function CommandPalette({
 
     const term = query.trim();
 
-    if (term.length < 2) {
-      setCustomers([]);
-      setLoadingCustomers(false);
-      return;
-    }
+    if (term.length < 2) return;
 
     const controller = new AbortController();
     const timer = window.setTimeout(async () => {
-      setLoadingCustomers(true);
+      setLoadingTerm(term);
 
       try {
         const response = await fetch(
@@ -177,6 +195,7 @@ export function CommandPalette({
 
         if (!response.ok) {
           setCustomers([]);
+          setCustomersTerm(term);
           return;
         }
 
@@ -188,14 +207,16 @@ export function CommandPalette({
           setCustomers(
             Array.isArray(result?.data) ? result.data : []
           );
+          setCustomersTerm(term);
         }
       } catch {
         if (!controller.signal.aborted) {
           setCustomers([]);
+          setCustomersTerm(term);
         }
       } finally {
         if (!controller.signal.aborted) {
-          setLoadingCustomers(false);
+          setLoadingTerm(null);
         }
       }
     }, 220);
@@ -295,7 +316,7 @@ export function CommandPalette({
       });
     }
 
-    for (const customer of customers) {
+    for (const customer of activeCustomers) {
       const name =
         customer.name?.trim() ||
         customer.email?.trim() ||
@@ -341,7 +362,7 @@ export function CommandPalette({
   }, [
     query,
     tabs,
-    customers,
+    activeCustomers,
     products,
     runningRecommendations,
     onSelectTab,
@@ -354,11 +375,8 @@ export function CommandPalette({
     error,
   ]);
 
-  useEffect(() => {
-    setActiveIndex((current) =>
-      items.length === 0 ? 0 : Math.min(current, items.length - 1)
-    );
-  }, [items.length]);
+  const safeActiveIndex =
+    items.length === 0 ? 0 : Math.min(activeIndex, items.length - 1);
 
   const grouped = useMemo(() => {
     const groups = new Map<string, { item: PaletteItem; index: number }[]>();
@@ -376,11 +394,11 @@ export function CommandPalette({
 
   useEffect(() => {
     const active = listRef.current?.querySelector<HTMLElement>(
-      `[data-index="${activeIndex}"]`
+      `[data-index="${safeActiveIndex}"]`
     );
 
     active?.scrollIntoView({ block: "nearest" });
-  }, [activeIndex]);
+  }, [safeActiveIndex]);
 
   function handleKeyDown(event: React.KeyboardEvent) {
     if (event.key === "ArrowDown") {
@@ -397,7 +415,7 @@ export function CommandPalette({
       );
     } else if (event.key === "Enter") {
       event.preventDefault();
-      items[activeIndex]?.run();
+      items[safeActiveIndex]?.run();
     }
   }
 
@@ -426,10 +444,10 @@ export function CommandPalette({
             exit={{ opacity: 0, y: -8, scale: 0.98 }}
             transition={{ duration: 0.16 }}
             onKeyDown={handleKeyDown}
-            className="relative w-full max-w-xl overflow-hidden rounded-2xl border border-white/10 bg-[#080c1a] shadow-2xl shadow-black/60"
+            className="relative w-full max-w-xl overflow-hidden rounded-2xl border border-border dark:border-white/10 bg-card shadow-2xl shadow-black/60"
           >
-            <div className="flex items-center gap-3 border-b border-white/10 px-4">
-              <Search className="h-4 w-4 shrink-0 text-gray-500" />
+            <div className="flex items-center gap-3 border-b border-border dark:border-white/10 px-4">
+              <Search className="h-4 w-4 shrink-0 text-muted-foreground/80" />
 
               <input
                 ref={inputRef}
@@ -440,14 +458,14 @@ export function CommandPalette({
                 }}
                 placeholder="Search sections, customers, products…"
                 aria-label="Search"
-                className="h-14 w-full bg-transparent text-sm text-white outline-none placeholder:text-gray-500"
+                className="h-14 w-full bg-transparent text-sm text-foreground dark:text-white outline-none placeholder:text-muted-foreground/80"
               />
 
               {loadingCustomers && (
-                <Loader2 className="h-4 w-4 shrink-0 animate-spin text-violet-400" />
+                <Loader2 className="h-4 w-4 shrink-0 animate-spin text-violet-600 dark:text-violet-400" />
               )}
 
-              <kbd className="hidden shrink-0 rounded border border-white/10 bg-white/5 px-1.5 py-0.5 text-[10px] text-gray-500 sm:block">
+              <kbd className="hidden shrink-0 rounded border border-border dark:border-white/10 bg-muted dark:bg-white/5 px-1.5 py-0.5 text-[10px] text-muted-foreground/80 sm:block">
                 Esc
               </kbd>
             </div>
@@ -458,23 +476,23 @@ export function CommandPalette({
             >
               {items.length === 0 ? (
                 <div className="px-4 py-10 text-center">
-                  <p className="text-sm text-gray-400">
+                  <p className="text-sm text-muted-foreground">
                     No matches for “{query}”
                   </p>
-                  <p className="mt-1 text-xs text-gray-600">
+                  <p className="mt-1 text-xs text-muted-foreground">
                     Try a customer name, product, or section.
                   </p>
                 </div>
               ) : (
                 grouped.map(({ section, entries }) => (
                   <div key={section} className="mb-1">
-                    <p className="px-3 pb-1 pt-2 text-[10px] font-semibold uppercase tracking-wider text-gray-600">
+                    <p className="px-3 pb-1 pt-2 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
                       {section}
                     </p>
 
                     {entries.map(({ item, index }) => {
                       const Icon = item.icon;
-                      const isActive = index === activeIndex;
+                      const isActive = index === safeActiveIndex;
 
                       return (
                         <button
@@ -485,13 +503,13 @@ export function CommandPalette({
                           onClick={() => item.run()}
                           className={`flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left transition ${
                             isActive
-                              ? "bg-violet-500/15 text-white"
-                              : "text-gray-300 hover:bg-white/5"
+                              ? "bg-violet-500/15 text-foreground dark:text-white"
+                              : "text-foreground/80 hover:bg-muted dark:hover:bg-white/5"
                           }`}
                         >
                           <Icon
                             className={`h-4 w-4 shrink-0 ${
-                              isActive ? "text-violet-400" : "text-gray-500"
+                              isActive ? "text-violet-600 dark:text-violet-400" : "text-muted-foreground/80"
                             }`}
                           />
 
@@ -500,16 +518,16 @@ export function CommandPalette({
                               {item.label}
                             </span>
                             {item.description && (
-                              <span className="block truncate text-[11px] text-gray-500">
+                              <span className="block truncate text-[11px] text-muted-foreground/80">
                                 {item.description}
                               </span>
                             )}
                           </span>
 
                           {isActive ? (
-                            <CornerDownLeft className="h-3.5 w-3.5 shrink-0 text-gray-500" />
+                            <CornerDownLeft className="h-3.5 w-3.5 shrink-0 text-muted-foreground/80" />
                           ) : (
-                            <ArrowRight className="hidden h-3.5 w-3.5 shrink-0 text-gray-600 sm:block" />
+                            <ArrowRight className="hidden h-3.5 w-3.5 shrink-0 text-muted-foreground sm:block" />
                           )}
                         </button>
                       );
@@ -519,17 +537,17 @@ export function CommandPalette({
               )}
             </div>
 
-            <div className="flex items-center justify-between border-t border-white/10 px-4 py-2.5 text-[11px] text-gray-600">
+            <div className="flex items-center justify-between border-t border-border dark:border-white/10 px-4 py-2.5 text-[11px] text-muted-foreground">
               <span className="flex items-center gap-3">
                 <span>↑↓ navigate</span>
                 <span>↵ select</span>
               </span>
               <span className="flex items-center gap-1.5">
-                <span className="rounded border border-white/10 bg-white/5 px-1.5 py-0.5 text-[10px]">
+                <span className="rounded border border-border dark:border-white/10 bg-muted dark:bg-white/5 px-1.5 py-0.5 text-[10px]">
                   Ctrl
                 </span>
                 <span>+</span>
-                <span className="rounded border border-white/10 bg-white/5 px-1.5 py-0.5 text-[10px]">
+                <span className="rounded border border-border dark:border-white/10 bg-muted dark:bg-white/5 px-1.5 py-0.5 text-[10px]">
                   K
                 </span>
               </span>

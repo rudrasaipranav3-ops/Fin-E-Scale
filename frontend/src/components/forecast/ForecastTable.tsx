@@ -39,7 +39,7 @@ function getRevenueIndicator(
   if (revenue > averageRevenue * 1.1) {
     return {
       icon: ArrowUp,
-      className: "text-emerald-300",
+      className: "text-emerald-700 dark:text-emerald-300",
       label: "Above average",
     };
   }
@@ -47,14 +47,14 @@ function getRevenueIndicator(
   if (revenue < averageRevenue * 0.9) {
     return {
       icon: ArrowDown,
-      className: "text-rose-300",
+      className: "text-rose-600 dark:text-rose-300",
       label: "Below average",
     };
   }
 
   return {
     icon: Minus,
-    className: "text-gray-400",
+    className: "text-muted-foreground",
     label: "Near average",
   };
 }
@@ -66,12 +66,12 @@ export default function ForecastTable({
 
   if (safePoints.length === 0) {
     return (
-      <section className="rounded-2xl border border-white/10 bg-white/[0.035] p-6 shadow-[0_20px_70px_rgba(0,0,0,.15)] backdrop-blur-xl">
-        <h2 className="text-lg font-semibold text-gray-100">
+      <section className="rounded-2xl border border-border dark:border-white/10 bg-muted dark:bg-white/[0.035] p-6 shadow-[0_20px_70px_rgba(0,0,0,.15)] backdrop-blur-xl">
+        <h2 className="text-lg font-semibold text-foreground">
           Forecast Details
         </h2>
 
-        <p className="mt-2 text-sm text-gray-400">
+        <p className="mt-2 text-sm text-muted-foreground">
           No forecast details are currently available.
         </p>
       </section>
@@ -97,22 +97,22 @@ const averageRevenue =
     : 0;
 
   return (
-    <section className="rounded-2xl border border-white/10 bg-white/[0.035] shadow-[0_20px_70px_rgba(0,0,0,.15)] backdrop-blur-xl">
+    <section className="rounded-2xl border border-border dark:border-white/10 bg-muted dark:bg-white/[0.035] shadow-[0_20px_70px_rgba(0,0,0,.15)] backdrop-blur-xl">
       {/* HEADER */}
-      <div className="border-b border-white/10 bg-white/[0.01] p-6">
+      <div className="border-b border-border dark:border-white/10 bg-muted dark:bg-white/[0.01] p-6">
         <div className="flex flex-col gap-2 md:flex-row md:items-center md:justify-between">
           <div>
-            <h2 className="text-lg font-semibold text-gray-100">
+            <h2 className="text-lg font-semibold text-foreground">
               Forecast Details
             </h2>
 
-            <p className="mt-1 text-sm text-gray-400">
+            <p className="mt-1 text-sm text-muted-foreground">
               Daily V4.1 forecast values for the
               current forecast horizon.
             </p>
           </div>
 
-          <div className="rounded-lg bg-white/[0.02] px-3 py-2 text-xs font-medium text-gray-400">
+          <div className="rounded-lg bg-muted dark:bg-white/[0.02] px-3 py-2 text-xs font-medium text-muted-foreground">
             {safePoints.length} forecast days
           </div>
         </div>
@@ -122,28 +122,28 @@ const averageRevenue =
       <div className="overflow-x-auto">
         <table className="w-full min-w-[900px] border-collapse">
           <thead>
-            <tr className="border-b border-white/10 bg-white/[0.02]">
-              <th className="px-5 py-4 text-left text-xs font-semibold uppercase tracking-wide text-gray-300">
+            <tr className="border-b border-border dark:border-white/10 bg-muted dark:bg-white/[0.02]">
+              <th className="px-5 py-4 text-left text-xs font-semibold uppercase tracking-wide text-foreground/80">
                 Date
               </th>
 
-              <th className="px-5 py-4 text-right text-xs font-semibold uppercase tracking-wide text-gray-400">
+              <th className="px-5 py-4 text-right text-xs font-semibold uppercase tracking-wide text-muted-foreground">
                 Predicted Revenue
               </th>
 
-              <th className="px-5 py-4 text-right text-xs font-semibold uppercase tracking-wide text-gray-400">
+              <th className="px-5 py-4 text-right text-xs font-semibold uppercase tracking-wide text-muted-foreground">
                 Orders
               </th>
 
-              <th className="px-5 py-4 text-right text-xs font-semibold uppercase tracking-wide text-gray-400">
+              <th className="px-5 py-4 text-right text-xs font-semibold uppercase tracking-wide text-muted-foreground">
                 Predicted AOV
               </th>
 
-              <th className="px-5 py-4 text-right text-xs font-semibold uppercase tracking-wide text-gray-400">
+              <th className="px-5 py-4 text-right text-xs font-semibold uppercase tracking-wide text-muted-foreground">
                 Lower Bound
               </th>
 
-              <th className="px-5 py-4 text-right text-xs font-semibold uppercase tracking-wide text-gray-400">
+              <th className="px-5 py-4 text-right text-xs font-semibold uppercase tracking-wide text-muted-foreground">
                 Upper Bound
               </th>
             </tr>
@@ -161,7 +161,7 @@ const averageRevenue =
       )
     : {
         icon: Minus,
-        className: "text-gray-400",
+        className: "text-muted-foreground",
         label: "Unavailable",
       };
 
@@ -171,12 +171,12 @@ const averageRevenue =
                 return (
                   <tr
                     key={`${point.period}-${index}`}
-                    className="border-b border-white/10 transition hover:bg-white/[0.02]"
+                    className="border-b border-border dark:border-white/10 transition hover:bg-muted dark:hover:bg-white/[0.02]"
                   >
                     {/* DATE */}
                     <td className="whitespace-nowrap px-5 py-[18px]">
                       <div className="flex items-center gap-2">
-                        <span className="text-sm font-semibold text-gray-50">
+                        <span className="text-sm font-semibold text-foreground">
                           {formatShortDate(
                             point.period
                           )}
@@ -191,7 +191,7 @@ const averageRevenue =
                           className={`h-4 w-4 ${indicator.className}`}
                         />
 
-                        <span className="text-sm font-semibold text-gray-100">
+                        <span className="text-sm font-semibold text-foreground">
                           {formatCurrency(
                             point.predictedRevenue
                           )}
@@ -201,7 +201,7 @@ const averageRevenue =
 
                     {/* ORDERS */}
                     <td className="px-5 py-[18px] text-right">
-                      <span className="text-sm text-gray-300">
+                      <span className="text-sm text-foreground/80">
                         {formatNumber(
                           point.predictedOrders ??
                             point.expectedOrders
@@ -211,7 +211,7 @@ const averageRevenue =
 
                     {/* AOV */}
                     <td className="px-5 py-[18px] text-right">
-                      <span className="text-sm text-gray-300">
+                      <span className="text-sm text-foreground/80">
                         {formatCurrency(
                           point.predictedAOV
                         )}
@@ -220,7 +220,7 @@ const averageRevenue =
 
                     {/* LOWER BOUND */}
                     <td className="px-5 py-[18px] text-right">
-                      <span className="text-sm text-gray-400">
+                      <span className="text-sm text-muted-foreground">
                         {formatCurrency(
                           point.lowerBound
                         )}
@@ -229,7 +229,7 @@ const averageRevenue =
 
                     {/* UPPER BOUND */}
                     <td className="px-5 py-[18px] text-right">
-                      <span className="text-sm text-gray-400">
+                      <span className="text-sm text-muted-foreground">
                         {formatCurrency(
                           point.upperBound
                         )}
@@ -244,8 +244,8 @@ const averageRevenue =
       </div>
 
       {/* FOOTER */}
-      <div className="border-t border-white/10 bg-white/[0.02] px-6 py-4">
-        <p className="text-xs leading-5 text-gray-500">
+      <div className="border-t border-border dark:border-white/10 bg-muted dark:bg-white/[0.02] px-6 py-4">
+        <p className="text-xs leading-5 text-muted-foreground/80">
           Revenue indicators compare each predicted day
           with the average predicted revenue across the
           current forecast horizon. Lower and upper bounds

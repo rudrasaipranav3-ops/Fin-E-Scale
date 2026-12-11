@@ -769,7 +769,7 @@ export default function AuthPage() {
   ========================================================= */
 
   return (
-    <main className="relative min-h-screen overflow-hidden bg-[#050816] text-white">
+    <main className="relative min-h-screen overflow-hidden bg-background text-foreground dark:text-white">
       {/* =====================================================
           PARTICLE BACKGROUND
       ===================================================== */}
@@ -809,7 +809,7 @@ export default function AuthPage() {
           className="flex items-center gap-3"
         >
           <div className="flex h-10 w-10 items-center justify-center rounded-xl border border-violet-500/30 bg-violet-500/10 shadow-[0_0_25px_rgba(139,92,246,0.2)]">
-            <BrainCircuit className="h-5 w-5 text-violet-400" />
+            <BrainCircuit className="h-5 w-5 text-violet-600 dark:text-violet-400" />
           </div>
 
           <div className="text-left">
@@ -817,7 +817,7 @@ export default function AuthPage() {
               Fin E-Scale Business
             </p>
 
-            <p className="text-xs text-gray-500">
+            <p className="text-xs text-muted-foreground/80">
               Secure Customer Intelligence
             </p>
           </div>
@@ -829,7 +829,7 @@ export default function AuthPage() {
           type="button"
           variant="outline"
           onClick={() => router.push("/")}
-          className="rounded-full border-white/10 bg-white/5 text-gray-300 backdrop-blur-xl hover:bg-white/10 hover:text-white"
+          className="rounded-full border-border dark:border-white/10 bg-muted dark:bg-white/5 text-foreground/80 backdrop-blur-xl hover:bg-muted dark:hover:bg-white/10 hover:text-foreground dark:hover:text-white"
         >
           <ArrowLeft className="mr-2 h-4 w-4" />
 
@@ -868,7 +868,7 @@ export default function AuthPage() {
         >
           {/* BADGE */}
 
-          <div className="mb-6 inline-flex items-center gap-2 rounded-full border border-violet-500/30 bg-violet-500/10 px-4 py-2 text-sm text-violet-300 backdrop-blur-xl">
+          <div className="mb-6 inline-flex items-center gap-2 rounded-full border border-violet-500/30 bg-violet-500/10 px-4 py-2 text-sm text-violet-600 dark:text-violet-300 backdrop-blur-xl">
             <ShieldCheck className="h-4 w-4" />
 
             Secure Authentication
@@ -880,14 +880,14 @@ export default function AuthPage() {
             Your intelligence.
             <br />
 
-            <span className="bg-gradient-to-r from-violet-400 via-purple-400 to-blue-500 bg-clip-text text-transparent">
+            <span className="bg-gradient-to-r from-violet-600 via-purple-600 to-blue-600 bg-clip-text text-transparent dark:from-violet-400 dark:via-purple-400 dark:to-blue-500">
               Securely accessible.
             </span>
           </h1>
 
           {/* DESCRIPTION */}
 
-          <p className="mt-6 max-w-lg text-lg leading-8 text-gray-400">
+          <p className="mt-6 max-w-lg text-lg leading-8 text-muted-foreground">
             Sign in to access Fin E-Scale Business
             customer analytics, predictive models,
             recommendation engine, forecasting tools,
@@ -928,11 +928,11 @@ export default function AuthPage() {
           }}
           className="mx-auto w-full max-w-md"
         >
-          <div className="rounded-3xl border border-white/10 bg-white/[0.045] p-6 shadow-[0_25px_100px_rgba(0,0,0,0.45)] backdrop-blur-2xl sm:p-8">
+          <div className="rounded-3xl border border-border dark:border-white/10 bg-muted dark:bg-white/[0.045] p-6 shadow-[0_25px_100px_rgba(0,0,0,0.45)] backdrop-blur-2xl sm:p-8">
             {/* ICON */}
 
             <div className="mb-6 flex h-12 w-12 items-center justify-center rounded-xl border border-violet-500/30 bg-violet-500/10 shadow-[0_0_30px_rgba(139,92,246,0.2)]">
-              <ShieldCheck className="h-6 w-6 text-violet-400" />
+              <ShieldCheck className="h-6 w-6 text-violet-600 dark:text-violet-400" />
             </div>
 
             {/* TITLE */}
@@ -959,7 +959,7 @@ export default function AuthPage() {
                     : "Create account"}
                 </h2>
 
-                <p className="mt-2 text-sm leading-6 text-gray-400">
+                <p className="mt-2 text-sm leading-6 text-muted-foreground">
                   {authMode === "login"
                     ? "Sign in to continue to your analytics dashboard."
                     : "Create your Fin E-Scale Business account to access the analytics platform."}
@@ -971,7 +971,7 @@ export default function AuthPage() {
                 LOGIN / SIGNUP SWITCH
             ================================================= */}
 
-            <div className="mt-7 grid grid-cols-2 rounded-xl border border-white/10 bg-black/20 p-1">
+            <div className="mt-7 grid grid-cols-2 rounded-xl border border-border dark:border-white/10 bg-muted dark:bg-black/20 p-1">
               {/* LOGIN TAB */}
 
               <button
@@ -983,7 +983,7 @@ export default function AuthPage() {
                 className={`rounded-lg px-4 py-2.5 text-sm font-medium transition-all ${
                   authMode === "login"
                     ? "bg-violet-600 text-white shadow-lg shadow-violet-600/10"
-                    : "text-gray-400 hover:text-white"
+                    : "text-muted-foreground hover:text-foreground dark:hover:text-white"
                 }`}
               >
                 Login
@@ -1000,7 +1000,7 @@ export default function AuthPage() {
                 className={`rounded-lg px-4 py-2.5 text-sm font-medium transition-all ${
                   authMode === "signup"
                     ? "bg-violet-600 text-white shadow-lg shadow-violet-600/10"
-                    : "text-gray-400 hover:text-white"
+                    : "text-muted-foreground hover:text-foreground dark:hover:text-white"
                 }`}
               >
                 Sign Up
@@ -1037,7 +1037,7 @@ export default function AuthPage() {
                     type="button"
                     onClick={closeForgotPassword}
                     disabled={loading}
-                    className="flex items-center gap-2 text-sm text-gray-400 transition hover:text-white disabled:opacity-50"
+                    className="flex items-center gap-2 text-sm text-muted-foreground transition hover:text-foreground dark:hover:text-white disabled:opacity-50"
                   >
                     <ArrowLeft className="h-4 w-4" />
                     Back to login
@@ -1047,19 +1047,19 @@ export default function AuthPage() {
                   <div className="space-y-2">
                     <div className="flex h-12 w-12 items-center justify-center rounded-xl border border-violet-500/20 bg-violet-500/10">
                       {resetStep === "email" && (
-                        <Mail className="h-6 w-6 text-violet-400" />
+                        <Mail className="h-6 w-6 text-violet-600 dark:text-violet-400" />
                       )}
 
                       {resetStep === "otp" && (
-                        <ShieldCheck className="h-6 w-6 text-violet-400" />
+                        <ShieldCheck className="h-6 w-6 text-violet-600 dark:text-violet-400" />
                       )}
 
                       {resetStep === "password" && (
-                        <LockKeyhole className="h-6 w-6 text-violet-400" />
+                        <LockKeyhole className="h-6 w-6 text-violet-600 dark:text-violet-400" />
                       )}
                     </div>
 
-                    <h2 className="text-2xl font-semibold text-white">
+                    <h2 className="text-2xl font-semibold text-foreground dark:text-white">
                       {resetStep === "email" &&
                         "Forgot your password?"}
 
@@ -1070,7 +1070,7 @@ export default function AuthPage() {
                         "Create new password"}
                     </h2>
 
-                    <p className="text-sm leading-6 text-gray-400">
+                    <p className="text-sm leading-6 text-muted-foreground">
                       {resetStep === "email" &&
                         "Enter your registered email address and we'll send you a verification code."}
 
@@ -1092,12 +1092,12 @@ export default function AuthPage() {
                       className="space-y-5"
                     >
                       <div className="space-y-2">
-                        <label className="text-sm font-medium text-gray-300">
+                        <label className="text-sm font-medium text-foreground/80">
                           Email address
                         </label>
 
                         <div className="relative">
-                          <Mail className="absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-500" />
+                          <Mail className="absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground/80" />
 
                           <input
                             type="email"
@@ -1108,7 +1108,7 @@ export default function AuthPage() {
                             placeholder="you@example.com"
                             autoComplete="email"
                             disabled={loading}
-                            className="h-12 w-full rounded-xl border border-white/10 bg-white/5 pl-11 pr-4 text-white outline-none transition placeholder:text-gray-600 focus:border-violet-500/60 focus:bg-white/[0.07] disabled:cursor-not-allowed disabled:opacity-60"
+                            className="h-12 w-full rounded-xl border border-border dark:border-white/10 bg-muted dark:bg-white/5 pl-11 pr-4 text-foreground dark:text-white outline-none transition placeholder:text-muted-foreground focus:border-violet-500/60 focus:bg-muted dark:focus:bg-white/[0.07] disabled:cursor-not-allowed disabled:opacity-60"
                           />
                         </div>
                       </div>
@@ -1143,7 +1143,7 @@ export default function AuthPage() {
                       className="space-y-5"
                     >
                       <div className="space-y-2">
-                        <label className="text-sm font-medium text-gray-300">
+                        <label className="text-sm font-medium text-foreground/80">
                           Verification code
                         </label>
 
@@ -1162,7 +1162,7 @@ export default function AuthPage() {
                           }
                           placeholder="000000"
                           disabled={loading}
-                          className="h-14 w-full rounded-xl border border-white/10 bg-white/5 text-center text-2xl font-semibold tracking-[0.5em] text-white outline-none transition placeholder:text-gray-700 focus:border-violet-500/60 disabled:cursor-not-allowed disabled:opacity-60"
+                          className="h-14 w-full rounded-xl border border-border dark:border-white/10 bg-muted dark:bg-white/5 text-center text-2xl font-semibold tracking-[0.5em] text-foreground dark:text-white outline-none transition placeholder:text-muted-foreground focus:border-violet-500/60 disabled:cursor-not-allowed disabled:opacity-60"
                         />
                       </div>
 
@@ -1192,7 +1192,7 @@ export default function AuthPage() {
                           setResetOtp("");
                           setMessage("");
                         }}
-                        className="w-full text-center text-sm text-violet-400 transition hover:text-violet-300 disabled:opacity-50"
+                        className="w-full text-center text-sm text-violet-600 dark:text-violet-400 transition hover:text-violet-600 dark:hover:text-violet-300 disabled:opacity-50"
                       >
                         Use a different email
                       </button>
@@ -1210,12 +1210,12 @@ export default function AuthPage() {
                     >
                       {/* NEW PASSWORD */}
                       <div className="space-y-2">
-                        <label className="text-sm font-medium text-gray-300">
+                        <label className="text-sm font-medium text-foreground/80">
                           New password
                         </label>
 
                         <div className="relative">
-                          <LockKeyhole className="absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-500" />
+                          <LockKeyhole className="absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground/80" />
 
                           <input
                             type={
@@ -1230,7 +1230,7 @@ export default function AuthPage() {
                             placeholder="At least 8 characters"
                             autoComplete="new-password"
                             disabled={loading}
-                            className="h-12 w-full rounded-xl border border-white/10 bg-white/5 pl-11 pr-12 text-white outline-none transition placeholder:text-gray-600 focus:border-violet-500/60 disabled:cursor-not-allowed disabled:opacity-60"
+                            className="h-12 w-full rounded-xl border border-border dark:border-white/10 bg-muted dark:bg-white/5 pl-11 pr-12 text-foreground dark:text-white outline-none transition placeholder:text-muted-foreground focus:border-violet-500/60 disabled:cursor-not-allowed disabled:opacity-60"
                           />
 
                           <button
@@ -1241,7 +1241,7 @@ export default function AuthPage() {
                               )
                             }
                             disabled={loading}
-                            className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-500 transition hover:text-gray-300"
+                            className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground/80 transition hover:text-foreground/80"
                             aria-label={
                               showNewPassword
                                 ? "Hide password"
@@ -1259,12 +1259,12 @@ export default function AuthPage() {
 
                       {/* CONFIRM PASSWORD */}
                       <div className="space-y-2">
-                        <label className="text-sm font-medium text-gray-300">
+                        <label className="text-sm font-medium text-foreground/80">
                           Confirm new password
                         </label>
 
                         <div className="relative">
-                          <LockKeyhole className="absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-500" />
+                          <LockKeyhole className="absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground/80" />
 
                           <input
                             type={
@@ -1281,7 +1281,7 @@ export default function AuthPage() {
                             placeholder="Re-enter your password"
                             autoComplete="new-password"
                             disabled={loading}
-                            className="h-12 w-full rounded-xl border border-white/10 bg-white/5 pl-11 pr-12 text-white outline-none transition placeholder:text-gray-600 focus:border-violet-500/60 disabled:cursor-not-allowed disabled:opacity-60"
+                            className="h-12 w-full rounded-xl border border-border dark:border-white/10 bg-muted dark:bg-white/5 pl-11 pr-12 text-foreground dark:text-white outline-none transition placeholder:text-muted-foreground focus:border-violet-500/60 disabled:cursor-not-allowed disabled:opacity-60"
                           />
 
                           <button
@@ -1292,7 +1292,7 @@ export default function AuthPage() {
                               )
                             }
                             disabled={loading}
-                            className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-500 transition hover:text-gray-300"
+                            className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground/80 transition hover:text-foreground/80"
                             aria-label={
                               showConfirmNewPassword
                                 ? "Hide password"
@@ -1428,7 +1428,7 @@ export default function AuthPage() {
                   {/* OPTIONS */}
 
                   <div className="flex items-center justify-between gap-4 text-sm">
-                    <label className="flex cursor-pointer items-center gap-2 text-gray-400">
+                    <label className="flex cursor-pointer items-center gap-2 text-muted-foreground">
                       <input
                         type="checkbox"
                         disabled={loading}
@@ -1442,7 +1442,7 @@ export default function AuthPage() {
                       type="button"
                       disabled={loading}
                       onClick={openForgotPassword}
-                      className="text-violet-400 transition hover:text-violet-300 disabled:cursor-not-allowed disabled:opacity-50"
+                      className="text-violet-600 dark:text-violet-400 transition hover:text-violet-600 dark:hover:text-violet-300 disabled:cursor-not-allowed disabled:opacity-50"
                     >
                       Forgot password?
                     </button>
@@ -1472,7 +1472,7 @@ export default function AuthPage() {
 
                   {/* CREATE ACCOUNT */}
 
-                  <p className="text-center text-sm text-gray-500">
+                  <p className="text-center text-sm text-muted-foreground/80">
                     Don&apos;t have an account?{" "}
 
                     <button
@@ -1481,7 +1481,7 @@ export default function AuthPage() {
                       onClick={() =>
                         changeAuthMode("signup")
                       }
-                      className="text-violet-400 transition hover:text-violet-300 disabled:opacity-50"
+                      className="text-violet-600 dark:text-violet-400 transition hover:text-violet-600 dark:hover:text-violet-300 disabled:opacity-50"
                     >
                       Create one
                     </button>
@@ -1654,8 +1654,8 @@ export default function AuthPage() {
 
                   {/* PASSWORD REQUIREMENT */}
 
-                  <div className="flex items-center gap-2 text-xs text-gray-500">
-                    <Check className="h-3.5 w-3.5 text-violet-400" />
+                  <div className="flex items-center gap-2 text-xs text-muted-foreground/80">
+                    <Check className="h-3.5 w-3.5 text-violet-600 dark:text-violet-400" />
 
                     Password must contain at least 8 characters.
                   </div>
@@ -1684,7 +1684,7 @@ export default function AuthPage() {
 
                   {/* LOGIN */}
 
-                  <p className="text-center text-sm text-gray-500">
+                  <p className="text-center text-sm text-muted-foreground/80">
                     Already have an account?{" "}
 
                     <button
@@ -1693,7 +1693,7 @@ export default function AuthPage() {
                       onClick={() =>
                         changeAuthMode("login")
                       }
-                      className="text-violet-400 transition hover:text-violet-300 disabled:opacity-50"
+                      className="text-violet-600 dark:text-violet-400 transition hover:text-violet-600 dark:hover:text-violet-300 disabled:opacity-50"
                     >
                       Login
                     </button>
@@ -1724,8 +1724,8 @@ export default function AuthPage() {
                   }}
                   className={`mt-5 rounded-xl border p-3 text-sm leading-5 ${
                     messageType === "success"
-                      ? "border-green-500/20 bg-green-500/[0.06] text-green-300"
-                      : "border-red-500/20 bg-red-500/[0.06] text-red-300"
+                      ? "border-green-500/20 bg-green-500/[0.06] text-green-700 dark:text-green-300"
+                      : "border-red-500/20 bg-red-500/[0.06] text-red-600 dark:text-red-300"
                   }`}
                 >
                   <div className="flex items-start gap-2">
@@ -1745,9 +1745,9 @@ export default function AuthPage() {
             ================================================= */}
 
             <div className="mt-6 flex items-start gap-3 rounded-xl border border-green-500/10 bg-green-500/[0.04] p-3">
-              <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-green-400" />
+              <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-green-700 dark:text-green-400" />
 
-              <p className="text-xs leading-5 text-gray-400">
+              <p className="text-xs leading-5 text-muted-foreground">
                 Secure authentication protects access to your
                 analytics dashboard.
               </p>
@@ -1769,9 +1769,9 @@ function AuthFeature({
   text: string;
 }) {
   return (
-    <div className="flex items-center gap-3 text-gray-300">
+    <div className="flex items-center gap-3 text-foreground/80">
       <div className="flex h-6 w-6 items-center justify-center rounded-full border border-violet-500/30 bg-violet-500/10">
-        <Check className="h-3.5 w-3.5 text-violet-400" />
+        <Check className="h-3.5 w-3.5 text-violet-600 dark:text-violet-400" />
       </div>
 
       <span>{text}</span>
@@ -1794,8 +1794,8 @@ function AuthInput({
 }) {
   return (
     <div>
-      <label className="mb-2 flex items-center gap-2 text-sm text-gray-300">
-        <span className="text-gray-500">
+      <label className="mb-2 flex items-center gap-2 text-sm text-foreground/80">
+        <span className="text-muted-foreground/80">
           {icon}
         </span>
 
@@ -1832,7 +1832,7 @@ function PasswordToggle({
           ? "Hide password"
           : "Show password"
       }
-      className="absolute right-4 top-1/2 -translate-y-1/2 text-gray-500 transition hover:text-white disabled:cursor-not-allowed disabled:opacity-50"
+      className="absolute right-4 top-1/2 -translate-y-1/2 text-muted-foreground/80 transition hover:text-foreground dark:hover:text-white disabled:cursor-not-allowed disabled:opacity-50"
     >
       {visible ? (
         <EyeOff className="h-4 w-4" />
@@ -1852,14 +1852,14 @@ const authInputClass = `
   w-full
   rounded-xl
   border
-  border-white/10
-  bg-black/20
+  border-border dark:border-white/10
+  bg-muted dark:bg-black/20
   px-4
   text-sm
-  text-white
+  text-foreground dark:text-white
   outline-none
   transition
-  placeholder:text-gray-600
+  placeholder:text-muted-foreground
   focus:border-violet-500/50
   focus:ring-2
   focus:ring-violet-500/10

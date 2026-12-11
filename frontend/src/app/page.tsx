@@ -136,7 +136,7 @@ export default function HomePage() {
   }
 
   return (
-    <main className="relative min-h-screen overflow-hidden bg-[#050816] text-white">
+    <main className="relative min-h-screen overflow-hidden bg-background text-foreground dark:text-white">
       {/* =====================================================
           BACKGROUND GLOWS
       ===================================================== */}
@@ -166,12 +166,12 @@ export default function HomePage() {
         style={{
           backgroundImage: `
             linear-gradient(
-              rgba(255,255,255,0.15) 1px,
+              var(--grid-line) 1px,
               transparent 1px
             ),
             linear-gradient(
               90deg,
-              rgba(255,255,255,0.15) 1px,
+              var(--grid-line) 1px,
               transparent 1px
             )
           `,
@@ -266,7 +266,7 @@ function HomeView({
           transition={{
             delay: 0.2,
           }}
-          className="mb-6 rounded-full border border-violet-500/30 bg-violet-500/10 px-5 py-2 text-sm font-medium text-violet-300 shadow-lg shadow-violet-500/10 backdrop-blur-xl"
+          className="mb-6 rounded-full border border-violet-500/30 bg-violet-500/10 px-5 py-2 text-sm font-medium text-violet-600 dark:text-violet-300 shadow-lg shadow-violet-500/10 backdrop-blur-xl"
         >
           AI-Powered E-Commerce Analytics
         </motion.div>
@@ -291,7 +291,7 @@ function HomeView({
           Fin E-Scale Business
           <br />
 
-          <span className="bg-gradient-to-r from-violet-400 via-purple-400 to-blue-500 bg-clip-text text-transparent">
+          <span className="bg-gradient-to-r from-violet-600 via-purple-600 to-blue-600 bg-clip-text text-transparent dark:from-violet-400 dark:via-purple-400 dark:to-blue-500">
             Intelligence
           </span>
 
@@ -313,7 +313,7 @@ function HomeView({
             duration: 0.8,
             delay: 0.5,
           }}
-          className="mt-7 max-w-2xl text-base leading-8 text-gray-400 sm:text-lg md:text-xl"
+          className="mt-7 max-w-2xl text-base leading-8 text-muted-foreground sm:text-lg md:text-xl"
         >
           Turn e-commerce data into intelligent forecasts, customer
 insights, recommendations, and actionable business decisions.
@@ -351,7 +351,7 @@ insights, recommendations, and actionable business decisions.
             size="lg"
             variant="outline"
             onClick={onExplore}
-            className="rounded-full border-blue-500/30 bg-blue-500/5 px-8 text-base text-white backdrop-blur-xl transition-all duration-300 hover:scale-105 hover:border-blue-400/60 hover:bg-blue-500/10 hover:text-white hover:shadow-[0_0_30px_rgba(59,130,246,0.25)]"
+            className="rounded-full border-blue-500/30 bg-blue-500/5 px-8 text-base text-foreground dark:text-white backdrop-blur-xl transition-all duration-300 hover:scale-105 hover:border-blue-400/60 hover:bg-blue-500/10 hover:text-foreground dark:hover:text-white hover:shadow-[0_0_30px_rgba(59,130,246,0.25)]"
           >
             Explore Platform
 
@@ -376,7 +376,7 @@ insights, recommendations, and actionable business decisions.
         transition={{
           delay: 1,
         }}
-        className="absolute bottom-8 right-8 hidden rounded-2xl border border-white/10 bg-white/[0.06] p-5 shadow-2xl backdrop-blur-xl md:block"
+        className="absolute bottom-8 right-8 hidden rounded-2xl border border-border dark:border-white/10 bg-muted dark:bg-white/[0.06] p-5 shadow-2xl backdrop-blur-xl md:block"
       >
         <div className="flex items-center gap-3">
           <div className="relative flex h-3 w-3">
@@ -390,7 +390,7 @@ insights, recommendations, and actionable business decisions.
               Platform Status
             </h3>
 
-            <p className="text-sm text-gray-400">
+            <p className="text-sm text-muted-foreground">
               All Systems Operational
             </p>
           </div>
@@ -443,7 +443,7 @@ function ExploreView({
           aria-label="Return to home page"
         >
           <div className="flex h-10 w-10 items-center justify-center rounded-xl border border-violet-500/30 bg-violet-500/10 shadow-[0_0_25px_rgba(139,92,246,0.2)]">
-            <BrainCircuit className="h-5 w-5 text-violet-400" />
+            <BrainCircuit className="h-5 w-5 text-violet-600 dark:text-violet-400" />
           </div>
 
           <div>
@@ -451,7 +451,7 @@ function ExploreView({
               Fin E-Scale Businesss
             </p>
 
-            <p className="text-xs text-gray-500">
+            <p className="text-xs text-muted-foreground/80">
               Customer Intelligence
             </p>
           </div>
@@ -461,7 +461,7 @@ function ExploreView({
           type="button"
           variant="outline"
           onClick={onBack}
-          className="rounded-full border-white/10 bg-white/5 text-gray-300 backdrop-blur-xl hover:bg-white/10 hover:text-white"
+          className="rounded-full border-border dark:border-white/10 bg-muted dark:bg-white/5 text-foreground/80 backdrop-blur-xl hover:bg-muted dark:hover:bg-white/10 hover:text-foreground dark:hover:text-white"
         >
           <ArrowLeft className="mr-2 h-4 w-4" />
 
@@ -493,7 +493,7 @@ function ExploreView({
             transition={{
               delay: 0.2,
             }}
-            className="mb-6 inline-flex items-center gap-2 rounded-full border border-violet-500/30 bg-violet-500/10 px-4 py-2 text-sm text-violet-300 backdrop-blur-xl"
+            className="mb-6 inline-flex items-center gap-2 rounded-full border border-violet-500/30 bg-violet-500/10 px-4 py-2 text-sm text-violet-600 dark:text-violet-300 backdrop-blur-xl"
           >
             <Sparkles className="h-4 w-4" />
 
@@ -517,7 +517,7 @@ function ExploreView({
             Explore the Intelligence
             <br />
 
-            <span className="bg-gradient-to-r from-violet-400 via-purple-400 to-blue-500 bg-clip-text text-transparent">
+            <span className="bg-gradient-to-r from-violet-600 via-purple-600 to-blue-600 bg-clip-text text-transparent dark:from-violet-400 dark:via-purple-400 dark:to-blue-500">
               Intelligence
             </span>
           </motion.h2>
@@ -534,7 +534,7 @@ function ExploreView({
             transition={{
               delay: 0.4,
             }}
-            className="mx-auto mt-6 max-w-2xl text-lg leading-8 text-gray-400"
+            className="mx-auto mt-6 max-w-2xl text-lg leading-8 text-muted-foreground"
           >
             Transform raw e-commerce data into actionable business
             intelligence using machine learning, predictive analytics,
@@ -590,7 +590,7 @@ function ExploreView({
         ===================================================== */}
 
         <div className="mb-8 mt-24">
-          <p className="mb-2 text-sm font-medium uppercase tracking-[0.2em] text-violet-400">
+          <p className="mb-2 text-sm font-medium uppercase tracking-[0.2em] text-violet-600 dark:text-violet-400">
             Analytics Modules
           </p>
 
@@ -628,7 +628,7 @@ function ExploreView({
                 whileHover={{
                   y: -7,
                 }}
-                className="group relative cursor-pointer overflow-hidden rounded-2xl border border-white/10 bg-white/[0.035] p-6 backdrop-blur-xl transition-colors duration-300 hover:border-violet-500/40 hover:bg-white/[0.06]"
+                className="group relative cursor-pointer overflow-hidden rounded-2xl border border-border dark:border-white/10 bg-muted dark:bg-white/[0.035] p-6 backdrop-blur-xl transition-colors duration-300 hover:border-violet-500/40 hover:bg-muted dark:hover:bg-white/[0.06]"
               >
                 {/* HOVER GLOW */}
 
@@ -638,10 +638,10 @@ function ExploreView({
 
                 <div className="relative flex items-start justify-between">
                   <div className="flex h-12 w-12 items-center justify-center rounded-xl border border-violet-500/20 bg-violet-500/10 transition-all duration-300 group-hover:border-violet-400/40 group-hover:bg-violet-500/20 group-hover:shadow-[0_0_25px_rgba(139,92,246,0.2)]">
-                    <Icon className="h-6 w-6 text-violet-400" />
+                    <Icon className="h-6 w-6 text-violet-600 dark:text-violet-400" />
                   </div>
 
-                  <span className="font-mono text-sm text-gray-600">
+                  <span className="font-mono text-sm text-muted-foreground">
                     {module.number}
                   </span>
                 </div>
@@ -653,15 +653,15 @@ function ExploreView({
                     {module.title}
                   </h4>
 
-                  <p className="mt-3 min-h-[72px] text-sm leading-6 text-gray-400">
+                  <p className="mt-3 min-h-[72px] text-sm leading-6 text-muted-foreground">
                     {module.description}
                   </p>
 
-                  <div className="mt-5 inline-flex rounded-full border border-blue-500/20 bg-blue-500/10 px-3 py-1 text-xs font-medium text-blue-300">
+                  <div className="mt-5 inline-flex rounded-full border border-blue-500/20 bg-blue-500/10 px-3 py-1 text-xs font-medium text-blue-600 dark:text-blue-300">
                     {module.algorithm}
                   </div>
 
-                  <div className="mt-7 flex items-center text-sm font-medium text-gray-400 transition-colors group-hover:text-violet-300">
+                  <div className="mt-7 flex items-center text-sm font-medium text-muted-foreground transition-colors group-hover:text-violet-600 dark:group-hover:text-violet-300">
                     Explore module
 
                     <ArrowRight className="ml-2 h-4 w-4 transition-transform duration-300 group-hover:translate-x-1" />
@@ -693,13 +693,13 @@ function ExploreView({
           <div className="absolute left-1/2 top-0 h-40 w-80 -translate-x-1/2 rounded-full bg-violet-500/10 blur-[100px]" />
 
           <div className="relative">
-            <Sparkles className="mx-auto mb-4 h-7 w-7 text-violet-400" />
+            <Sparkles className="mx-auto mb-4 h-7 w-7 text-violet-600 dark:text-violet-400" />
 
             <h3 className="text-2xl font-semibold md:text-3xl">
               Ready to transform your data?
             </h3>
 
-            <p className="mx-auto mt-3 max-w-xl text-gray-400">
+            <p className="mx-auto mt-3 max-w-xl text-muted-foreground">
               Launch the analytics dashboard and turn customer data
               into measurable business intelligence.
             </p>
@@ -731,14 +731,14 @@ function Stat({
   label,
 }: StatProps) {
   return (
-    <div className="rounded-2xl border border-white/10 bg-white/[0.035] p-5 text-center backdrop-blur-xl">
-      <Icon className="mx-auto mb-3 h-5 w-5 text-violet-400" />
+    <div className="rounded-2xl border border-border dark:border-white/10 bg-muted dark:bg-white/[0.035] p-5 text-center backdrop-blur-xl">
+      <Icon className="mx-auto mb-3 h-5 w-5 text-violet-600 dark:text-violet-400" />
 
       <p className="text-xl font-semibold">
         {value}
       </p>
 
-      <p className="mt-1 text-xs text-gray-500">
+      <p className="mt-1 text-xs text-muted-foreground/80">
         {label}
       </p>
     </div>
