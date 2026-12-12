@@ -77,6 +77,11 @@ jobs:
       run:
         working-directory: backend
 
+    # prisma.config.ts reads DATABASE_URL at load time, including during the
+    # postinstall `prisma generate` step, so it must be present for every step.
+    env:
+      DATABASE_URL: postgresql://postgres:postgres@localhost:5432/fin_e_scale_test?schema=public
+
     services:
       postgres:
         image: postgres:16
@@ -108,8 +113,6 @@ jobs:
 
       - name: Apply database migrations
         run: npx prisma migrate deploy
-        env:
-          DATABASE_URL: postgresql://postgres:postgres@localhost:5432/fin_e_scale_test?schema=public
 
       - name: Integration tests
         run: npm test
@@ -117,7 +120,6 @@ jobs:
           NODE_ENV: test
           LOG_LEVEL: silent
           JWT_SECRET: ci-test-jwt-secret
-          DATABASE_URL: postgresql://postgres:postgres@localhost:5432/fin_e_scale_test?schema=public
 
   ml:
     name: ML service tests
