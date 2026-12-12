@@ -18,6 +18,23 @@ const NEON_COLORS = [
   new THREE.Color("#FFEA00"), // Golden
 ];
 
+/*
+ * Deterministic pseudo-random generator. Keeping the layout stable across
+ * renders avoids calling impure functions such as Math.random() during
+ * render while still producing a natural particle distribution.
+ */
+function createSeededRandom(seed: number) {
+  let state = seed >>> 0;
+
+  return () => {
+    state = (state + 0x6d2b79f5) >>> 0;
+    let value = state;
+    value = Math.imul(value ^ (value >>> 15), value | 1);
+    value ^= value + Math.imul(value ^ (value >>> 7), value | 61);
+    return ((value ^ (value >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
 /* =========================================================
    PARTICLE SPHERE
 ========================================================= */
@@ -31,18 +48,19 @@ function NeonSphere() {
 
   const positions = useMemo(() => {
     const array = new Float32Array(PARTICLE_COUNT * 3);
+    const random = createSeededRandom(0x9e3779b9);
 
     for (let i = 0; i < PARTICLE_COUNT; i++) {
       const i3 = i * 3;
 
       array[i3] =
-        (Math.random() - 0.5) * PARTICLE_SPREAD;
+        (random() - 0.5) * PARTICLE_SPREAD;
 
       array[i3 + 1] =
-        (Math.random() - 0.5) * PARTICLE_SPREAD;
+        (random() - 0.5) * PARTICLE_SPREAD;
 
       array[i3 + 2] =
-        (Math.random() - 0.5) * PARTICLE_SPREAD;
+        (random() - 0.5) * PARTICLE_SPREAD;
     }
 
     return array;
@@ -54,11 +72,12 @@ function NeonSphere() {
 
   const colors = useMemo(() => {
     const array = new Float32Array(PARTICLE_COUNT * 3);
+    const random = createSeededRandom(0x85ebca6b);
 
     for (let i = 0; i < PARTICLE_COUNT; i++) {
       const color =
         NEON_COLORS[
-          Math.floor(Math.random() * NEON_COLORS.length)
+          Math.floor(random() * NEON_COLORS.length)
         ];
 
       const i3 = i * 3;

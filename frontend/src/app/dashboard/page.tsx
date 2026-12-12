@@ -16,7 +16,6 @@ import {
   Area,
   AreaChart,
   CartesianGrid,
-  ReferenceLine,
   ResponsiveContainer,
   Tooltip,
   XAxis,
@@ -39,7 +38,6 @@ import {
   LogOut,
   Menu,
   Network,
-  Receipt,
   RefreshCw,
   Search,
   Settings,
@@ -82,7 +80,6 @@ import DatasetQualityPanel, {
 import type {
   BusinessInsights,
   ForecastExplanation,
-  ForecastPoint as SharedForecastPoint,
   ModelComparison,
 } from "@/types/forecast";
 
@@ -385,7 +382,23 @@ const sidebarItems: SidebarItem[] = [
 export default function DashboardPage() {
   const router = useRouter();
   const { success: toastSuccess, error: toastError } = useToast();
-  const [activeTab, setActiveTab] = useState<DashboardTab>("overview");
+  /*
+   * Deep links such as /dashboard?tab=recommendations arrive from the
+   * Explore page. Read the requested tab while initialising state so the
+   * first client render already targets the right section instead of a
+   * non-existent /dashboard/<module> route.
+   */
+  const [activeTab, setActiveTab] = useState<DashboardTab>(() => {
+    if (typeof window === "undefined") return "overview";
+
+    const requestedTab = new URLSearchParams(
+      window.location.search
+    ).get("tab");
+
+    return requestedTab && isDashboardTab(requestedTab)
+      ? requestedTab
+      : "overview";
+  });
   const [commandOpen, setCommandOpen] = useState(false);
   const [profileCustomerId, setProfileCustomerId] = useState<string | null>(
     null
@@ -416,22 +429,6 @@ export default function DashboardPage() {
   const [notificationActionId, setNotificationActionId] = useState<string | null>(null);
   const [notificationError, setNotificationError] = useState("");
   const notificationsPanelRef = useRef<HTMLDivElement>(null);
-
-  /*
-   * Deep links such as /dashboard?tab=recommendations arrive
-   * from the Explore page. Read the requested tab once on
-   * mount so those cards open the right dashboard section
-   * instead of a non-existent /dashboard/<module> route.
-   */
-  useEffect(() => {
-    const requestedTab = new URLSearchParams(
-      window.location.search
-    ).get("tab");
-
-    if (requestedTab && isDashboardTab(requestedTab)) {
-      setActiveTab(requestedTab);
-    }
-  }, []);
 
   /*
    * Keep the address bar in sync with the visible section so
@@ -500,6 +497,7 @@ export default function DashboardPage() {
   }, [router]);
 
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- Fetch-on-mount: the loader owns its loading state.
     void verifySession();
   }, [verifySession]);
 
@@ -642,6 +640,7 @@ export default function DashboardPage() {
 
   useEffect(() => {
     if (user) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- Fetch-on-mount: the loader owns its loading state.
       void loadNotifications();
     }
   }, [user, loadNotifications]);
@@ -717,6 +716,7 @@ export default function DashboardPage() {
 
   useEffect(() => {
     if (user) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- Fetch-on-mount: the loader owns its loading state.
       void loadDashboardProducts();
     }
   }, [user, loadDashboardProducts]);
@@ -759,6 +759,7 @@ export default function DashboardPage() {
 
   useEffect(() => {
     if (activeTab === "recommendations") {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- Fetch when the tab becomes active.
       void loadRecommendations();
     }
   }, [activeTab, loadRecommendations]);
@@ -1107,7 +1108,6 @@ export default function DashboardPage() {
 ) : activeTab === "basket" ? (
   <MarketBasketModule
     onSessionExpired={handleSessionExpired}
-    products={dashboardProducts}
   />
 ) : activeTab === "recommendations" ? (
   <RecommendationModule
@@ -1337,6 +1337,7 @@ function Overview({
   );
 
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- Fetch-on-mount: the loader owns its loading state.
     void loadDashboard();
   }, [loadDashboard]);
 
@@ -2381,7 +2382,7 @@ function NotificationDropdown({
           <div className="flex items-start gap-2">
             <div className="mt-0.5 h-1.5 w-1.5 shrink-0 rounded-full bg-red-400" />
             <div className="min-w-0 flex-1">
-              <p className="text-xs font-medium text-red-600 dark:text-red-300">Couldn't load notifications</p>
+              <p className="text-xs font-medium text-red-600 dark:text-red-300">Couldn&apos;t load notifications</p>
               <p className="mt-1 text-[11px] leading-4 text-red-600/80 dark:text-red-300/80 sm:text-xs">{error}</p>
             </div>
             <button
@@ -2421,7 +2422,7 @@ function NotificationDropdown({
             <div className="flex h-14 w-14 items-center justify-center rounded-2xl border border-violet-500/10 bg-violet-500/[0.06]">
               <Bell className="h-6 w-6 text-violet-600/70 dark:text-violet-400/70" />
             </div>
-            <p className="mt-4 text-sm font-semibold text-foreground">You're all caught up</p>
+            <p className="mt-4 text-sm font-semibold text-foreground">You&apos;re all caught up</p>
             <p className="mt-1.5 max-w-[250px] text-xs leading-5 text-muted-foreground">
               There are no notifications right now. New forecast risks and recommendations will appear here.
             </p>
@@ -2711,6 +2712,7 @@ function SegmentationModule({
   }, [onSessionExpired]);
 
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- Fetch-on-mount: the loader owns its loading state.
     void loadDistribution();
   }, [loadDistribution]);
 
@@ -3061,6 +3063,7 @@ function ChurnPredictionModule({
   }, [applyResult, onSessionExpired]);
 
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- Fetch-on-mount: the loader owns its loading state.
     void loadChurn();
   }, [loadChurn]);
 
@@ -3438,6 +3441,7 @@ function CLVPredictionModule({
   }, [applyResult, onSessionExpired]);
 
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- Fetch-on-mount: the loader owns its loading state.
     void loadCLV();
   }, [loadCLV]);
 
@@ -3766,10 +3770,8 @@ function CLVPredictionModule({
 
 function MarketBasketModule({
   onSessionExpired,
-  products,
 }: {
   onSessionExpired: () => void;
-  products: ProductPerformance[];
 }) {
   const [loading, setLoading] = useState(true);
   const [running, setRunning] = useState(false);
@@ -3825,6 +3827,7 @@ function MarketBasketModule({
   }, [onSessionExpired]);
 
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- Fetch-on-mount: the loader owns its loading state.
     void loadAnalytics();
   }, [loadAnalytics]);
 
@@ -4128,7 +4131,7 @@ function MarketBasketModule({
             <DashboardCard>
               <h3 className="font-semibold">Association Rules</h3>
               <p className="mt-1 text-xs text-muted-foreground">
-                If a customer buys the antecedent, they're likely to buy the
+                If a customer buys the antecedent, they&apos;re likely to buy the
                 consequent
               </p>
               {analytics.rules.length === 0 ? (
@@ -4706,14 +4709,6 @@ function Dropdown<Item extends DropdownItem>({
     };
   }, [open, items, activeIndex, onChange]);
 
-  // Reset keyboard focus to the selected item whenever the menu opens.
-  useEffect(() => {
-    if (open) {
-      setActiveIndex(selectedIndex >= 0 ? selectedIndex : 0);
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open]);
-
   useEffect(() => {
     if (!open) return;
     itemRefs.current[activeIndex]?.scrollIntoView({ block: "nearest" });
@@ -4729,7 +4724,13 @@ function Dropdown<Item extends DropdownItem>({
         aria-expanded={open}
         aria-controls={listboxId}
         aria-label={ariaLabel}
-        onClick={() => setOpen((isOpen) => !isOpen)}
+        onClick={() => {
+          if (!open) {
+            // Focus the selected option when the menu opens.
+            setActiveIndex(selectedIndex >= 0 ? selectedIndex : 0);
+          }
+          setOpen((isOpen) => !isOpen);
+        }}
         className={`flex w-full items-center gap-2 rounded-xl border bg-muted dark:bg-white/5 px-4 py-2.5 text-left text-sm text-foreground outline-none backdrop-blur-xl transition ${
           open
             ? "border-violet-500/50 ring-1 ring-violet-500/30"
@@ -4983,46 +4984,44 @@ function RecommendationModule({
     );
   }, [customers, customerSearch]);
 
-  useEffect(() => {
-    if (customers.length === 0) {
-      setSelectedCustomerId("");
-      return;
-    }
-    if (!customers.some((customer) => customer.id === selectedCustomerId)) {
-      setSelectedCustomerId(customers[0].id);
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [customers]);
+  /*
+   * Resolve the visible customer instead of mirroring the selection into
+   * state from an effect. This keeps the selection valid when data loads or
+   * the search filters the current customer out, without a render cascade.
+   */
+  const resolvedCustomerId = useMemo(() => {
+    if (customers.length === 0) return "";
 
-  useEffect(() => {
-    if (filteredCustomers.length === 0) return;
-    if (
-      !filteredCustomers.some(
-        (customer) => customer.id === selectedCustomerId
-      )
-    ) {
-      setSelectedCustomerId(filteredCustomers[0].id);
-      setShowAll(false);
+    if (!customers.some((customer) => customer.id === selectedCustomerId)) {
+      return filteredCustomers[0]?.id ?? customers[0].id;
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [filteredCustomers]);
+
+    if (
+      filteredCustomers.length > 0 &&
+      !filteredCustomers.some((customer) => customer.id === selectedCustomerId)
+    ) {
+      return filteredCustomers[0].id;
+    }
+
+    return selectedCustomerId;
+  }, [customers, filteredCustomers, selectedCustomerId]);
 
   const selectedCustomer = useMemo(
-    () => customers.find((customer) => customer.id === selectedCustomerId) ?? null,
-    [customers, selectedCustomerId]
+    () => customers.find((customer) => customer.id === resolvedCustomerId) ?? null,
+    [customers, resolvedCustomerId]
   );
 
   const selectedRecommendations = useMemo(() => {
-    if (!data || !selectedCustomerId) return [];
+    if (!data || !resolvedCustomerId) return [];
     const rows = data.recommendations.filter(
-      (row) => row.customer.id === selectedCustomerId
+      (row) => row.customer.id === resolvedCustomerId
     );
     return rows.sort((a, b) => {
       if (sortBy === "price-desc") return b.product.price - a.product.price;
       if (sortBy === "price-asc") return a.product.price - b.product.price;
       return b.score - a.score;
     });
-  }, [data, selectedCustomerId, sortBy]);
+  }, [data, resolvedCustomerId, sortBy]);
 
   const visibleRecommendations = showAll
     ? selectedRecommendations
@@ -5190,7 +5189,29 @@ function RecommendationModule({
                   <input
                     type="text"
                     value={customerSearch}
-                    onChange={(event) => setCustomerSearch(event.target.value)}
+                    onChange={(event) => {
+                      const value = event.target.value;
+                      setCustomerSearch(value);
+                      setShowAll(false);
+
+                      const term = value.trim().toLowerCase();
+                      const matches = term
+                        ? customers.filter(
+                            (customer) =>
+                              customer.name.toLowerCase().includes(term) ||
+                              customer.email.toLowerCase().includes(term)
+                          )
+                        : customers;
+
+                      if (
+                        matches.length > 0 &&
+                        !matches.some(
+                          (customer) => customer.id === selectedCustomerId
+                        )
+                      ) {
+                        setSelectedCustomerId(matches[0].id);
+                      }
+                    }}
                     placeholder="Search customer..."
                     aria-label="Search customer"
                     className="w-full rounded-xl border border-border dark:border-white/10 bg-muted dark:bg-white/5 py-2.5 pl-9 pr-3 text-sm text-foreground placeholder:text-muted-foreground outline-none transition focus:border-violet-500/40"
@@ -5199,7 +5220,7 @@ function RecommendationModule({
 
                 <CustomerDropdown
                   customers={filteredCustomers}
-                  value={selectedCustomerId}
+                  value={resolvedCustomerId}
                   onChange={(id) => {
                     setSelectedCustomerId(id);
                     setShowAll(false);
@@ -5408,6 +5429,7 @@ function ForecastingModule({
   }, [onSessionExpired]);
 
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- Fetch-on-mount: the loader owns its loading state.
     void loadForecast();
   }, [loadForecast]);
 
@@ -5469,7 +5491,7 @@ function ForecastingModule({
     }
   }
 
-  const allPoints = data?.points ?? [];
+  const allPoints = useMemo(() => data?.points ?? [], [data]);
 
   const forecastPoints = useMemo(
     () =>
@@ -5486,28 +5508,6 @@ function ForecastingModule({
       ),
     [allPoints]
   );
-
-  /*
-   * Primary forecast view:
-   * Always show the next 7 forecast days.
-   */
-  const nextSevenForecast = forecastPoints.slice(0, 7);
-
-  const sevenDayRevenue = nextSevenForecast.reduce(
-    (sum, point) =>
-      sum + (point.predictedRevenue ?? 0),
-    0
-  );
-  const sevenDayOrders = nextSevenForecast.reduce(
-    (sum, point) =>
-      sum + (point.predictedOrders ?? 0),
-    0
-  );
-
-  const sevenDayAOV =
-    sevenDayOrders > 0
-      ? sevenDayRevenue / sevenDayOrders
-      : 0;
 
   /*
    * Historical filter.
@@ -5548,10 +5548,6 @@ function ForecastingModule({
   ]);
 
   const hasResults = allPoints.length > 0;
-
-  useEffect(() => {
-    setHistoryPage(1);
-  }, [historyFilter]);
 
   return (
     <motion.div
@@ -6001,9 +5997,10 @@ function ForecastingModule({
                     <button
                       key={value}
                       type="button"
-                      onClick={() =>
-                        setHistoryFilter(value)
-                      }
+                      onClick={() => {
+                        setHistoryFilter(value);
+                        setHistoryPage(1);
+                      }}
                       className={`rounded-lg border px-3 py-2 text-xs font-medium transition-all ${
                         historyFilter === value
                           ? "border-violet-400/30 bg-violet-500/15 text-violet-600 dark:text-violet-300 shadow-[0_0_15px_rgba(139,92,246,0.08)]"
@@ -6163,255 +6160,5 @@ function ForecastingModule({
         </>
       )}
     </motion.div>
-  );
-}
-
-function ForecastChart({
-  points,
-}: {
-  points: ForecastPoint[];
-}) {
-  if (!points.length) {
-    return (
-      <EmptyState
-        icon={BarChart3}
-        title="No forecast data available"
-        description="Run the forecasting model to see the revenue trend."
-      />
-    );
-  }
-
-  const firstForecastPoint = points.find(
-    (point) => point.predictedRevenue != null
-  );
-
-  const chartData = points.map((point) => {
-    const hasBand =
-      point.lowerBound != null &&
-      point.upperBound != null;
-
-    return {
-      ...point,
-
-      confidenceBase: hasBand
-        ? point.lowerBound
-        : null,
-
-      confidenceRange: hasBand
-        ? (point.upperBound as number) -
-          (point.lowerBound as number)
-        : null,
-    };
-  });
-
-  return (
-    <div className="mt-8 h-[380px] w-full">
-      <ResponsiveContainer
-        width="100%"
-        height="100%"
-      >
-        <AreaChart
-          data={chartData}
-          margin={{
-            top: 15,
-            right: 20,
-            left: 5,
-            bottom: 10,
-          }}
-        >
-          <defs>
-            <linearGradient
-              id="forecastHistoricalFill"
-              x1="0"
-              y1="0"
-              x2="0"
-              y2="1"
-            >
-              <stop
-                offset="5%"
-                stopColor="#8b5cf6"
-                stopOpacity={0.28}
-              />
-
-              <stop
-                offset="95%"
-                stopColor="#8b5cf6"
-                stopOpacity={0.01}
-              />
-            </linearGradient>
-
-            <linearGradient
-              id="forecastPredictedFill"
-              x1="0"
-              y1="0"
-              x2="0"
-              y2="1"
-            >
-              <stop
-                offset="5%"
-                stopColor="#22d3ee"
-                stopOpacity={0.22}
-              />
-
-              <stop
-                offset="95%"
-                stopColor="#22d3ee"
-                stopOpacity={0.01}
-              />
-            </linearGradient>
-
-            <linearGradient
-              id="forecastBandFill"
-              x1="0"
-              y1="0"
-              x2="0"
-              y2="1"
-            >
-              <stop
-                offset="5%"
-                stopColor="#22d3ee"
-                stopOpacity={0.13}
-              />
-
-              <stop
-                offset="95%"
-                stopColor="#22d3ee"
-                stopOpacity={0.025}
-              />
-            </linearGradient>
-          </defs>
-
-          <CartesianGrid
-            stroke="var(--chart-grid)"
-            vertical={false}
-          />
-
-          <XAxis
-            dataKey="period"
-            stroke="#6b7280"
-            tickLine={false}
-            axisLine={false}
-            fontSize={11}
-            tickFormatter={(value) =>
-              formatDate(String(value))
-            }
-            minTickGap={28}
-          />
-
-          <YAxis
-            stroke="#6b7280"
-            tickLine={false}
-            axisLine={false}
-            fontSize={11}
-            tickFormatter={formatCompactCurrency}
-          />
-
-          <Tooltip
-            contentStyle={{
-              background: "var(--tooltip-bg)", color: "var(--foreground)",
-              border:
-                "1px solid var(--tooltip-border)",
-              borderRadius: "12px",
-            }}
-            labelFormatter={(value) =>
-              formatDate(String(value))
-            }
-            formatter={(value, name) => {
-              const label =
-                name === "historicalRevenue"
-                  ? "Historical"
-                  : name === "predictedRevenue"
-                    ? "Forecast"
-                    : name === "confidenceRange"
-                      ? "Confidence Range"
-                      : String(name);
-
-              return value == null
-                ? ["—", label]
-                : [
-                    formatIndianCurrency(
-                      toSafeNumber(value)
-                    ),
-                    label,
-                  ];
-            }}
-          />
-
-          {firstForecastPoint && (
-            <ReferenceLine
-              x={firstForecastPoint.period}
-              stroke="#a78bfa"
-              strokeDasharray="5 5"
-              strokeOpacity={0.7}
-              label={{
-                value: "Forecast begins",
-                position: "insideTopRight",
-                fill: "var(--chart-accent-label)",
-                fontSize: 11,
-              }}
-            />
-          )}
-
-          {/* Confidence band */}
-          <Area
-            type="monotone"
-            dataKey="confidenceBase"
-            stackId="confidence"
-            stroke="none"
-            fill="transparent"
-            connectNulls={false}
-          />
-
-          <Area
-            type="monotone"
-            dataKey="confidenceRange"
-            stackId="confidence"
-            stroke="none"
-            fill="url(#forecastBandFill)"
-            connectNulls={false}
-          />
-
-          {/* Historical */}
-          <Area
-            type="monotone"
-            dataKey="historicalRevenue"
-            stroke="#8b5cf6"
-            strokeWidth={2.5}
-            fill="url(#forecastHistoricalFill)"
-            connectNulls={false}
-            activeDot={{ r: 5 }}
-          />
-
-          {/* Forecast */}
-          <Area
-            type="monotone"
-            dataKey="predictedRevenue"
-            stroke="#22d3ee"
-            strokeWidth={3}
-            strokeDasharray="7 5"
-            fill="url(#forecastPredictedFill)"
-            connectNulls={false}
-            activeDot={{ r: 5 }}
-          />
-        </AreaChart>
-      </ResponsiveContainer>
-
-      <div className="mt-3 flex flex-wrap items-center justify-center gap-5 text-xs text-muted-foreground">
-        <div className="flex items-center gap-2">
-          <span className="h-2 w-6 rounded-full bg-violet-400" />
-          Historical
-        </div>
-
-        <div className="flex items-center gap-2">
-          <span className="h-0.5 w-6 border-t-2 border-dashed border-cyan-400" />
-          Forecast
-        </div>
-
-        <div className="flex items-center gap-2">
-          <span className="h-2 w-6 rounded bg-cyan-400/20" />
-          Confidence interval
-        </div>
-      </div>
-    </div>
   );
 }

@@ -243,6 +243,7 @@ export function CustomerProfileDrawer({
 
   useEffect(() => {
     if (!customerId) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- Reset the panel when the selected customer is cleared.
       setProfile(null);
       setError("");
       return;

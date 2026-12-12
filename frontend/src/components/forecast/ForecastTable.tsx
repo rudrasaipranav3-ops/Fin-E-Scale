@@ -249,7 +249,7 @@ const averageRevenue =
           Revenue indicators compare each predicted day
           with the average predicted revenue across the
           current forecast horizon. Lower and upper bounds
-          represent the model's forecast uncertainty
+          represent the model&apos;s forecast uncertainty
           range.
         </p>
       </div>

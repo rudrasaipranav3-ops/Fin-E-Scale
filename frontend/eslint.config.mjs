@@ -12,6 +12,10 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
+    // Archived dashboard snapshots and generated test artifacts are not app code.
+    "backup-dashboard-versions/**",
+    "test-results/**",
+    "playwright-report/**",
   ]),
 ]);
 

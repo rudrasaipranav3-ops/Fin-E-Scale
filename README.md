@@ -913,6 +913,45 @@ Validated routes include:
 
 ---
 
+## Automated Tests
+
+The frontend includes a small automated regression suite.
+
+Unit smoke tests cover the pure formatting and badge helpers in `src/utils/forecast.ts`:
+
+```powershell
+cd frontend
+npm run test:unit
+```
+
+Playwright end-to-end smoke tests cover the public landing, auth, and explore pages, plus persisted light/dark theme selection:
+
+```powershell
+cd frontend
+npm run test:e2e
+```
+
+The Playwright suite starts its own Next.js server on port 3100, so a running dev server is not required. It uses the installed Chrome channel, which is available locally and on GitHub's Ubuntu runners.
+
+---
+
+## Continuous Integration
+
+`.github/workflows/ci.yml` runs on every push to `main` and on pull requests:
+
+```text
+npm ci
+npx tsc --noEmit
+npm run build
+npm run lint
+npm run test:unit
+npm run test:e2e
+```
+
+The workflow uploads the Playwright report and test results whenever the end-to-end tests fail.
+
+---
+
 ## Backend Health Validation
 
 Command:
@@ -1133,6 +1172,37 @@ and perform a complete smoke test against the production services.
 
 ---
 
+# Release Checklist
+
+Run through this list before tagging or deploying a release.
+
+## Code quality
+
+- [ ] `npx tsc --noEmit` passes
+- [ ] `npm run lint` reports zero errors and zero warnings
+- [ ] `npm run build` completes successfully
+- [ ] `npm run test:unit` passes
+- [ ] `npm run test:e2e` passes
+
+## Manual smoke test
+
+- [ ] Landing page, `/auth`, and `/explore` render on desktop and mobile
+- [ ] Sign-up / login succeeds against the production backend
+- [ ] Dashboard tabs load for the signed-in account
+- [ ] Light/dark toggle switches immediately and survives a page reload
+- [ ] Customer 360 drawer, command palette, exports, and shareable `?tab=` links work
+- [ ] `/api/health` returns 200 on the deployed backend
+
+## Deployment
+
+- [ ] Production environment variables are set for the frontend, backend, and ML service
+- [ ] Database migrations are applied
+- [ ] CORS and auth-cookie settings match the production domain
+- [ ] CI passes on the release commit
+- [ ] The deployment status is successful and the production URL serves the new build
+
+---
+
 # Future Scope
 
 Potential future enhancements include:
@@ -1187,6 +1257,10 @@ PostgreSQL Integration         ✓
 Backend Health Validation      ✓
 Responsive UI Validation       ✓
 TypeScript Validation          ✓
+Lint Validation                ✓
+Automated Unit Tests           ✓
+End-to-End Tests               ✓
+CI Pipeline                    ✓
 Production Build Validation   ✓
 Source Cleanup                 ✓
 ```

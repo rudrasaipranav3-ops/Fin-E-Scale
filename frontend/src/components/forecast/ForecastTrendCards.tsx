@@ -27,7 +27,6 @@ function TrendCard({
   description,
   trend,
   icon,
-  valueLabel,
   recentValue,
   projectedValue,
   formatValue,
@@ -36,7 +35,6 @@ function TrendCard({
   description: string;
   trend: ForecastTrend | null | undefined;
   icon: React.ReactNode;
-  valueLabel: string;
   recentValue: number | null | undefined;
   projectedValue: number | null | undefined;
   formatValue: (value: number | null | undefined) => string;
@@ -149,7 +147,6 @@ export default function ForecastTrendCards({
           icon={
             <Activity className="h-5 w-5" />
           }
-          valueLabel="Revenue"
           recentValue={
             revenueTrend?.recentRevenue
           }
@@ -166,7 +163,6 @@ export default function ForecastTrendCards({
           icon={
             <ShoppingCart className="h-5 w-5" />
           }
-          valueLabel="Orders"
           recentValue={
             demandTrend?.recentOrders
           }
@@ -188,7 +184,6 @@ export default function ForecastTrendCards({
           icon={
             <WalletCards className="h-5 w-5" />
           }
-          valueLabel="AOV"
           recentValue={
             aovTrend?.recentAOV
           }
