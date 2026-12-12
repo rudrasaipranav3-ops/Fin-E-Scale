@@ -15,6 +15,11 @@ import {
   authenticate,
 } from "../middleware/auth.middleware.js";
 
+import {
+  authRateLimiter,
+  loginRateLimiter,
+} from "../middleware/rate-limit.middleware.js";
+
 const router = express.Router();
 
 /* =========================================================
@@ -23,11 +28,13 @@ const router = express.Router();
 
 router.post(
   "/register",
+  authRateLimiter,
   register
 );
 
 router.post(
   "/login",
+  loginRateLimiter,
   login
 );
 
@@ -37,16 +44,19 @@ router.post(
 
 router.post(
   "/forgot-password",
+  authRateLimiter,
   forgotPassword
 );
 
 router.post(
   "/verify-reset-otp",
+  authRateLimiter,
   verifyResetOtp
 );
 
 router.post(
   "/reset-password",
+  authRateLimiter,
   resetPassword
 );
 

@@ -1,0 +1,534 @@
+import "dotenv/config";
+
+import express from "express";
+import cors from "cors";
+import cookieParser from "cookie-parser";
+import helmet from "helmet";
+import pinoHttp from "pino-http";
+
+import analyticsRoutes from "./routes/analytics.routes.js";
+import prisma from "./lib/prisma.js";
+import logger from "./lib/logger.js";
+import notificationRoutes from "./routes/notification.routes.js";
+import authRoutes from "./routes/auth.routes.js";
+import dashboardRoutes from "./routes/dashboard.routes.js";
+import datasetRoutes from "./routes/dataset.routes.js";
+import settingsRoutes from "./routes/settings.routes.js";
+import { apiRateLimiter } from "./middleware/rate-limit.middleware.js";
+
+/* =========================================================
+   APPLICATION
+========================================================= */
+
+const app = express();
+
+/*
+ * Needed when the host (Render, Railway, etc.) terminates HTTPS in front of
+ * Express, so that "secure" cookies and client IP addresses are correct.
+ */
+
+app.set("trust proxy", 1);
+
+const NODE_ENV = process.env.NODE_ENV || "development";
+
+const ML_SERVICE_URL =
+  process.env.ML_SERVICE_URL || "http://127.0.0.1:8000";
+
+/* =========================================================
+   SECURITY HEADERS
+========================================================= */
+
+/*
+ * This service only returns JSON for its own frontend, so the document-level
+ * Content-Security-Policy is not useful here. All other Helmet defaults
+ * (X-Content-Type-Options, X-Frame-Options, HSTS, Referrer-Policy, ...) are
+ * applied as-is.
+ */
+
+app.use(
+  helmet({
+    contentSecurityPolicy: false,
+    crossOriginResourcePolicy: { policy: "cross-origin" },
+  })
+);
+
+/* =========================================================
+   CORS CONFIGURATION
+========================================================= */
+
+/*
+ * Origins never contain a trailing slash, so any trailing slashes in
+ * FRONTEND_URL are stripped before comparing.
+ */
+
+const allowedOrigins = [
+  "http://localhost:3000",
+  "http://127.0.0.1:3000",
+  "http://localhost:3001",
+  "http://127.0.0.1:3001",
+  "https://fin-e-scale.vercel.app",
+  process.env.FRONTEND_URL,
+]
+  .filter(Boolean)
+  .map((url) => url.replace(/\/+$/, ""));
+
+/*
+ * Vercel assigns every deployment its own URL, for example:
+ *
+ *   https://fin-e-scale-e6x978q1r-rsp4.vercel.app
+ *   https://fin-e-scale-git-main-rsp4.vercel.app
+ *
+ * Those hostnames are generated at deploy time and cannot be listed ahead of
+ * time. They are matched by pattern instead.
+ *
+ * The pattern is deliberately scoped to this project name AND this Vercel team
+ * slug ("rsp4"), so unrelated vercel.app sites cannot make credentialed
+ * requests to this API.
+ */
+
+const allowedOriginPatterns = [
+  /^https:\/\/fin-e-scale(?:-[a-z0-9-]+)?-rsp4\.vercel\.app$/i,
+];
+
+function isAllowedOrigin(origin) {
+  return (
+    allowedOrigins.includes(origin) ||
+    allowedOriginPatterns.some((pattern) => pattern.test(origin))
+  );
+}
+
+const corsOptions = {
+  origin(origin, callback) {
+    /*
+     * Requests from tools such as PowerShell, curl, or Postman may not contain
+     * an Origin header.
+     */
+
+    if (!origin) {
+      return callback(null, true);
+    }
+
+    if (isAllowedOrigin(origin)) {
+      return callback(null, true);
+    }
+
+    logger.warn({ origin }, "CORS blocked request");
+
+    const error = new Error(
+      `CORS policy does not allow origin: ${origin}`
+    );
+
+    error.statusCode = 403;
+
+    return callback(error);
+  },
+
+  /*
+   * Required because authentication uses the auth_token HttpOnly cookie.
+   */
+
+  credentials: true,
+
+  methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+
+  allowedHeaders: ["Content-Type", "Authorization"],
+};
+
+/* =========================================================
+   REQUEST LOGGING
+========================================================= */
+
+app.use(
+  pinoHttp({
+    logger,
+
+    /*
+     * Health and readiness probes run constantly; keep them out of the logs to
+     * avoid flooding the platform's log drain.
+     */
+
+    autoLogging: {
+      ignore: (req) =>
+        req.url === "/api/health" || req.url === "/api/ready",
+    },
+  })
+);
+
+/* =========================================================
+   GLOBAL MIDDLEWARE
+========================================================= */
+
+app.use(cors(corsOptions));
+
+/*
+ * Parse JSON requests. CSV uploads are handled separately by Multer, which
+ * enforces its own file-size limit.
+ */
+
+app.use(
+  express.json({
+    limit: "10mb",
+  })
+);
+
+app.use(
+  express.urlencoded({
+    extended: true,
+    limit: "10mb",
+  })
+);
+
+/*
+ * Required for req.cookies.auth_token.
+ */
+
+app.use(cookieParser());
+
+/*
+ * Broad API rate limit. Applied after CORS so blocked origins still receive a
+ * useful error.
+ */
+
+app.use("/api", apiRateLimiter);
+
+/* =========================================================
+   HEALTH CHECK
+
+   GET /api/health
+
+   Performs a real PostgreSQL connectivity check.
+========================================================= */
+
+app.get("/api/health", async (req, res) => {
+  try {
+    /*
+     * Lightweight PostgreSQL query.
+     */
+
+    await prisma.$queryRaw`SELECT 1`;
+
+    return res.status(200).json({
+      success: true,
+
+      status: "OK",
+
+      server: "online",
+
+      database: "PostgreSQL",
+
+      databaseStatus: "connected",
+
+      environment: NODE_ENV,
+
+      timestamp: new Date().toISOString(),
+    });
+  } catch (error) {
+    logger.error({ err: error }, "Health check database error");
+
+    return res.status(503).json({
+      success: false,
+
+      status: "ERROR",
+
+      server: "online",
+
+      database: "PostgreSQL",
+
+      databaseStatus: "disconnected",
+
+      environment: NODE_ENV,
+
+      timestamp: new Date().toISOString(),
+
+      message: "Database connection unavailable.",
+    });
+  }
+});
+
+/* =========================================================
+   READINESS CHECK
+
+   GET /api/ready
+
+   Verifies both the database and the ML service before traffic is routed to
+   this instance. Kept separate from /api/health so existing uptime monitors
+   keep their original contract.
+========================================================= */
+
+app.get("/api/ready", async (req, res) => {
+  const checks = {
+    database: false,
+    mlService: false,
+  };
+
+  try {
+    await prisma.$queryRaw`SELECT 1`;
+    checks.database = true;
+  } catch (error) {
+    logger.error({ err: error }, "Readiness database check failed");
+  }
+
+  try {
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 1500);
+
+    try {
+      const response = await fetch(`${ML_SERVICE_URL}/health`, {
+        signal: controller.signal,
+      });
+
+      checks.mlService = response.ok;
+    } finally {
+      clearTimeout(timeout);
+    }
+  } catch (error) {
+    logger.warn({ err: error }, "Readiness ML service check failed");
+  }
+
+  const ready = checks.database && checks.mlService;
+
+  return res.status(ready ? 200 : 503).json({
+    success: ready,
+
+    status: ready ? "READY" : "NOT_READY",
+
+    checks,
+
+    environment: NODE_ENV,
+
+    timestamp: new Date().toISOString(),
+  });
+});
+
+/* =========================================================
+   AUTHENTICATION ROUTES
+
+   Base:
+   /api/auth
+========================================================= */
+
+/*
+ * POST /api/auth/register
+ *
+ * POST /api/auth/login
+ *
+ * GET  /api/auth/me
+ *
+ * POST /api/auth/logout
+ */
+
+app.use("/api/auth", authRoutes);
+
+/* =========================================================
+   DATASET ROUTES
+
+   Base:
+   /api/datasets
+========================================================= */
+
+app.use("/api/datasets", datasetRoutes);
+
+/* =========================================================
+   DASHBOARD ROUTES
+
+   Base:
+   /api/dashboard
+========================================================= */
+
+app.use("/api/dashboard", dashboardRoutes);
+
+app.use("/api/analytics", analyticsRoutes);
+
+app.use("/api/notifications", notificationRoutes);
+
+app.use("/api/settings", settingsRoutes);
+
+/* =========================================================
+   API ROOT
+
+   GET /api
+========================================================= */
+
+app.get("/api", (req, res) => {
+  return res.status(200).json({
+    success: true,
+
+    name: "E-Commerce Customer Analytics API",
+
+    version: "1.0.0",
+
+    environment: NODE_ENV,
+
+    endpoints: {
+      health: "/api/health",
+
+      readiness: "/api/ready",
+
+      authentication: {
+        register: "POST /api/auth/register",
+
+        login: "POST /api/auth/login",
+
+        currentUser: "GET /api/auth/me",
+
+        logout: "POST /api/auth/logout",
+      },
+
+      datasets: {
+        list: "GET /api/datasets",
+
+        upload: "POST /api/datasets/upload",
+      },
+
+      dashboard: {
+        summary: "GET /api/dashboard/summary",
+
+        revenue: "GET /api/dashboard/revenue",
+
+        products: "GET /api/dashboard/products",
+
+        orders: "GET /api/dashboard/orders",
+
+        customerDistribution: "GET /api/dashboard/customer-distribution",
+
+        activity: "GET /api/dashboard/activity",
+      },
+    },
+  });
+});
+
+/* =========================================================
+   404 HANDLER
+========================================================= */
+
+app.use((req, res) => {
+  return res.status(404).json({
+    success: false,
+
+    message: "API route not found.",
+
+    method: req.method,
+
+    path: req.originalUrl,
+  });
+});
+
+/* =========================================================
+   GLOBAL ERROR HANDLER
+
+   Express requires all four arguments for error-handling middleware.
+========================================================= */
+
+app.use((error, req, res, next) => {
+  logger.error(
+    {
+      err: error,
+      method: req.method,
+      path: req.originalUrl,
+      requestId: req.id,
+    },
+    "Unhandled server error"
+  );
+
+  /* =====================================================
+     CORS ERROR
+  ===================================================== */
+
+  if (
+    error.statusCode === 403 ||
+    error.message?.includes("CORS policy")
+  ) {
+    return res.status(403).json({
+      success: false,
+
+      message: error.message || "Request blocked by CORS policy.",
+    });
+  }
+
+  /* =====================================================
+     MULTER FILE SIZE ERROR
+  ===================================================== */
+
+  if (error.code === "LIMIT_FILE_SIZE") {
+    return res.status(413).json({
+      success: false,
+
+      message: "Uploaded file exceeds the allowed size limit.",
+    });
+  }
+
+  /* =====================================================
+     MULTER UNEXPECTED FILE
+  ===================================================== */
+
+  if (error.code === "LIMIT_UNEXPECTED_FILE") {
+    return res.status(400).json({
+      success: false,
+
+      message: "Unexpected upload field. Use 'file' for CSV uploads.",
+    });
+  }
+
+  /* =====================================================
+     REQUEST BODY TOO LARGE
+  ===================================================== */
+
+  if (error.type === "entity.too.large" || error.status === 413) {
+    return res.status(413).json({
+      success: false,
+
+      message: "Request body is too large.",
+    });
+  }
+
+  /* =====================================================
+     INVALID JSON
+  ===================================================== */
+
+  if (
+    error instanceof SyntaxError &&
+    error.status === 400 &&
+    "body" in error
+  ) {
+    return res.status(400).json({
+      success: false,
+
+      message: "Invalid JSON request body.",
+    });
+  }
+
+  /* =====================================================
+     PRISMA ERRORS
+  ===================================================== */
+
+  if (error.code === "P2002") {
+    return res.status(409).json({
+      success: false,
+
+      message: "A record with these values already exists.",
+    });
+  }
+
+  if (error.code === "P2025") {
+    return res.status(404).json({
+      success: false,
+
+      message: "The requested record was not found.",
+    });
+  }
+
+  /* =====================================================
+     DEFAULT ERROR
+  ===================================================== */
+
+  return res.status(error.statusCode || 500).json({
+    success: false,
+
+    message:
+      NODE_ENV === "production"
+        ? "Internal server error."
+        : error.message || "Internal server error.",
+  });
+});
+
+export default app;

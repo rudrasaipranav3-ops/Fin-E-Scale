@@ -915,7 +915,9 @@ Validated routes include:
 
 ## Automated Tests
 
-The frontend includes a small automated regression suite.
+The project ships with automated tests for all three services.
+
+### Frontend
 
 Unit smoke tests cover the pure formatting and badge helpers in `src/utils/forecast.ts`:
 
@@ -933,22 +935,51 @@ npm run test:e2e
 
 The Playwright suite starts its own Next.js server on port 3100, so a running dev server is not required. It uses the installed Chrome channel, which is available locally and on GitHub's Ubuntu runners.
 
+### Backend
+
+Integration tests use Node's built-in test runner and Supertest. They cover API metadata, security headers, CORS, health/readiness, authentication protection, and auth input validation:
+
+```powershell
+cd backend
+npm test
+```
+
+The tests require a reachable `DATABASE_URL` and a `JWT_SECRET`. CI provisions a disposable PostgreSQL service and applies the Prisma migrations before running them.
+
+### ML Service
+
+```powershell
+cd ml-service
+pip install -r requirements-dev.txt
+python -m pytest tests -q
+```
+
 ---
 
 ## Continuous Integration
 
-`.github/workflows/ci.yml` runs on every push to `main` and on pull requests:
+`.github/workflows/ci.yml` runs on every push to `main` and on pull requests. It contains three independent jobs:
 
 ```text
-npm ci
-npx tsc --noEmit
-npm run build
-npm run lint
-npm run test:unit
-npm run test:e2e
+frontend
+  npm ci
+  npx tsc --noEmit
+  npm run build
+  npm run lint
+  npm run test:unit
+  npm run test:e2e
+
+backend
+  npm ci
+  npx prisma migrate deploy
+  npm test          (against a disposable PostgreSQL 16 service)
+
+ml
+  pip install -r requirements-dev.txt
+  python -m pytest tests -q
 ```
 
-The workflow uploads the Playwright report and test results whenever the end-to-end tests fail.
+The frontend job uploads the Playwright report and test results whenever the end-to-end tests fail.
 
 ---
 
@@ -1078,6 +1109,29 @@ Before public deployment:
 - Use a production PostgreSQL database.
 - Never expose database or SMTP credentials to the frontend.
 
+## Production Hardening
+
+The backend applies:
+
+- Helmet security headers such as `X-Content-Type-Options`, `X-Frame-Options`, HSTS, and `Referrer-Policy`
+- A CORS allow-list covering the production frontend and scoped Vercel preview URLs
+- Rate limits on the whole API and stricter limits on authentication endpoints
+- Structured JSON request and error logs with cookies and authorization headers redacted
+- Centralized error handling, including Prisma `P2002`/`P2025`, invalid JSON, and oversized uploads
+- Graceful shutdown that drains HTTP connections before disconnecting Prisma
+- `/api/health` for liveness and `/api/ready` for database plus ML-service readiness
+
+Optional environment variables:
+
+| Variable | Default | Purpose |
+| --- | --- | --- |
+| `API_RATE_LIMIT` | `600` | Requests per 15 minutes per IP across `/api` |
+| `AUTH_RATE_LIMIT` | `20` | Failed registration/reset requests per 15 minutes |
+| `LOGIN_RATE_LIMIT` | `10` | Failed login attempts per 15 minutes |
+| `LOG_LEVEL` | `info` | Pino log level (`silent` disables request logging) |
+
+Database maintenance scripts previously stored beside the schema now live in `backend/scripts/prisma/`. Run them from `backend/` with `node scripts/prisma/<script>.js`; `prisma/` contains only `schema.prisma` and `migrations/`.
+
 ---
 
 # Known Non-Blocking Warning
@@ -1178,11 +1232,22 @@ Run through this list before tagging or deploying a release.
 
 ## Code quality
 
+Frontend (`cd frontend`):
+
 - [ ] `npx tsc --noEmit` passes
 - [ ] `npm run lint` reports zero errors and zero warnings
 - [ ] `npm run build` completes successfully
 - [ ] `npm run test:unit` passes
 - [ ] `npm run test:e2e` passes
+
+Backend (`cd backend`):
+
+- [ ] `npx prisma migrate deploy` applies cleanly
+- [ ] `npm test` passes against the target database
+
+ML service (`cd ml-service`):
+
+- [ ] `python -m pytest tests -q` passes
 
 ## Manual smoke test
 
@@ -1192,12 +1257,16 @@ Run through this list before tagging or deploying a release.
 - [ ] Light/dark toggle switches immediately and survives a page reload
 - [ ] Customer 360 drawer, command palette, exports, and shareable `?tab=` links work
 - [ ] `/api/health` returns 200 on the deployed backend
+- [ ] `/api/ready` returns 200 with database and ML-service checks both true
+- [ ] Login sets an HttpOnly `auth_token` cookie and dashboard requests succeed
+- [ ] Repeated failed logins eventually return HTTP 429
 
 ## Deployment
 
-- [ ] Production environment variables are set for the frontend, backend, and ML service
-- [ ] Database migrations are applied
+- [ ] Production environment variables are set for the frontend, backend, and ML service (`DATABASE_URL`, `JWT_SECRET`, `ML_SERVICE_URL`, `FRONTEND_URL`, SMTP settings)
+- [ ] Database migrations are applied with `prisma migrate deploy`
 - [ ] CORS and auth-cookie settings match the production domain
+- [ ] `LOG_LEVEL` is set appropriately for the platform log drain
 - [ ] CI passes on the release commit
 - [ ] The deployment status is successful and the production URL serves the new build
 
@@ -1260,7 +1329,13 @@ TypeScript Validation          ✓
 Lint Validation                ✓
 Automated Unit Tests           ✓
 End-to-End Tests               ✓
-CI Pipeline                    ✓
+Backend Integration Tests      ✓
+ML Service Tests               ✓
+Security Headers               ✓
+Auth Rate Limiting             ✓
+Structured Logging             ✓
+Readiness Probe                ✓
+Full-Stack CI                  ✓
 Production Build Validation   ✓
 Source Cleanup                 ✓
 ```
