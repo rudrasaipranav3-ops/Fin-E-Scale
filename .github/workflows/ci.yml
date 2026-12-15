@@ -121,6 +121,90 @@ jobs:
           LOG_LEVEL: silent
           JWT_SECRET: ci-test-jwt-secret
 
+  fullstack-e2e:
+    name: Full-stack authenticated E2E
+    runs-on: ubuntu-latest
+
+    # The job-level DATABASE_URL is required while npm ci runs the backend
+    # postinstall `prisma generate` step.
+    env:
+      DATABASE_URL: postgresql://postgres:postgres@localhost:5432/fin_e_scale_e2e?schema=public
+      JWT_SECRET: ci-fullstack-jwt-secret
+      NEXT_PUBLIC_API_URL: http://localhost:5001
+
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: fin_e_scale_e2e
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Use Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            backend/package-lock.json
+            frontend/package-lock.json
+
+      - name: Install backend dependencies
+        working-directory: backend
+        run: npm ci
+
+      - name: Apply database migrations
+        working-directory: backend
+        run: npx prisma migrate deploy
+
+      - name: Install frontend dependencies
+        working-directory: frontend
+        run: npm ci
+
+      # NEXT_PUBLIC_* values are inlined at build time, so the frontend must be
+      # built with the API URL Playwright will start the backend on.
+      - name: Build frontend
+        working-directory: frontend
+        run: npm run build
+        env:
+          JWT_SECRET: ci-build-placeholder
+          NEXT_PUBLIC_API_URL: http://localhost:5001
+
+      # Playwright starts the ML stub, the seeded Express API and the production
+      # Next.js bundle through playwright.fullstack.config.ts.
+      - name: Full-stack end-to-end tests
+        working-directory: frontend
+        run: npm run test:e2e:fullstack
+        env:
+          CI: true
+
+      - name: Upload full-stack Playwright report
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-fullstack-report
+          path: frontend/playwright-report-fullstack
+          retention-days: 7
+
+      - name: Upload full-stack test results
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-fullstack-test-results
+          path: frontend/test-results
+          retention-days: 7
+
   ml:
     name: ML service tests
     runs-on: ubuntu-latest

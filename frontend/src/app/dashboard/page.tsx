@@ -2295,7 +2295,12 @@ function KpiCard({
         </span>
       </div>
       <p className="mt-6 text-sm text-muted-foreground">{title}</p>
-      <p className="mt-2 text-2xl font-semibold tracking-tight">{value}</p>
+      <p
+        data-metric={title}
+        className="mt-2 text-2xl font-semibold tracking-tight"
+      >
+        {value}
+      </p>
     </DashboardCard>
   );
 }

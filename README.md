@@ -933,18 +933,27 @@ cd frontend
 npm run test:e2e
 ```
 
-The Playwright suite starts its own Next.js server on port 3100, so a running dev server is not required. It uses the installed Chrome channel, which is available locally and on GitHub's Ubuntu runners.
+The public Playwright suite starts its own Next.js server on port 3100, so a running dev server is not required. It uses the installed Chrome channel, which is available locally and on GitHub's Ubuntu runners.
+
+Authenticated full-stack tests cover login and session handling, every dashboard analytics tab, the customer 360 drawer, CSV export, share-link copying, notification retrieval, invalid credentials, and logout:
+
+```powershell
+cd frontend
+npm run test:e2e:fullstack
+```
+
+The full-stack config starts the Express API, a deterministic ML stub, and the frontend on port 3100. Before the API starts it runs `backend/scripts/seed-e2e.js`, which idempotently creates the `e2e@fin-e-scale.test` account plus its settings, dataset, customers, products, orders, segments, churn/CLV predictions, recommendations, market-basket analysis, forecasts, and notifications. The suite lives in `frontend/e2e-fullstack/` so `npm run test:e2e` stays database-free.
 
 ### Backend
 
-Integration tests use Node's built-in test runner and Supertest. They cover API metadata, security headers, CORS, health/readiness, authentication protection, and auth input validation:
+Integration tests use Node's built-in test runner and Supertest. They cover API metadata, security headers, CORS, health/readiness, authentication protection, auth input validation, and authenticated login → cookie session → `/auth/me` → dashboard summary → customer search/profile → notifications → settings → logout flows:
 
 ```powershell
 cd backend
 npm test
 ```
 
-The tests require a reachable `DATABASE_URL` and a `JWT_SECRET`. CI provisions a disposable PostgreSQL service and applies the Prisma migrations before running them.
+The authenticated tests provision their own deterministic user through `npm run seed:e2e` and remove it afterwards. They require a reachable `DATABASE_URL` and a `JWT_SECRET`. CI provisions a disposable PostgreSQL service and applies the Prisma migrations before running them.
 
 ### ML Service
 
@@ -958,7 +967,7 @@ python -m pytest tests -q
 
 ## Continuous Integration
 
-`.github/workflows/ci.yml` runs on every push to `main` and on pull requests. It contains three independent jobs:
+`.github/workflows/ci.yml` runs on every push to `main` and on pull requests. It contains four independent jobs:
 
 ```text
 frontend
@@ -974,12 +983,20 @@ backend
   npx prisma migrate deploy
   npm test          (against a disposable PostgreSQL 16 service)
 
+fullstack-e2e
+  npm ci (backend)
+  npx prisma migrate deploy
+  npm ci (frontend)
+  npm run build     (NEXT_PUBLIC_API_URL=http://localhost:5001)
+  npm run test:e2e:fullstack
+                    (starts the seeded API, ML stub and frontend)
+
 ml
   pip install -r requirements-dev.txt
   python -m pytest tests -q
 ```
 
-The frontend job uploads the Playwright report and test results whenever the end-to-end tests fail.
+The frontend job uploads the public Playwright report and test results whenever the end-to-end tests fail. The full-stack job uploads its own report and results (including traces on retry) when the authenticated suite fails.
 
 ---
 
@@ -1239,6 +1256,7 @@ Frontend (`cd frontend`):
 - [ ] `npm run build` completes successfully
 - [ ] `npm run test:unit` passes
 - [ ] `npm run test:e2e` passes
+- [ ] `npm run test:e2e:fullstack` passes against a seeded database
 
 Backend (`cd backend`):
 

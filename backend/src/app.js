@@ -66,6 +66,8 @@ const allowedOrigins = [
   "http://127.0.0.1:3000",
   "http://localhost:3001",
   "http://127.0.0.1:3001",
+  "http://localhost:3100",
+  "http://127.0.0.1:3100",
   "https://fin-e-scale.vercel.app",
   process.env.FRONTEND_URL,
 ]

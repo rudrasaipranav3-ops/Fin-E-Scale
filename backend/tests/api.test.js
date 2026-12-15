@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { after, describe, it } from "node:test";
+import { after, before, describe, it } from "node:test";
 
 import request from "supertest";
 
@@ -13,8 +13,12 @@ process.env.LOG_LEVEL ||= "silent";
 
 const { default: app } = await import("../src/app.js");
 const { default: prisma } = await import("../src/lib/prisma.js");
+const { E2E_USER, deleteE2EData, seedE2EData } = await import(
+  "../scripts/seed-e2e.js"
+);
 
 after(async () => {
+  await deleteE2EData(prisma);
   await prisma.$disconnect();
 });
 
@@ -170,5 +174,191 @@ describe("authentication validation", () => {
       .expect(400);
 
     assert.match(response.body.message, /at least 8 characters/i);
+  });
+});
+
+describe("authenticated API flows", () => {
+  let sessionCookie;
+
+  function cookieFrom(response) {
+    const setCookie = response.headers["set-cookie"];
+    const first = Array.isArray(setCookie) ? setCookie[0] : setCookie;
+
+    assert.ok(first, "expected a Set-Cookie header");
+    return first.split(";")[0];
+  }
+
+  before(async () => {
+    await seedE2EData(prisma);
+  });
+
+  it("logs in a seeded user and issues an HttpOnly session cookie", async () => {
+    const response = await request(app)
+      .post("/api/auth/login")
+      .send({
+        email: E2E_USER.email,
+        password: E2E_USER.password,
+      })
+      .expect(200);
+
+    assert.equal(response.body.success, true);
+    assert.equal(response.body.authenticated, true);
+    assert.equal(response.body.user.email, E2E_USER.email);
+    assert.equal(response.body.user.passwordHash, undefined);
+
+    const setCookie = response.headers["set-cookie"];
+    const serialized = Array.isArray(setCookie) ? setCookie.join(";") : setCookie;
+
+    assert.match(serialized, /auth_token=/);
+    assert.match(serialized, /HttpOnly/i);
+    assert.match(serialized, /SameSite=Lax/i);
+
+    sessionCookie = cookieFrom(response);
+  });
+
+  it("returns the authenticated user for the session cookie", async () => {
+    assert.ok(sessionCookie, "login must run first");
+
+    const response = await request(app)
+      .get("/api/auth/me")
+      .set("Cookie", sessionCookie)
+      .expect(200);
+
+    assert.equal(response.body.success, true);
+    assert.equal(response.body.authenticated, true);
+    assert.equal(response.body.user.email, E2E_USER.email);
+  });
+
+  it("serves the seeded dashboard summary to the authenticated user", async () => {
+    assert.ok(sessionCookie, "login must run first");
+
+    const response = await request(app)
+      .get("/api/dashboard/summary")
+      .set("Cookie", sessionCookie)
+      .expect(200);
+
+    assert.equal(response.body.success, true);
+    assert.equal(response.body.data.totalCustomers, 4);
+    assert.equal(response.body.data.totalProducts, 4);
+    assert.equal(response.body.data.totalOrders, 6);
+    assert.ok(Math.abs(response.body.data.totalRevenue - 1328.4) < 0.01);
+    assert.equal(response.body.data.highRiskCustomers, 2);
+    assert.ok(Math.abs(response.body.data.churnRate - 50) < 0.01);
+  });
+
+  it("searches customers and returns a complete 360 profile", async () => {
+    assert.ok(sessionCookie, "login must run first");
+
+    const search = await request(app)
+      .get("/api/dashboard/customers?q=Alice&limit=5")
+      .set("Cookie", sessionCookie)
+      .expect(200);
+
+    assert.equal(search.body.success, true);
+    assert.ok(Array.isArray(search.body.data));
+
+    const alice = search.body.data.find((item) => item.name === "Alice Johnson");
+    assert.ok(alice, "expected Alice Johnson in the search results");
+
+    const profile = await request(app)
+      .get(`/api/dashboard/customers/${alice.id}`)
+      .set("Cookie", sessionCookie)
+      .expect(200);
+
+    assert.equal(profile.body.success, true);
+    assert.equal(profile.body.data.customer.name, "Alice Johnson");
+    assert.equal(profile.body.data.metrics.totalOrders, 3);
+    assert.ok(
+      Math.abs(profile.body.data.metrics.totalSpent - 828.94) < 0.01
+    );
+    assert.equal(profile.body.data.segment.segmentName, "Champions");
+    assert.equal(profile.body.data.churn.riskLevel, "low");
+    assert.equal(profile.body.data.clv.predictedValue, 2400);
+    assert.equal(profile.body.data.orders.length, 3);
+    assert.equal(profile.body.data.recommendations.length, 3);
+  });
+
+  it("reads and updates notifications for the authenticated user", async () => {
+    assert.ok(sessionCookie, "login must run first");
+
+    const list = await request(app)
+      .get("/api/notifications")
+      .set("Cookie", sessionCookie)
+      .expect(200);
+
+    assert.equal(list.body.success, true);
+    assert.equal(list.body.data.notifications.length, 3);
+    assert.equal(list.body.data.unreadCount, 2);
+
+    const unread = list.body.data.notifications.find((item) => !item.read);
+    assert.ok(unread, "expected at least one unread notification");
+
+    const marked = await request(app)
+      .patch(`/api/notifications/${unread.id}/read`)
+      .set("Cookie", sessionCookie)
+      .expect(200);
+
+    assert.equal(marked.body.success, true);
+    assert.equal(marked.body.data.read, true);
+
+    const afterMark = await request(app)
+      .get("/api/notifications")
+      .set("Cookie", sessionCookie)
+      .expect(200);
+
+    assert.equal(afterMark.body.data.unreadCount, 1);
+  });
+
+  it("loads and persists user settings", async () => {
+    assert.ok(sessionCookie, "login must run first");
+
+    const initial = await request(app)
+      .get("/api/settings")
+      .set("Cookie", sessionCookie)
+      .expect(200);
+
+    assert.equal(initial.body.success, true);
+    assert.equal(initial.body.settings.dashboardDensity, "comfortable");
+
+    const updated = await request(app)
+      .patch("/api/settings")
+      .set("Cookie", sessionCookie)
+      .send({
+        dashboardDensity: "compact",
+        emailNotifications: false,
+      })
+      .expect(200);
+
+    assert.equal(updated.body.success, true);
+    assert.equal(updated.body.settings.dashboardDensity, "compact");
+    assert.equal(updated.body.settings.emailNotifications, false);
+
+    const persisted = await request(app)
+      .get("/api/settings")
+      .set("Cookie", sessionCookie)
+      .expect(200);
+
+    assert.equal(persisted.body.settings.dashboardDensity, "compact");
+    assert.equal(persisted.body.settings.emailNotifications, false);
+  });
+
+  it("logs out and clears the authentication cookie", async () => {
+    assert.ok(sessionCookie, "login must run first");
+
+    const response = await request(app)
+      .post("/api/auth/logout")
+      .set("Cookie", sessionCookie)
+      .expect(200);
+
+    assert.equal(response.body.success, true);
+    assert.equal(response.body.authenticated, false);
+
+    const setCookie = response.headers["set-cookie"];
+    const serialized = Array.isArray(setCookie) ? setCookie.join(";") : setCookie;
+
+    assert.match(serialized, /auth_token=;/);
+    assert.match(serialized, /Expires=Thu, 01 Jan 1970/i);
+
+    await request(app).get("/api/auth/me").expect(401);
   });
 });

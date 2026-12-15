@@ -14,7 +14,8 @@
     "prisma:deploy": "prisma migrate deploy",
     "prisma:studio": "prisma studio",
     "test": "node --test tests/api.test.js",
-    "test:integration": "node --test tests/api.test.js"
+    "test:integration": "node --test tests/api.test.js",
+    "seed:e2e": "node scripts/seed-e2e.js"
   },
   "dependencies": {
     "@prisma/client": "^6.0.0",
