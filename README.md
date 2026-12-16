@@ -31,6 +31,7 @@ The system is organized into three services:
 - [Installation and Setup](#installation-and-setup)
 - [Running the Application](#running-the-application)
 - [Testing and Validation](#testing-and-validation)
+- [Frontend Quality Gates](#frontend-quality-gates)
 - [Responsive Design](#responsive-design)
 - [Security and Environment Configuration](#security-and-environment-configuration)
 - [Known Non-Blocking Warning](#known-non-blocking-warning)
@@ -309,6 +310,9 @@ Responsible for machine-learning and analytical operations exposed through FastA
 | Three.js | 3D/visual effects |
 | React Three Fiber | Three.js integration with React |
 | React Three Drei | Three.js helper components |
+| Playwright | End-to-end, accessibility, keyboard and visual tests |
+| axe-core | Automated accessibility scans |
+| Lighthouse CI | Performance, accessibility, LCP and CLS budgets |
 
 Installed Three.js-related versions validated in the project:
 
@@ -944,6 +948,83 @@ npm run test:e2e:fullstack
 
 The full-stack config starts the Express API, a deterministic ML stub, and the frontend on port 3100. Before the API starts it runs `backend/scripts/seed-e2e.js`, which idempotently creates the `e2e@fin-e-scale.test` account plus its settings, dataset, customers, products, orders, segments, churn/CLV predictions, recommendations, market-basket analysis, forecasts, and notifications. The suite lives in `frontend/e2e-fullstack/` so `npm run test:e2e` stays database-free.
 
+### Frontend Quality Gates
+
+The frontend suites include accessibility, keyboard-only navigation, visual regression, and Lighthouse budgets.
+
+#### Accessibility (axe-core)
+
+The shared helper `frontend/e2e/support/axe.ts` seeds the light or dark theme before paint, waits for fonts, network idle, and entrance animations, and runs axe-core through Playwright. Only `critical` and `serious` violations fail the build; moderate/minor findings remain available in the full axe report.
+
+- `frontend/e2e/accessibility.spec.ts` scans the public landing page, login page, signup mode, and explore page in both themes.
+- `frontend/e2e-fullstack/accessibility.spec.ts` signs in and scans the dashboard overview, command palette, customer 360 drawer, and every analytics module in both themes.
+
+App fixes behind these checks include theme-aware contrast tokens, explicit accessible names for icon-only controls and selects, semantic search-button labels, keyboard-focusable scrollable tables and drawer content, `aria-current` on the active palette option and dashboard section, and focus trapping/restoration for the command palette and customer drawer.
+
+#### Keyboard-only navigation
+
+`frontend/e2e-fullstack/keyboard.spec.ts` drives the dashboard without a mouse:
+
+- Tab to the search trigger, open the command palette with Enter or `Ctrl/⌘ + K`, move the active option with arrow keys, trap Tab/Shift+Tab inside the dialog, close with Escape, and verify focus returns to the trigger.
+- Open the customer drawer, confirm Tab stays inside the modal, and verify Escape restores focus to the search trigger.
+- Tab through the header and sidebar and switch analytics sections with Enter.
+
+#### Visual regression
+
+Playwright screenshot tests cover both themes:
+
+- `frontend/e2e/visual.spec.ts` captures `/`, `/auth`, and `/explore` in dark and light themes.
+- `frontend/e2e-fullstack/visual.spec.ts` captures the seeded dashboard overview plus the command palette and customer drawer in both themes.
+
+Snapshots are made deterministic by seeding `localStorage.theme`, emulating reduced motion, waiting for fonts/network/animations, disabling CSS animations, hiding the animated particle canvas, hiding the Next.js dev-tools indicator, hiding platform scrollbars, clearing focus outlines, and allowing a 1% pixel tolerance. The full-stack visual tests reuse the seeded account and deterministic fixtures.
+
+Only Linux baselines (`*-chromium-linux.png`) are committed in:
+
+```text
+frontend/e2e/visual.spec.ts-snapshots/
+frontend/e2e-fullstack/visual.spec.ts-snapshots/
+```
+
+Do not commit Windows or macOS snapshots; Playwright compares snapshots against the platform suffix, and CI runs on Ubuntu.
+
+##### Updating visual snapshots
+
+When an intentional UI change requires new baselines:
+
+1. Open the repository's **Actions → CI → Run workflow** dialog and enable **Regenerate Linux Playwright visual snapshots and upload them as artifacts** (`update_visual_snapshots`), then run the workflow. The `frontend` and `fullstack-e2e` jobs skip their normal E2E runs in this mode and upload the `visual-snapshots-public` and `visual-snapshots-fullstack` artifacts containing `*-chromium-linux.png` files.
+2. Download both artifacts from the workflow run.
+3. Copy the public PNGs into `frontend/e2e/visual.spec.ts-snapshots/` and the full-stack PNGs into `frontend/e2e-fullstack/visual.spec.ts-snapshots/`.
+4. Review the changed images, commit them to the repository, and push. Normal CI then compares screenshots against the committed Linux baselines.
+
+On test failure, Playwright writes expected/actual/diff images to `frontend/test-results/`; CI uploads that directory with the Playwright artifacts.
+
+#### Lighthouse CI budgets
+
+`frontend/lighthouserc.cjs` runs Lighthouse CI (`@lhci/cli autorun`) with the desktop preset against a production build. It starts `next start` on port 3200, runs three Lighthouse passes on each public page (`/`, `/auth`, `/explore`), and asserts the median result against these budgets:
+
+| Budget | Threshold |
+| --- | --- |
+| Performance score | `>= 0.65` |
+| Accessibility score | `>= 0.95` |
+| Largest Contentful Paint (LCP) | `<= 2500 ms` |
+| Cumulative Layout Shift (CLS) | `<= 0.1` |
+| Best practices / SEO | `>= 0.9` (warning) |
+
+The thresholds were set from local desktop measurements of the production bundle (performance 70–76, accessibility 100, LCP 0.26–0.88 s, CLS 0 on all three pages) so the gate catches regressions without flaking on layout-heavy pages. HTML and JSON reports are written to the git-ignored `frontend/.lighthouseci/reports/` directory.
+
+```powershell
+cd frontend
+npm run build
+npm run test:lighthouse
+```
+
+Lighthouse CI starts its own server on port 3200. On Windows, set `CHROME_PATH` if Chrome is not auto-detected, for example:
+
+```powershell
+$env:CHROME_PATH = "C:\Program Files\Google\Chrome\Application\chrome.exe"
+npm run test:lighthouse
+```
+
 ### Backend
 
 Integration tests use Node's built-in test runner and Supertest. They cover API metadata, security headers, CORS, health/readiness, authentication protection, auth input validation, and authenticated login → cookie session → `/auth/me` → dashboard summary → customer search/profile → notifications → settings → logout flows:
@@ -967,7 +1048,7 @@ python -m pytest tests -q
 
 ## Continuous Integration
 
-`.github/workflows/ci.yml` runs on every push to `main` and on pull requests. It contains four independent jobs:
+`.github/workflows/ci.yml` runs on every push to `main` and on pull requests, and can also be started manually with `workflow_dispatch` to refresh visual snapshot baselines. It contains five independent jobs:
 
 ```text
 frontend
@@ -976,7 +1057,7 @@ frontend
   npm run build
   npm run lint
   npm run test:unit
-  npm run test:e2e
+  npm run test:e2e   (smoke, accessibility and visual regression)
 
 backend
   npm ci
@@ -989,14 +1070,23 @@ fullstack-e2e
   npm ci (frontend)
   npm run build     (NEXT_PUBLIC_API_URL=http://localhost:5001)
   npm run test:e2e:fullstack
-                    (starts the seeded API, ML stub and frontend)
+                    (starts the seeded API, ML stub and frontend;
+                     includes authenticated, axe, keyboard and visual tests)
+
+lighthouse
+  npm ci
+  npm run build
+  npm run test:lighthouse
+                    (desktop budgets for /, /auth, /explore)
 
 ml
   pip install -r requirements-dev.txt
   python -m pytest tests -q
 ```
 
-The frontend job uploads the public Playwright report and test results whenever the end-to-end tests fail. The full-stack job uploads its own report and results (including traces on retry) when the authenticated suite fails.
+The frontend job uploads the public Playwright report and test results whenever the end-to-end tests fail. The full-stack job uploads its own report and results (including traces on retry) when the authenticated suite fails. The Lighthouse job uploads its HTML/JSON reports from `frontend/.lighthouseci/reports` on every run.
+
+When dispatched manually with `update_visual_snapshots` enabled, the `frontend` and `fullstack-e2e` jobs skip their normal E2E commands, regenerate the Linux visual baselines with `--update-snapshots`, and upload them as `visual-snapshots-public` and `visual-snapshots-fullstack` artifacts instead of leaving them in the runner workspace.
 
 ---
 
@@ -1255,8 +1345,9 @@ Frontend (`cd frontend`):
 - [ ] `npm run lint` reports zero errors and zero warnings
 - [ ] `npm run build` completes successfully
 - [ ] `npm run test:unit` passes
-- [ ] `npm run test:e2e` passes
-- [ ] `npm run test:e2e:fullstack` passes against a seeded database
+- [ ] `npm run test:e2e` passes (including axe accessibility and Linux visual snapshots)
+- [ ] `npm run test:e2e:fullstack` passes against a seeded database (including keyboard and visual snapshots)
+- [ ] `npm run test:lighthouse` passes against a fresh production build
 
 Backend (`cd backend`):
 
@@ -1347,6 +1438,10 @@ TypeScript Validation          ✓
 Lint Validation                ✓
 Automated Unit Tests           ✓
 End-to-End Tests               ✓
+Accessibility Audits           ✓
+Keyboard Navigation            ✓
+Visual Regression Snapshots    ✓
+Lighthouse Budgets             ✓
 Backend Integration Tests      ✓
 ML Service Tests               ✓
 Security Headers               ✓

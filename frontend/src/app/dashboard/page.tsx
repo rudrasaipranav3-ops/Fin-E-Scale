@@ -943,7 +943,10 @@ export default function DashboardPage() {
         </div>
 
         <div className="mt-7 flex min-h-0 flex-1 flex-col sm:mt-9">
-          <nav className="min-h-0 flex-1 space-y-1.5 overflow-y-auto pr-1 sm:space-y-2">
+          <nav
+            aria-label="Dashboard sections"
+            className="min-h-0 flex-1 space-y-1.5 overflow-y-auto pr-1 sm:space-y-2"
+          >
             {sidebarItems.map((item) => {
               const Icon = item.icon;
               const active = activeTab === item.id;
@@ -952,6 +955,7 @@ export default function DashboardPage() {
                 <button
                   key={item.id}
                   type="button"
+                  aria-current={active ? "page" : undefined}
                   onClick={() => {
                     changeTab(item.id);
                     setSidebarOpen(false);
@@ -987,7 +991,7 @@ export default function DashboardPage() {
               type="button"
               disabled={loggingOut}
               onClick={() => void handleLogout()}
-              className="flex w-full items-center justify-center gap-2 rounded-xl border border-red-500/20 bg-red-500/[0.06] px-4 py-3 text-sm text-red-600 dark:text-red-300 transition hover:bg-red-500/10 disabled:opacity-60"
+              className="flex w-full items-center justify-center gap-2 rounded-xl border border-red-500/20 bg-red-500/[0.06] px-4 py-3 text-sm text-red-700 dark:text-red-300 transition hover:bg-red-500/10 disabled:opacity-60"
             >
               {loggingOut ? (
                 <Loader2 className="h-4 w-4 animate-spin" />
@@ -1025,13 +1029,12 @@ export default function DashboardPage() {
             <button
               type="button"
               onClick={() => setCommandOpen(true)}
-              aria-label="Search dashboard (Control K)"
               aria-keyshortcuts="Control+K Meta+K"
               className="group flex h-10 items-center gap-2 rounded-xl border border-border dark:border-white/10 bg-muted dark:bg-white/5 px-3 text-sm text-muted-foreground transition hover:border-violet-500/30 hover:bg-violet-500/10 hover:text-foreground dark:hover:text-white sm:w-64 sm:pr-2"
             >
-              <Search className="h-4 w-4 shrink-0" />
-              <span className="hidden flex-1 text-left sm:block">
-                Search…
+              <Search className="h-4 w-4 shrink-0" aria-hidden="true" />
+              <span className="sr-only sm:not-sr-only sm:flex-1 sm:text-left">
+                Search dashboard
               </span>
               <kbd className="hidden shrink-0 rounded border border-border dark:border-white/10 bg-muted dark:bg-white/5 px-1.5 py-0.5 text-[10px] text-muted-foreground/80 sm:block">
                 Ctrl K
@@ -1054,7 +1057,7 @@ export default function DashboardPage() {
               >
                 <Bell className="h-5 w-5" />
                 {unreadNotificationCount > 0 && (
-                  <span className="absolute -right-1 -top-1 flex min-w-5 items-center justify-center rounded-full border-2 border-background bg-red-500 px-1 text-[10px] font-bold leading-4 text-white shadow-lg shadow-red-500/20">
+                  <span className="absolute -right-1 -top-1 flex min-w-5 items-center justify-center rounded-full border-2 border-background bg-red-700 px-1 text-[10px] font-bold leading-4 text-white shadow-lg shadow-red-500/20">
                     {unreadNotificationCount > 99 ? "99+" : unreadNotificationCount}
                   </span>
                 )}
@@ -1524,12 +1527,12 @@ function Overview({
       </div>
 
       {error && (
-        <div className="mt-6 flex items-start justify-between gap-4 rounded-xl border border-red-500/20 bg-red-500/[0.06] p-4 text-sm text-red-600 dark:text-red-300">
+        <div className="mt-6 flex items-start justify-between gap-4 rounded-xl border border-red-500/20 bg-red-500/[0.06] p-4 text-sm text-red-700 dark:text-red-300">
           <span>{error}</span>
           <button
             type="button"
             onClick={() => void loadDashboard(revenueYear ?? undefined)}
-            className="shrink-0 font-medium text-red-600 dark:text-red-200 hover:text-foreground dark:hover:text-white"
+            className="shrink-0 font-medium text-red-700 dark:text-red-200 hover:text-foreground dark:hover:text-white"
           >
             Retry
           </button>
@@ -1584,7 +1587,7 @@ function Overview({
           <DashboardCard>
             <div className="flex items-center gap-3">
               <div className="rounded-xl bg-red-500/10 p-3">
-                <HeartCrack className="h-5 w-5 text-red-600 dark:text-red-400" />
+                <HeartCrack className="h-5 w-5 text-red-700 dark:text-red-400" />
               </div>
               <div>
                 <h3 className="font-semibold">Customer Health</h3>
@@ -1676,6 +1679,7 @@ function Overview({
             <div className="flex items-center gap-3">
               {availableYears.length > 0 && (
                 <select
+                  aria-label="Revenue year"
                   value={revenueYear ?? ""}
                   disabled={loading}
                   onChange={(event) => {
@@ -1694,7 +1698,7 @@ function Overview({
                 </select>
               )}
 
-              <div className="flex items-center gap-2 rounded-lg border border-green-500/20 bg-green-500/10 px-3 py-1 text-xs text-green-700 dark:text-green-300">
+              <div className="flex items-center gap-2 rounded-lg border border-green-500/20 bg-green-500/10 px-3 py-1 text-xs text-green-800 dark:text-green-300">
                 <span className="h-2 w-2 rounded-full bg-green-400" />
                 Database Connected
               </div>
@@ -1839,7 +1843,7 @@ function Overview({
                       <td className="py-4 text-right text-foreground/80">
                         {formatIndianCurrency(product.averageSellingPrice)}
                       </td>
-                      <td className="py-4 text-right font-medium text-green-700 dark:text-green-400">
+                      <td className="py-4 text-right font-medium text-green-800 dark:text-green-400">
                         {formatIndianCurrency(product.revenue)}
                       </td>
                       <td className="py-4 text-right text-violet-600 dark:text-violet-300">
@@ -1939,7 +1943,7 @@ function Overview({
                       <td className="py-4 text-right text-foreground/80">
                         {formatNumber(order.itemCount)}
                       </td>
-                      <td className="py-4 text-right font-medium text-green-700 dark:text-green-400">
+                      <td className="py-4 text-right font-medium text-green-800 dark:text-green-400">
                         {formatIndianCurrency(order.totalAmount)}
                       </td>
                     </tr>
@@ -2131,7 +2135,7 @@ function Overview({
               )}
 
               {validationError && (
-                <div className="mt-4 rounded-xl border border-red-500/20 bg-red-500/[0.06] p-3 text-sm text-red-600 dark:text-red-300">
+                <div className="mt-4 rounded-xl border border-red-500/20 bg-red-500/[0.06] p-3 text-sm text-red-700 dark:text-red-300">
                   {validationError}
                 </div>
               )}
@@ -2140,8 +2144,8 @@ function Overview({
                 <div
                   className={`mt-4 rounded-xl border p-3 text-sm ${
                     uploadSuccess
-                      ? "border-green-500/20 bg-green-500/[0.06] text-green-700 dark:text-green-300"
-                      : "border-red-500/20 bg-red-500/[0.06] text-red-600 dark:text-red-300"
+                      ? "border-green-500/20 bg-green-500/[0.06] text-green-800 dark:text-green-300"
+                      : "border-red-500/20 bg-red-500/[0.06] text-red-700 dark:text-red-300"
                   }`}
                 >
                   {uploadMessage}
@@ -2163,7 +2167,7 @@ function Overview({
         <DashboardCard>
           <div className="flex items-start gap-4">
             <div className="rounded-xl bg-green-500/10 p-3">
-              <Activity className="h-5 w-5 text-green-700 dark:text-green-400" />
+              <Activity className="h-5 w-5 text-green-800 dark:text-green-400" />
             </div>
             <div>
               <h3 className="font-semibold">Data Pipeline</h3>
@@ -2173,7 +2177,7 @@ function Overview({
                 services for customer intelligence and forecasting.
               </p>
 
-              <div className="mt-6 flex items-center gap-2 rounded-xl border border-green-500/10 bg-green-500/[0.05] p-3 text-sm text-green-700 dark:text-green-400">
+              <div className="mt-6 flex items-center gap-2 rounded-xl border border-green-500/10 bg-green-500/[0.05] p-3 text-sm text-green-800 dark:text-green-400">
                 <span className="h-2 w-2 rounded-full bg-green-400" />
                 Core data pipeline operational
               </div>
@@ -2279,9 +2283,9 @@ function KpiCard({
 }) {
   const badgeClass =
     status === "positive"
-      ? "border-green-500/20 bg-green-500/10 text-green-700 dark:text-green-400"
+      ? "border-green-500/20 bg-green-500/10 text-green-800 dark:text-green-400"
       : status === "negative"
-        ? "border-red-500/20 bg-red-500/10 text-red-600 dark:text-red-400"
+        ? "border-red-500/20 bg-red-500/10 text-red-700 dark:text-red-400"
         : "border-violet-500/20 bg-violet-500/10 text-violet-600 dark:text-violet-300";
 
   return (
@@ -2387,14 +2391,14 @@ function NotificationDropdown({
           <div className="flex items-start gap-2">
             <div className="mt-0.5 h-1.5 w-1.5 shrink-0 rounded-full bg-red-400" />
             <div className="min-w-0 flex-1">
-              <p className="text-xs font-medium text-red-600 dark:text-red-300">Couldn&apos;t load notifications</p>
-              <p className="mt-1 text-[11px] leading-4 text-red-600/80 dark:text-red-300/80 sm:text-xs">{error}</p>
+              <p className="text-xs font-medium text-red-700 dark:text-red-300">Couldn&apos;t load notifications</p>
+              <p className="mt-1 text-[11px] leading-4 text-red-700/80 dark:text-red-300/80 sm:text-xs">{error}</p>
             </div>
             <button
               type="button"
               onClick={onRefresh}
               disabled={loading}
-              className="shrink-0 rounded-md px-2 py-1 text-[10px] font-medium text-red-600 dark:text-red-200 sm:text-[11px] transition hover:bg-red-500/10 disabled:opacity-50"
+              className="shrink-0 rounded-md px-2 py-1 text-[10px] font-medium text-red-700 dark:text-red-200 sm:text-[11px] transition hover:bg-red-500/10 disabled:opacity-50"
             >
               Retry
             </button>
@@ -2539,7 +2543,7 @@ function NotificationDropdown({
                             type="button"
                             onClick={() => onDelete(notification.id)}
                             disabled={busy}
-                            className="rounded-md border border-transparent p-1.5 text-muted-foreground transition hover:border-red-500/10 hover:bg-red-500/10 hover:text-red-600 dark:hover:text-red-300 disabled:cursor-not-allowed disabled:opacity-50"
+                            className="rounded-md border border-transparent p-1.5 text-muted-foreground transition hover:border-red-500/10 hover:bg-red-500/10 hover:text-red-700 dark:hover:text-red-300 disabled:cursor-not-allowed disabled:opacity-50"
                             title="Delete notification"
                             aria-label={`Delete ${notification.title}`}
                           >
@@ -2567,9 +2571,9 @@ function getNotificationPriorityClass(priority: string) {
   switch (priority.toLowerCase()) {
     case "critical":
     case "high":
-      return "bg-red-500/10 text-red-600 dark:text-red-400";
+      return "bg-red-500/10 text-red-700 dark:text-red-400";
     case "medium":
-      return "bg-amber-500/10 text-amber-700 dark:text-amber-400";
+      return "bg-amber-500/10 text-amber-800 dark:text-amber-400";
     default:
       return "bg-violet-500/10 text-violet-600 dark:text-violet-400";
   }
@@ -2636,10 +2640,10 @@ function StatusBadge({ status }: { status: string }) {
 
   const className =
     normalized === "completed"
-      ? "border-green-500/20 bg-green-500/10 text-green-700 dark:text-green-400"
+      ? "border-green-500/20 bg-green-500/10 text-green-800 dark:text-green-400"
       : normalized === "cancelled"
-        ? "border-red-500/20 bg-red-500/10 text-red-600 dark:text-red-400"
-        : "border-yellow-500/20 bg-yellow-500/10 text-yellow-700 dark:text-yellow-300";
+        ? "border-red-500/20 bg-red-500/10 text-red-700 dark:text-red-400"
+        : "border-yellow-500/20 bg-yellow-500/10 text-yellow-800 dark:text-yellow-300";
 
   return (
     <span
@@ -2659,9 +2663,9 @@ function ActivityTypeIcon({ type }: { type: string }) {
     case "segmentation":
       return <Users className="h-4 w-4 text-violet-600 dark:text-violet-400" />;
     case "churn":
-      return <HeartCrack className="h-4 w-4 text-red-600 dark:text-red-400" />;
+      return <HeartCrack className="h-4 w-4 text-red-700 dark:text-red-400" />;
     case "forecast":
-      return <TrendingUp className="h-4 w-4 text-green-700 dark:text-green-400" />;
+      return <TrendingUp className="h-4 w-4 text-green-800 dark:text-green-400" />;
     default:
       return <Activity className="h-4 w-4 text-muted-foreground" />;
   }
@@ -2814,13 +2818,13 @@ function SegmentationModule({
       </div>
 
       {error && (
-        <div className="mt-6 flex items-start justify-between gap-4 rounded-xl border border-red-500/20 bg-red-500/[0.06] p-4 text-sm text-red-600 dark:text-red-300">
+        <div className="mt-6 flex items-start justify-between gap-4 rounded-xl border border-red-500/20 bg-red-500/[0.06] p-4 text-sm text-red-700 dark:text-red-300">
           <span>{error}</span>
           <button
             type="button"
             disabled={running}
             onClick={() => void runSegmentation()}
-            className="shrink-0 font-medium text-red-600 dark:text-red-200 hover:text-foreground dark:hover:text-white disabled:opacity-50"
+            className="shrink-0 font-medium text-red-700 dark:text-red-200 hover:text-foreground dark:hover:text-white disabled:opacity-50"
           >
             Try Again
           </button>
@@ -2828,7 +2832,7 @@ function SegmentationModule({
       )}
 
       {message && !error && (
-        <div className="mt-6 rounded-xl border border-green-500/20 bg-green-500/[0.06] p-4 text-sm text-green-700 dark:text-green-300">
+        <div className="mt-6 rounded-xl border border-green-500/20 bg-green-500/[0.06] p-4 text-sm text-green-800 dark:text-green-300">
           {message}
         </div>
       )}
@@ -3165,12 +3169,12 @@ function ChurnPredictionModule({
       </div>
 
       {error && (
-        <div className="mt-6 rounded-xl border border-red-500/20 bg-red-500/[0.06] p-4 text-sm text-red-600 dark:text-red-300">
+        <div className="mt-6 rounded-xl border border-red-500/20 bg-red-500/[0.06] p-4 text-sm text-red-700 dark:text-red-300">
           {error}
         </div>
       )}
       {message && !error && (
-        <div className="mt-6 rounded-xl border border-green-500/20 bg-green-500/[0.06] p-4 text-sm text-green-700 dark:text-green-300">
+        <div className="mt-6 rounded-xl border border-green-500/20 bg-green-500/[0.06] p-4 text-sm text-green-800 dark:text-green-300">
           {message}
         </div>
       )}
@@ -3303,6 +3307,7 @@ function ChurnPredictionModule({
                 type="button"
                 onClick={() => void loadChurn()}
                 disabled={loading || running}
+                aria-label="Refresh churn predictions"
                 className="flex h-9 w-9 items-center justify-center rounded-lg border border-border dark:border-white/10 bg-muted dark:bg-white/5 text-muted-foreground"
               >
                 <RefreshCw
@@ -3320,7 +3325,12 @@ function ChurnPredictionModule({
               description="Run the churn model to generate customer-level risk scores."
             />
           ) : (
-            <div className="mt-6 dashboard-table-scroll touch-pan-x overflow-x-auto rounded-lg">
+            <div
+              className="mt-6 dashboard-table-scroll touch-pan-x overflow-x-auto rounded-lg"
+              tabIndex={0}
+              role="region"
+              aria-label="Churn predictions table. Scroll horizontally to view all columns."
+            >
               <table className="w-full min-w-[650px] text-left text-sm">
                 <thead>
                   <tr className="border-b border-border dark:border-white/10 text-xs uppercase tracking-wider text-muted-foreground">
@@ -3335,10 +3345,10 @@ function ChurnPredictionModule({
                     const r = risk(c);
                     const cls =
                       r === "high"
-                        ? "text-red-600 dark:text-red-300"
+                        ? "text-red-700 dark:text-red-300"
                         : r === "medium"
-                          ? "text-yellow-700 dark:text-yellow-300"
-                          : "text-green-700 dark:text-green-300";
+                          ? "text-yellow-800 dark:text-yellow-300"
+                          : "text-green-800 dark:text-green-300";
 
                     return (
                       <tr
@@ -3571,12 +3581,12 @@ function CLVPredictionModule({
       </div>
 
       {error && (
-        <div className="mt-6 rounded-xl border border-red-500/20 bg-red-500/[0.06] p-4 text-sm text-red-600 dark:text-red-300">
+        <div className="mt-6 rounded-xl border border-red-500/20 bg-red-500/[0.06] p-4 text-sm text-red-700 dark:text-red-300">
           {error}
         </div>
       )}
       {message && !error && (
-        <div className="mt-6 rounded-xl border border-green-500/20 bg-green-500/[0.06] p-4 text-sm text-green-700 dark:text-green-300">
+        <div className="mt-6 rounded-xl border border-green-500/20 bg-green-500/[0.06] p-4 text-sm text-green-800 dark:text-green-300">
           {message}
         </div>
       )}
@@ -3669,7 +3679,7 @@ function CLVPredictionModule({
                       {highest.email}
                     </p>
                   )}
-                  <p className="mt-4 text-2xl font-semibold text-green-700 dark:text-green-400">
+                  <p className="mt-4 text-2xl font-semibold text-green-800 dark:text-green-400">
                     {formatIndianCurrency(valueOf(highest))}
                   </p>
                 </div>
@@ -3711,6 +3721,7 @@ function CLVPredictionModule({
                 type="button"
                 onClick={() => void loadCLV()}
                 disabled={loading || running}
+                aria-label="Refresh CLV predictions"
                 className="flex h-9 w-9 items-center justify-center rounded-lg border border-border dark:border-white/10 bg-muted dark:bg-white/5 text-muted-foreground"
               >
                 <RefreshCw
@@ -3728,7 +3739,12 @@ function CLVPredictionModule({
               description="Run the CLV model to generate customer-level lifetime value predictions."
             />
           ) : (
-            <div className="mt-6 dashboard-table-scroll touch-pan-x overflow-x-auto rounded-lg">
+            <div
+              className="mt-6 dashboard-table-scroll touch-pan-x overflow-x-auto rounded-lg"
+              tabIndex={0}
+              role="region"
+              aria-label="Customer lifetime value table. Scroll horizontally to view all columns."
+            >
               <table className="w-full min-w-[760px] text-left text-sm">
                 <thead>
                   <tr className="border-b border-border dark:border-white/10 text-xs uppercase tracking-wider text-muted-foreground">
@@ -3755,7 +3771,7 @@ function CLVPredictionModule({
                       <td className="py-4 text-muted-foreground">
                         {c.segment || "Unassigned"}
                       </td>
-                      <td className="py-4 text-right font-medium text-green-700 dark:text-green-400">
+                      <td className="py-4 text-right font-medium text-green-800 dark:text-green-400">
                         {formatIndianCurrency(valueOf(c))}
                       </td>
                       <td className="py-4 text-right text-violet-600 dark:text-violet-300">
@@ -3956,13 +3972,13 @@ function MarketBasketModule({
       </div>
 
       {error && (
-        <div className="mt-6 flex items-start justify-between gap-4 rounded-xl border border-red-500/20 bg-red-500/[0.06] p-4 text-sm text-red-600 dark:text-red-300">
+        <div className="mt-6 flex items-start justify-between gap-4 rounded-xl border border-red-500/20 bg-red-500/[0.06] p-4 text-sm text-red-700 dark:text-red-300">
           <span>{error}</span>
           <button
             type="button"
             disabled={running}
             onClick={() => void runAnalysis()}
-            className="shrink-0 font-medium text-red-600 dark:text-red-200 hover:text-foreground dark:hover:text-white disabled:opacity-50"
+            className="shrink-0 font-medium text-red-700 dark:text-red-200 hover:text-foreground dark:hover:text-white disabled:opacity-50"
           >
             Try Again
           </button>
@@ -3970,7 +3986,7 @@ function MarketBasketModule({
       )}
 
       {message && !error && (
-        <div className="mt-6 rounded-xl border border-green-500/20 bg-green-500/[0.06] p-4 text-sm text-green-700 dark:text-green-300">
+        <div className="mt-6 rounded-xl border border-green-500/20 bg-green-500/[0.06] p-4 text-sm text-green-800 dark:text-green-300">
           {message}
         </div>
       )}
@@ -4104,7 +4120,12 @@ function MarketBasketModule({
                   description="Frequent itemsets will appear here once the analysis has enough order data."
                 />
               ) : (
-                <div className="mt-6 dashboard-table-scroll touch-pan-x overflow-x-auto rounded-lg">
+                <div
+                  className="mt-6 dashboard-table-scroll touch-pan-x overflow-x-auto rounded-lg"
+                  tabIndex={0}
+                  role="region"
+                  aria-label="Frequent itemsets table. Scroll horizontally to view all columns."
+                >
                   <table className="w-full min-w-[420px] text-left text-sm">
                     <thead>
                       <tr className="border-b border-border dark:border-white/10 text-xs uppercase tracking-wider text-muted-foreground">
@@ -4146,7 +4167,12 @@ function MarketBasketModule({
                   description="Association rules will appear here once the analysis has enough order data."
                 />
               ) : (
-                <div className="mt-6 dashboard-table-scroll touch-pan-x overflow-x-auto rounded-lg">
+                <div
+                  className="mt-6 dashboard-table-scroll touch-pan-x overflow-x-auto rounded-lg"
+                  tabIndex={0}
+                  role="region"
+                  aria-label="Association rules table. Scroll horizontally to view all columns."
+                >
                   <table className="w-full min-w-[560px] text-left text-sm">
                     <thead>
                       <tr className="border-b border-border dark:border-white/10 text-xs uppercase tracking-wider text-muted-foreground">
@@ -4179,8 +4205,8 @@ function MarketBasketModule({
                             <span
                               className={`rounded-full px-2.5 py-1 text-xs font-semibold ${
                                 toSafeNumber(rule.lift) >= 1
-                                  ? "bg-emerald-500/10 text-emerald-700 dark:text-emerald-400"
-                                  : "bg-amber-500/10 text-amber-700 dark:text-amber-400"
+                                  ? "bg-emerald-500/10 text-emerald-800 dark:text-emerald-400"
+                                  : "bg-amber-500/10 text-amber-800 dark:text-amber-400"
                               }`}
                             >
                               {toSafeNumber(rule.lift).toFixed(2)}
@@ -4240,7 +4266,7 @@ function SessionErrorScreen({
         animate={{ opacity: 1, y: 0 }}
         className="w-full max-w-md rounded-3xl border border-red-500/20 bg-muted dark:bg-white/[0.04] p-8 text-center"
       >
-        <User className="mx-auto h-8 w-8 text-red-600 dark:text-red-400" />
+        <User className="mx-auto h-8 w-8 text-red-700 dark:text-red-400" />
         <h1 className="mt-5 text-xl font-semibold">
           Session verification failed
         </h1>
@@ -4728,7 +4754,6 @@ function Dropdown<Item extends DropdownItem>({
         aria-haspopup="listbox"
         aria-expanded={open}
         aria-controls={listboxId}
-        aria-label={ariaLabel}
         onClick={() => {
           if (!open) {
             // Focus the selected option when the menu opens.
@@ -4743,6 +4768,7 @@ function Dropdown<Item extends DropdownItem>({
         } disabled:cursor-not-allowed disabled:opacity-50`}
       >
         <span className="min-w-0 flex-1 truncate">
+          <span className="sr-only">{ariaLabel}: </span>
           {disabled ? emptyMessage : renderTrigger(selected)}
         </span>
         <ChevronDown
@@ -5079,13 +5105,13 @@ function RecommendationModule({
       </div>
 
       {error && (
-        <div className="mt-6 flex items-start justify-between gap-4 rounded-xl border border-red-500/20 bg-red-500/[0.06] p-4 text-sm text-red-600 dark:text-red-300">
+        <div className="mt-6 flex items-start justify-between gap-4 rounded-xl border border-red-500/20 bg-red-500/[0.06] p-4 text-sm text-red-700 dark:text-red-300">
           <span>{error}</span>
           <button
             type="button"
             disabled={running}
             onClick={onRun}
-            className="shrink-0 font-medium text-red-600 dark:text-red-200 hover:text-foreground dark:hover:text-white disabled:opacity-50"
+            className="shrink-0 font-medium text-red-700 dark:text-red-200 hover:text-foreground dark:hover:text-white disabled:opacity-50"
           >
             Try Again
           </button>
@@ -5093,7 +5119,7 @@ function RecommendationModule({
       )}
 
       {message && !error && (
-        <div className="mt-6 rounded-xl border border-green-500/20 bg-green-500/[0.06] p-4 text-sm text-green-700 dark:text-green-300">
+        <div className="mt-6 rounded-xl border border-green-500/20 bg-green-500/[0.06] p-4 text-sm text-green-800 dark:text-green-300">
           {message}
         </div>
       )}
@@ -5287,7 +5313,7 @@ function RecommendationModule({
                           <p className="mt-1 font-medium text-foreground">
                             {row.product.name}
                           </p>
-                          <span className="mt-1.5 inline-block rounded-full border border-cyan-500/20 bg-cyan-500/10 px-2.5 py-0.5 text-[10px] font-medium uppercase tracking-wide text-cyan-700 dark:text-cyan-300 sm:text-[11px]">
+                          <span className="mt-1.5 inline-block rounded-full border border-cyan-500/20 bg-cyan-500/10 px-2.5 py-0.5 text-[10px] font-medium uppercase tracking-wide text-cyan-800 dark:text-cyan-300 sm:text-[11px]">
                             {row.product.category}
                           </span>
                         </div>
@@ -5604,6 +5630,7 @@ function ForecastingModule({
           />
 
           <select
+            aria-label="Forecast horizon"
             value={horizon}
             onChange={(event) =>
               setHorizon(Number(event.target.value))
@@ -5645,14 +5672,14 @@ function ForecastingModule({
       ====================================================== */}
 
       {error && (
-        <div className="mt-6 flex items-start justify-between gap-4 rounded-xl border border-red-500/20 bg-red-500/[0.06] p-4 text-sm text-red-600 dark:text-red-300">
+        <div className="mt-6 flex items-start justify-between gap-4 rounded-xl border border-red-500/20 bg-red-500/[0.06] p-4 text-sm text-red-700 dark:text-red-300">
           <span>{error}</span>
 
           <button
             type="button"
             disabled={running}
             onClick={() => void runForecast()}
-            className="shrink-0 font-medium text-red-600 dark:text-red-200 hover:text-foreground dark:hover:text-white disabled:opacity-50"
+            className="shrink-0 font-medium text-red-700 dark:text-red-200 hover:text-foreground dark:hover:text-white disabled:opacity-50"
           >
             Try Again
           </button>
@@ -5660,7 +5687,7 @@ function ForecastingModule({
       )}
 
       {message && !error && (
-        <div className="mt-6 rounded-xl border border-green-500/20 bg-green-500/[0.06] p-4 text-sm text-green-700 dark:text-green-300">
+        <div className="mt-6 rounded-xl border border-green-500/20 bg-green-500/[0.06] p-4 text-sm text-green-800 dark:text-green-300">
           {message}
         </div>
       )}
@@ -5685,7 +5712,7 @@ function ForecastingModule({
                 <div className="text-xl">⚠</div>
 
                 <div>
-                  <h3 className="font-semibold text-amber-700 dark:text-amber-300">
+                  <h3 className="font-semibold text-amber-800 dark:text-amber-300">
                     Low-confidence accuracy evaluation
                   </h3>
 
@@ -5820,7 +5847,7 @@ function ForecastingModule({
                   </p>
                 </div>
 
-                <span className="rounded-full border border-violet-400/20 bg-violet-500/10 px-3 py-1 text-xs font-medium uppercase tracking-wide text-violet-600 dark:text-violet-300">
+                <span className="rounded-full border border-violet-400/20 bg-violet-500/10 px-3 py-1 text-xs font-medium uppercase tracking-wide text-violet-700 dark:text-violet-300">
                   {data.dataQuality.quality} quality
                 </span>
               </div>
@@ -5901,7 +5928,7 @@ function ForecastingModule({
                       Revenue Forecast
                     </h3>
 
-                    <span className="rounded-full bg-cyan-400/10 px-2 py-1 text-[10px] font-medium uppercase tracking-wide text-cyan-700 dark:text-cyan-300 sm:text-[11px] sm:text-[11px]">
+                    <span className="rounded-full bg-cyan-400/10 px-2 py-1 text-[10px] font-medium uppercase tracking-wide text-cyan-800 dark:text-cyan-300 sm:text-[11px] sm:text-[11px]">
                       {data?.horizon ?? horizon}-day horizon
                     </span>
                   </div>
@@ -6008,7 +6035,7 @@ function ForecastingModule({
                       }}
                       className={`rounded-lg border px-3 py-2 text-xs font-medium transition-all ${
                         historyFilter === value
-                          ? "border-violet-400/30 bg-violet-500/15 text-violet-600 dark:text-violet-300 shadow-[0_0_15px_rgba(139,92,246,0.08)]"
+                          ? "border-violet-400/30 bg-violet-500/15 text-violet-700 dark:text-violet-300 shadow-[0_0_15px_rgba(139,92,246,0.08)]"
                           : "border-border dark:border-white/10 bg-muted dark:bg-white/[0.035] text-muted-foreground hover:border-border dark:hover:border-white/15 hover:bg-muted dark:hover:bg-white/[0.06] hover:text-foreground"
                       }`}
                     >
@@ -6039,14 +6066,19 @@ function ForecastingModule({
 
                     <a
                       href="#forecast-details"
-                      className="inline-flex items-center rounded-lg border border-violet-400/20 bg-violet-500/[0.08] px-3 py-1.5 text-[11px] font-medium text-violet-600 dark:text-violet-200 sm:text-xs transition hover:border-violet-400/35 hover:bg-violet-500/[0.14]"
+                      className="inline-flex items-center rounded-lg border border-violet-400/20 bg-violet-500/[0.08] px-3 py-1.5 text-[11px] font-medium text-violet-700 dark:text-violet-200 sm:text-xs transition hover:border-violet-400/35 hover:bg-violet-500/[0.14]"
                     >
                       View Forecast Details
                     </a>
                   </div>
                 </div>
               ) : (
-              <div className="mt-6 dashboard-table-scroll touch-pan-x overflow-x-auto rounded-xl border border-border dark:border-white/5">
+              <div
+                className="mt-6 dashboard-table-scroll touch-pan-x overflow-x-auto rounded-xl border border-border dark:border-white/5"
+                tabIndex={0}
+                role="region"
+                aria-label="Forecast details table. Scroll horizontally to view all columns."
+              >
                 <table className="w-full min-w-[620px] text-left text-sm">
                   <thead>
                     <tr className="border-b border-border dark:border-white/10 bg-muted dark:bg-white/[0.02] text-xs uppercase tracking-wider text-muted-foreground">

@@ -162,11 +162,11 @@ function getInitials(name: string | null, email: string | null): string {
 function riskTone(riskLevel: string | undefined): string {
   switch ((riskLevel ?? "").toLowerCase()) {
     case "high":
-      return "border-red-500/25 bg-red-500/10 text-red-600 dark:text-red-300";
+      return "border-red-500/25 bg-red-500/10 text-red-700 dark:text-red-300";
     case "medium":
       return "border-amber-500/25 bg-amber-500/10 text-amber-700 dark:text-amber-300";
     case "low":
-      return "border-green-500/25 bg-green-500/10 text-green-700 dark:text-green-300";
+      return "border-green-500/25 bg-green-500/10 text-green-800 dark:text-green-300";
     default:
       return "border-border dark:border-white/10 bg-muted dark:bg-white/5 text-foreground/80";
   }
@@ -190,6 +190,8 @@ export function CustomerProfileDrawer({
   const [error, setError] = useState("");
 
   const closeButtonRef = useRef<HTMLButtonElement>(null);
+  const drawerRef = useRef<HTMLElement>(null);
+  const previousFocusRef = useRef<HTMLElement | null>(null);
   const isOpen = Boolean(customerId);
 
   const loadProfile = useCallback(
@@ -263,11 +265,41 @@ export function CustomerProfileDrawer({
     const previousOverflow = document.body.style.overflow;
     document.body.style.overflow = "hidden";
 
-    closeButtonRef.current?.focus();
-
     function handleKeyDown(event: KeyboardEvent) {
       if (event.key === "Escape") {
         onClose();
+        return;
+      }
+
+      if (event.key === "Tab") {
+        const drawer = drawerRef.current;
+
+        if (!drawer) return;
+
+        const focusable = Array.from(
+          drawer.querySelectorAll<HTMLElement>(
+            'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
+          )
+        );
+
+        if (focusable.length === 0) {
+          event.preventDefault();
+          return;
+        }
+
+        const first = focusable[0];
+        const last = focusable[focusable.length - 1];
+        const active = document.activeElement;
+
+        if (event.shiftKey) {
+          if (active === first || !drawer.contains(active)) {
+            event.preventDefault();
+            last.focus();
+          }
+        } else if (active === last || !drawer.contains(active)) {
+          event.preventDefault();
+          first.focus();
+        }
       }
     }
 
@@ -278,6 +310,27 @@ export function CustomerProfileDrawer({
       document.removeEventListener("keydown", handleKeyDown);
     };
   }, [isOpen, onClose]);
+
+  useEffect(() => {
+    if (!isOpen) return;
+
+    previousFocusRef.current =
+      document.activeElement instanceof HTMLElement
+        ? document.activeElement
+        : null;
+
+    closeButtonRef.current?.focus();
+
+    return () => {
+      const previous = previousFocusRef.current;
+
+      if (previous?.isConnected) {
+        previous.focus();
+      }
+
+      previousFocusRef.current = null;
+    };
+  }, [isOpen]);
 
   const customer = profile?.customer;
 
@@ -298,6 +351,7 @@ export function CustomerProfileDrawer({
           />
 
           <motion.aside
+            ref={drawerRef}
             role="dialog"
             aria-modal="true"
             aria-labelledby="customer-profile-title"
@@ -349,11 +403,15 @@ export function CustomerProfileDrawer({
             </div>
 
             {/* Body */}
-            <div className="min-h-0 flex-1 overflow-y-auto p-5">
+            <div
+              tabIndex={0}
+              aria-label="Customer profile details"
+              className="min-h-0 flex-1 overflow-y-auto p-5"
+            >
               {loading && !profile ? (
                 <ProfileSkeleton />
               ) : error && !profile ? (
-                <div className="rounded-xl border border-red-500/20 bg-red-500/[0.06] p-4 text-sm text-red-600 dark:text-red-300">
+                <div className="rounded-xl border border-red-500/20 bg-red-500/[0.06] p-4 text-sm text-red-700 dark:text-red-300">
                   <div className="flex items-start gap-2">
                     <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
                     <span>{error}</span>
@@ -430,7 +488,7 @@ export function CustomerProfileDrawer({
                       {profile.churn && (
                         <div className="flex items-center justify-between gap-3 rounded-xl border border-border dark:border-white/10 bg-muted dark:bg-white/[0.03] px-3.5 py-3">
                           <div className="flex items-center gap-2 text-sm text-foreground/80">
-                            <HeartCrack className="h-4 w-4 text-red-600 dark:text-red-400" />
+                            <HeartCrack className="h-4 w-4 text-red-700 dark:text-red-400" />
                             Churn risk
                           </div>
                           <div className="flex items-center gap-2">
@@ -454,7 +512,7 @@ export function CustomerProfileDrawer({
                       {profile.clv && (
                         <div className="flex items-center justify-between gap-3 rounded-xl border border-border dark:border-white/10 bg-muted dark:bg-white/[0.03] px-3.5 py-3">
                           <div className="flex items-center gap-2 text-sm text-foreground/80">
-                            <Sparkles className="h-4 w-4 text-cyan-700 dark:text-cyan-400" />
+                            <Sparkles className="h-4 w-4 text-cyan-800 dark:text-cyan-400" />
                             Predicted CLV
                           </div>
                           <div className="text-right">
@@ -513,7 +571,7 @@ export function CustomerProfileDrawer({
                               </div>
 
                               <div className="text-right">
-                                <p className="text-sm font-medium text-green-700 dark:text-green-400">
+                                <p className="text-sm font-medium text-green-800 dark:text-green-400">
                                   {formatCurrency(order.totalAmount)}
                                 </p>
                                 <p className="text-[11px] capitalize text-muted-foreground/80">

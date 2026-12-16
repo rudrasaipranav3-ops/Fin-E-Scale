@@ -126,7 +126,7 @@ export default function ModelComparisonCard({
           </p>
         </div>
 
-        <div className="flex items-center gap-2 rounded-xl border border-emerald-400/20 bg-emerald-500/10 px-4 py-2 text-sm font-semibold text-emerald-700 dark:text-emerald-300">
+        <div className="flex items-center gap-2 rounded-xl border border-emerald-400/20 bg-emerald-500/10 px-4 py-2 text-sm font-semibold text-emerald-800 dark:text-emerald-300">
           <CheckCircle2 className="h-4 w-4" />
 
           Best Model:{" "}
@@ -153,7 +153,7 @@ export default function ModelComparisonCard({
             >
               {/* BEST BADGE */}
               {isBest && (
-                <div className="absolute right-4 top-4 flex items-center gap-1 rounded-full bg-emerald-400/10 px-2.5 py-1 text-xs font-semibold text-emerald-700 dark:text-emerald-300">
+                <div className="absolute right-4 top-4 flex items-center gap-1 rounded-full bg-emerald-400/10 px-2.5 py-1 text-xs font-semibold text-emerald-800 dark:text-emerald-300">
                   <Trophy className="h-3.5 w-3.5" />
                   Best
                 </div>
@@ -182,9 +182,9 @@ export default function ModelComparisonCard({
                   <p
                     className={`mt-1 text-sm font-semibold ${
                       model.improvement > 0
-                        ? "text-emerald-700 dark:text-emerald-300"
+                        ? "text-emerald-800 dark:text-emerald-300"
                         : model.improvement < 0
-                          ? "text-red-600 dark:text-red-300"
+                          ? "text-red-700 dark:text-red-300"
                           : "text-foreground/80"
                     }`}
                   >
@@ -217,7 +217,7 @@ export default function ModelComparisonCard({
               V4.1 improvement over baseline
             </p>
 
-            <p className="mt-1 text-lg font-semibold text-emerald-700 dark:text-emerald-300">
+            <p className="mt-1 text-lg font-semibold text-emerald-800 dark:text-emerald-300">
               {ImprovementValue({
                 value:
                   comparison.v4_1
@@ -231,7 +231,7 @@ export default function ModelComparisonCard({
               V4.1 improvement over V4
             </p>
 
-            <p className="mt-1 text-lg font-semibold text-emerald-700 dark:text-emerald-300">
+            <p className="mt-1 text-lg font-semibold text-emerald-800 dark:text-emerald-300">
               {ImprovementValue({
                 value:
                   comparison.v4_1

@@ -39,7 +39,7 @@ function getRevenueIndicator(
   if (revenue > averageRevenue * 1.1) {
     return {
       icon: ArrowUp,
-      className: "text-emerald-700 dark:text-emerald-300",
+      className: "text-emerald-800 dark:text-emerald-300",
       label: "Above average",
     };
   }
@@ -47,7 +47,7 @@ function getRevenueIndicator(
   if (revenue < averageRevenue * 0.9) {
     return {
       icon: ArrowDown,
-      className: "text-rose-600 dark:text-rose-300",
+      className: "text-rose-800 dark:text-rose-300",
       label: "Below average",
     };
   }

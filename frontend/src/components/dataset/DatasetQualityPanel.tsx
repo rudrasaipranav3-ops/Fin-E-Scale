@@ -117,9 +117,9 @@ function getStatusClasses(status: string) {
     case "poor":
       return {
         badge:
-          "border-red-400/20 bg-red-400/10 text-red-600 dark:text-red-300",
-        icon: "text-red-600 dark:text-red-400",
-        score: "text-red-600 dark:text-red-300",
+          "border-red-400/20 bg-red-400/10 text-red-700 dark:text-red-300",
+        icon: "text-red-700 dark:text-red-400",
+        score: "text-red-700 dark:text-red-300",
         progress: "bg-red-400",
       };
 
@@ -136,7 +136,7 @@ function getStatusClasses(status: string) {
 
 function getIssueIcon(type: DatasetQualityIssue["type"]) {
   if (type === "error") {
-    return <XCircle className="h-4 w-4 shrink-0 text-red-600 dark:text-red-400" />;
+    return <XCircle className="h-4 w-4 shrink-0 text-red-700 dark:text-red-400" />;
   }
 
   if (type === "warning") {
@@ -297,7 +297,7 @@ export default function DatasetQualityPanel({
           value={summary.invalidRows}
           valueClass={
             summary.invalidRows > 0
-              ? "text-red-600 dark:text-red-300"
+              ? "text-red-700 dark:text-red-300"
               : "text-foreground/80"
           }
         />
@@ -393,7 +393,7 @@ export default function DatasetQualityPanel({
 
             {missingColumns.length > 0 && (
               <div className="mt-4 rounded-lg border border-red-400/15 bg-red-400/[0.06] p-3">
-                <p className="text-xs font-medium text-red-600 dark:text-red-300">
+                <p className="text-xs font-medium text-red-700 dark:text-red-300">
                   Missing columns
                 </p>
 
@@ -402,7 +402,7 @@ export default function DatasetQualityPanel({
                     (column) => (
                       <span
                         key={column}
-                        className="rounded-md border border-red-400/10 bg-red-400/10 px-2 py-1 text-[11px] text-red-600 dark:text-red-300"
+                        className="rounded-md border border-red-400/10 bg-red-400/10 px-2 py-1 text-[11px] text-red-700 dark:text-red-300"
                       >
                         {column}
                       </span>
@@ -587,7 +587,7 @@ function CheckRow({
         {passed ? (
           <Check className="h-4 w-4 text-emerald-700 dark:text-emerald-400" />
         ) : (
-          <XCircle className="h-4 w-4 text-red-600 dark:text-red-400" />
+          <XCircle className="h-4 w-4 text-red-700 dark:text-red-400" />
         )}
       </div>
 
@@ -600,7 +600,7 @@ function CheckRow({
           className={`mt-0.5 text-[11px] ${
             passed
               ? "text-muted-foreground/80"
-              : "text-red-600 dark:text-red-300"
+              : "text-red-700 dark:text-red-300"
           }`}
         >
           {detail}

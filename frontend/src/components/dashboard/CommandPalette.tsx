@@ -103,6 +103,8 @@ export function CommandPalette({
 
   const inputRef = useRef<HTMLInputElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
+  const dialogRef = useRef<HTMLDivElement>(null);
+  const previousFocusRef = useRef<HTMLElement | null>(null);
 
   const close = useCallback(() => onOpenChange(false), [onOpenChange]);
 
@@ -159,11 +161,26 @@ export function CommandPalette({
   useEffect(() => {
     if (!open) return;
 
+    previousFocusRef.current =
+      document.activeElement instanceof HTMLElement
+        ? document.activeElement
+        : null;
+
     const frame = window.requestAnimationFrame(() => {
       inputRef.current?.focus();
     });
 
-    return () => window.cancelAnimationFrame(frame);
+    return () => {
+      window.cancelAnimationFrame(frame);
+
+      const previous = previousFocusRef.current;
+
+      if (previous?.isConnected) {
+        previous.focus();
+      }
+
+      previousFocusRef.current = null;
+    };
   }, [open]);
 
   /* ---------------------------------------------------------
@@ -401,6 +418,39 @@ export function CommandPalette({
   }, [safeActiveIndex]);
 
   function handleKeyDown(event: React.KeyboardEvent) {
+    if (event.key === "Tab") {
+      const dialog = dialogRef.current;
+
+      if (!dialog) return;
+
+      const focusable = Array.from(
+        dialog.querySelectorAll<HTMLElement>(
+          'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
+        )
+      );
+
+      if (focusable.length === 0) {
+        event.preventDefault();
+        return;
+      }
+
+      const first = focusable[0];
+      const last = focusable[focusable.length - 1];
+      const active = document.activeElement;
+
+      if (event.shiftKey) {
+        if (active === first || !dialog.contains(active)) {
+          event.preventDefault();
+          last.focus();
+        }
+      } else if (active === last || !dialog.contains(active)) {
+        event.preventDefault();
+        first.focus();
+      }
+
+      return;
+    }
+
     if (event.key === "ArrowDown") {
       event.preventDefault();
       setActiveIndex((current) =>
@@ -436,6 +486,7 @@ export function CommandPalette({
           />
 
           <motion.div
+            ref={dialogRef}
             role="dialog"
             aria-modal="true"
             aria-label="Command palette"
@@ -499,6 +550,7 @@ export function CommandPalette({
                           key={item.key}
                           type="button"
                           data-index={index}
+                          aria-current={isActive ? "true" : undefined}
                           onMouseEnter={() => setActiveIndex(index)}
                           onClick={() => item.run()}
                           className={`flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left transition ${

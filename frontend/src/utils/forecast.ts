@@ -143,13 +143,13 @@ export function getTrendTextClass(
 ): string {
   switch (direction) {
     case "increasing":
-      return "text-emerald-600 dark:text-emerald-300";
+      return "text-emerald-800 dark:text-emerald-300";
 
     case "decreasing":
-      return "text-red-600 dark:text-red-300";
+      return "text-red-700 dark:text-red-300";
 
     case "stable":
-      return "text-amber-600 dark:text-amber-300";
+      return "text-amber-800 dark:text-amber-300";
 
     default:
       return "text-muted-foreground";
@@ -164,13 +164,13 @@ export function getPriorityClass(
 ): string {
   switch (priority) {
     case "high":
-      return "border-red-500/30 bg-red-500/10 text-red-600 dark:text-red-300";
+      return "border-red-500/30 bg-red-500/10 text-red-700 dark:text-red-300";
 
     case "medium":
-      return "border-amber-500/30 bg-amber-500/10 text-amber-600 dark:text-amber-300";
+      return "border-amber-500/30 bg-amber-500/10 text-amber-800 dark:text-amber-300";
 
     case "low":
-      return "border-blue-500/30 bg-blue-500/10 text-blue-600 dark:text-blue-300";
+      return "border-blue-500/30 bg-blue-500/10 text-blue-700 dark:text-blue-300";
 
     default:
       return "border-border bg-muted text-muted-foreground";
@@ -185,13 +185,13 @@ export function getRiskClass(
 ): string {
   switch (level) {
     case "high":
-      return "border-red-500/30 bg-red-500/10 text-red-600 dark:text-red-300";
+      return "border-red-500/30 bg-red-500/10 text-red-700 dark:text-red-300";
 
     case "medium":
-      return "border-amber-500/30 bg-amber-500/10 text-amber-600 dark:text-amber-300";
+      return "border-amber-500/30 bg-amber-500/10 text-amber-800 dark:text-amber-300";
 
     case "low":
-      return "border-blue-500/30 bg-blue-500/10 text-blue-600 dark:text-blue-300";
+      return "border-blue-500/30 bg-blue-500/10 text-blue-700 dark:text-blue-300";
 
     default:
       return "border-border bg-muted text-muted-foreground";

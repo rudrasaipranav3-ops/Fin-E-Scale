@@ -386,9 +386,9 @@ insights, recommendations, and actionable business decisions.
           </div>
 
           <div>
-            <h3 className="font-semibold">
+            <p className="font-semibold">
               Platform Status
-            </h3>
+            </p>
 
             <p className="text-sm text-muted-foreground">
               All Systems Operational

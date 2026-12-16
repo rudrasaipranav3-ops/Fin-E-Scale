@@ -136,7 +136,7 @@ export function ExportMenu({
             onClick={handleCsv}
             className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-sm text-foreground/80 transition hover:bg-muted dark:hover:bg-white/5 hover:text-foreground dark:hover:text-white"
           >
-            <FileSpreadsheet className="h-4 w-4 text-green-700 dark:text-green-400" />
+            <FileSpreadsheet className="h-4 w-4 text-green-800 dark:text-green-400" />
             Export CSV
           </button>
 
@@ -158,9 +158,9 @@ export function ExportMenu({
             className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-sm text-foreground/80 transition hover:bg-muted dark:hover:bg-white/5 hover:text-foreground dark:hover:text-white disabled:opacity-60"
           >
             {copying ? (
-              <Loader2 className="h-4 w-4 animate-spin text-cyan-700 dark:text-cyan-400" />
+              <Loader2 className="h-4 w-4 animate-spin text-cyan-800 dark:text-cyan-400" />
             ) : (
-              <Link2 className="h-4 w-4 text-cyan-700 dark:text-cyan-400" />
+              <Link2 className="h-4 w-4 text-cyan-800 dark:text-cyan-400" />
             )}
             Copy share link
           </button>

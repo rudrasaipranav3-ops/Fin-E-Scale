@@ -114,7 +114,7 @@ test("opens a customer 360 drawer from dashboard search", async ({ page }) => {
   await login(page);
 
   await page
-    .getByRole("button", { name: "Search dashboard (Control K)" })
+    .getByRole("button", { name: /Search dashboard/ })
     .click();
 
   const palette = page.getByRole("dialog", { name: "Command palette" });

@@ -1,0 +1,108 @@
+import { expect, test, type Page } from "@playwright/test";
+
+import {
+  expectNoSeriousAccessibilityViolations,
+  setThemePreference,
+  waitForVisualStability,
+  type Theme,
+} from "../e2e/support/axe";
+
+const EMAIL = "e2e@fin-e-scale.test";
+const PASSWORD = "E2ePassword!2345";
+
+async function login(page: Page) {
+  await page.goto("/auth");
+
+  await expect(
+    page.getByRole("heading", { name: "Welcome back" })
+  ).toBeVisible();
+
+  await page.locator('input[type="email"]').fill(EMAIL);
+  await page.locator('input[type="password"]').fill(PASSWORD);
+  await page
+    .locator("form")
+    .getByRole("button", { name: "Login", exact: true })
+    .click();
+
+  await expect(page).toHaveURL(/\/dashboard/, { timeout: 20_000 });
+  await expect(
+    page.getByRole("heading", { name: "Welcome back, E2E." })
+  ).toBeVisible({ timeout: 20_000 });
+}
+
+const THEMES: Theme[] = ["dark", "light"];
+
+for (const theme of THEMES) {
+  test(`dashboard, command palette, and customer drawer pass axe — ${theme} theme`, async ({
+    page,
+  }) => {
+    await setThemePreference(page, theme);
+    await login(page);
+    await waitForVisualStability(page);
+
+    await expect(page.locator("html")).toHaveClass(
+      theme === "dark" ? /dark/ : /^(?!.*dark)/
+    );
+
+    // Overview with KPIs, recent orders, charts, and top products.
+    await expectNoSeriousAccessibilityViolations(page);
+
+    // Command palette dialog.
+    await page
+      .getByRole("button", { name: /Search dashboard/ })
+      .click();
+
+    const palette = page.getByRole("dialog", { name: "Command palette" });
+
+    await expect(palette).toBeVisible();
+    await expect(palette.getByRole("textbox", { name: "Search" })).toBeFocused();
+    await waitForVisualStability(page);
+    await expectNoSeriousAccessibilityViolations(page);
+
+    await page.keyboard.press("Escape");
+    await expect(palette).toBeHidden();
+
+    // Customer 360 drawer with loaded profile content.
+    await page
+      .getByRole("button", { name: /Search dashboard/ })
+      .click();
+    await palette.getByRole("textbox", { name: "Search" }).fill("Alice");
+    await palette.getByRole("button", { name: /Alice Johnson/ }).click();
+
+    const drawer = page.getByRole("dialog", { name: "Alice Johnson" });
+
+    await expect(drawer).toBeVisible();
+    await expect(
+      drawer.getByText("ORD-E2E-1001", { exact: true })
+    ).toBeVisible();
+    await waitForVisualStability(page);
+    await expectNoSeriousAccessibilityViolations(page);
+
+    await page.keyboard.press("Escape");
+    await expect(drawer).toBeHidden();
+
+    // Every analytics module.
+    const modules = [
+      "Customer Segmentation",
+      "Churn Prediction",
+      "Customer Lifetime Value",
+      "Market Basket",
+      "Recommendations",
+      "Sales Forecasting",
+    ];
+
+    for (const moduleName of modules) {
+      await page
+        .locator("aside nav")
+        .getByRole("button", { name: moduleName, exact: true })
+        .click();
+
+      await expect(
+        page.getByRole("heading", { level: 2, name: moduleName }).first()
+      ).toBeVisible();
+
+      await waitForVisualStability(page);
+      await expectNoSeriousAccessibilityViolations(page);
+    }
+  });
+}

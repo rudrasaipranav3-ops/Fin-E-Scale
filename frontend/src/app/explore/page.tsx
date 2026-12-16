@@ -167,7 +167,6 @@ export default function ExplorePage() {
           type="button"
           onClick={() => router.push("/")}
           className="flex items-center gap-3"
-          aria-label="Go to home page"
         >
           <div
             className="
@@ -538,7 +537,7 @@ export default function ExplorePage() {
                       py-1
                       text-xs
                       font-medium
-                      text-blue-600 dark:text-blue-300
+                      text-blue-700 dark:text-blue-300
                     "
                   >
                     {module.algorithm}

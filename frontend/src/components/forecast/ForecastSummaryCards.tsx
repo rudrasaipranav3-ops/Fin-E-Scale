@@ -69,7 +69,7 @@ export default function ForecastSummaryCards({
             </p>
           </div>
 
-          <div className="rounded-xl border border-violet-400/20 bg-violet-500/10 p-3 text-violet-600 dark:text-violet-400">
+          <div className="rounded-xl border border-violet-400/20 bg-violet-500/10 p-3 text-violet-700 dark:text-violet-400">
             <TrendingUp className="h-5 w-5" />
           </div>
         </div>
@@ -93,7 +93,7 @@ export default function ForecastSummaryCards({
             </p>
           </div>
 
-          <div className="rounded-xl border border-violet-400/20 bg-violet-500/10 p-3 text-violet-600 dark:text-violet-400">
+          <div className="rounded-xl border border-violet-400/20 bg-violet-500/10 p-3 text-violet-700 dark:text-violet-400">
             <CalendarDays className="h-5 w-5" />
           </div>
         </div>
@@ -119,7 +119,7 @@ export default function ForecastSummaryCards({
             </p>
           </div>
 
-          <div className="rounded-xl border border-emerald-400/20 bg-emerald-500/10 p-3 text-emerald-700 dark:text-emerald-400">
+          <div className="rounded-xl border border-emerald-400/20 bg-emerald-500/10 p-3 text-emerald-800 dark:text-emerald-400">
             <Wallet className="h-5 w-5" />
           </div>
         </div>
@@ -159,7 +159,7 @@ export default function ForecastSummaryCards({
             )}
           </div>
 
-          <div className="rounded-xl border border-amber-400/20 bg-amber-500/10 p-3 text-amber-700 dark:text-amber-400">
+          <div className="rounded-xl border border-amber-400/20 bg-amber-500/10 p-3 text-amber-800 dark:text-amber-400">
             <Zap className="h-5 w-5" />
           </div>
         </div>

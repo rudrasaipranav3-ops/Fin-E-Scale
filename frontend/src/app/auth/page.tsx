@@ -1722,8 +1722,8 @@ export default function AuthPage() {
                   }}
                   className={`mt-5 rounded-xl border p-3 text-sm leading-5 ${
                     messageType === "success"
-                      ? "border-green-500/20 bg-green-500/[0.06] text-green-700 dark:text-green-300"
-                      : "border-red-500/20 bg-red-500/[0.06] text-red-600 dark:text-red-300"
+                      ? "border-green-500/20 bg-green-500/[0.06] text-green-800 dark:text-green-300"
+                      : "border-red-500/20 bg-red-500/[0.06] text-red-700 dark:text-red-300"
                   }`}
                 >
                   <div className="flex items-start gap-2">
@@ -1743,7 +1743,7 @@ export default function AuthPage() {
             ================================================= */}
 
             <div className="mt-6 flex items-start gap-3 rounded-xl border border-green-500/10 bg-green-500/[0.04] p-3">
-              <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-green-700 dark:text-green-400" />
+              <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-green-800 dark:text-green-400" />
 
               <p className="text-xs leading-5 text-muted-foreground">
                 Secure authentication protects access to your
@@ -1830,7 +1830,7 @@ function PasswordToggle({
           ? "Hide password"
           : "Show password"
       }
-      className="absolute right-4 top-1/2 -translate-y-1/2 text-muted-foreground/80 transition hover:text-foreground dark:hover:text-white disabled:cursor-not-allowed disabled:opacity-50"
+      className="absolute right-1 top-1/2 flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-lg text-muted-foreground/80 transition hover:text-foreground dark:hover:text-white disabled:cursor-not-allowed disabled:opacity-50"
     >
       {visible ? (
         <EyeOff className="h-4 w-4" />

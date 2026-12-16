@@ -53,12 +53,12 @@ const variantStyles: Record<
   success: {
     container:
       "border-green-500/25 bg-green-500/[0.06] dark:bg-[#08160f] text-green-800 dark:text-green-100",
-    icon: <CheckCircle2 className="h-5 w-5 shrink-0 text-green-700 dark:text-green-400" />,
+    icon: <CheckCircle2 className="h-5 w-5 shrink-0 text-green-800 dark:text-green-400" />,
   },
   error: {
     container:
       "border-red-500/25 bg-red-500/[0.06] dark:bg-[#190a0c] text-red-800 dark:text-red-100",
-    icon: <AlertTriangle className="h-5 w-5 shrink-0 text-red-600 dark:text-red-400" />,
+    icon: <AlertTriangle className="h-5 w-5 shrink-0 text-red-700 dark:text-red-400" />,
   },
   info: {
     container:

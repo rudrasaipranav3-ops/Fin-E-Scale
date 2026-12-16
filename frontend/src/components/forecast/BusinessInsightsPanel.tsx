@@ -186,7 +186,7 @@ export default function BusinessInsightsPanel({
           {/* NEXT 7 DAYS */}
           <div className="rounded-xl border border-border dark:border-white/10 bg-blue-500/[0.08] p-4">
             <div className="flex items-center gap-2">
-              <CalendarDays className="h-4 w-4 text-blue-600 dark:text-blue-300" />
+              <CalendarDays className="h-4 w-4 text-blue-700 dark:text-blue-300" />
 
               <p className="text-[11px] font-medium text-muted-foreground">
                 Next 7 Days
@@ -220,7 +220,7 @@ export default function BusinessInsightsPanel({
           {/* PEAK DAY */}
           <div className="rounded-xl border border-border dark:border-white/10 bg-emerald-500/[0.08] p-4">
             <div className="flex items-center gap-2">
-              <TrendingUp className="h-4 w-4 text-emerald-700 dark:text-emerald-300" />
+              <TrendingUp className="h-4 w-4 text-emerald-800 dark:text-emerald-300" />
 
               <p className="text-[11px] font-medium text-muted-foreground">
                 Peak Forecast Day
@@ -251,7 +251,7 @@ export default function BusinessInsightsPanel({
           {/* LOWEST DAY */}
           <div className="rounded-xl border border-border dark:border-white/10 bg-red-500/[0.08] p-4">
             <div className="flex items-center gap-2">
-              <TrendingDown className="h-4 w-4 text-red-600 dark:text-red-300" />
+              <TrendingDown className="h-4 w-4 text-red-700 dark:text-red-300" />
 
               <p className="text-[11px] font-medium text-muted-foreground">
                 Lowest Forecast Day
@@ -380,7 +380,7 @@ export default function BusinessInsightsPanel({
                       )}
                     </p>
 
-                    <p className="mt-1 text-lg font-bold text-emerald-700 dark:text-emerald-300">
+                    <p className="mt-1 text-lg font-bold text-emerald-800 dark:text-emerald-300">
                       {formatCurrency(
                         day.predictedRevenue
                       )}

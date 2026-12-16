@@ -315,7 +315,7 @@ export default function SettingsPage() {
         {error && (
           <div
             role="alert"
-            className="mb-6 rounded-xl border border-red-400/20 bg-red-400/10 px-4 py-3 text-sm text-red-600 dark:text-red-300"
+            className="mb-6 rounded-xl border border-red-400/20 bg-red-400/10 px-4 py-3 text-sm text-red-700 dark:text-red-300"
           >
             {error}
           </div>
@@ -598,7 +598,7 @@ export default function SettingsPage() {
             {passwordError && (
               <div
                 role="alert"
-                className="mb-4 rounded-xl border border-red-400/20 bg-red-400/10 px-4 py-3 text-sm text-red-600 dark:text-red-300"
+                className="mb-4 rounded-xl border border-red-400/20 bg-red-400/10 px-4 py-3 text-sm text-red-700 dark:text-red-300"
               >
                 {passwordError}
               </div>

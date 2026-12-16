@@ -17,6 +17,7 @@
 /playwright-report-fullstack
 /blob-report
 /playwright/.cache
+/.lighthouseci
 
 # next.js
 /.next/

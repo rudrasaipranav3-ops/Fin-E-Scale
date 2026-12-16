@@ -17,13 +17,13 @@ interface RiskAlertsProps {
 function getRiskSurface(level: string) {
   switch (level) {
     case "high":
-      return "border-red-400/20 bg-red-500/[0.06] text-red-600 dark:text-red-200";
+      return "border-red-400/20 bg-red-500/[0.06] text-red-700 dark:text-red-200";
     case "medium":
-      return "border-amber-400/20 bg-amber-500/[0.06] text-amber-700 dark:text-amber-200";
+      return "border-amber-400/20 bg-amber-500/[0.06] text-amber-800 dark:text-amber-200";
     case "low":
-      return "border-blue-400/20 bg-blue-500/[0.06] text-blue-600 dark:text-blue-200";
+      return "border-blue-400/20 bg-blue-500/[0.06] text-blue-700 dark:text-blue-200";
     default:
-      return "border-emerald-400/20 bg-emerald-500/[0.06] text-emerald-700 dark:text-emerald-200";
+      return "border-emerald-400/20 bg-emerald-500/[0.06] text-emerald-800 dark:text-emerald-200";
   }
 }
 
@@ -81,14 +81,14 @@ export default function RiskAlerts({
       {/* NO ALERTS */}
       {safeAlerts.length === 0 && (
         <div className="flex items-center gap-3 rounded-xl border border-emerald-500/20 bg-emerald-500/10 p-4">
-          <CheckCircle2 className="h-5 w-5 shrink-0 text-emerald-700 dark:text-emerald-400" />
+          <CheckCircle2 className="h-5 w-5 shrink-0 text-emerald-800 dark:text-emerald-400" />
 
           <div>
-            <p className="text-sm font-semibold text-emerald-700 dark:text-emerald-300">
+            <p className="text-sm font-semibold text-emerald-800 dark:text-emerald-300">
               No significant risk alerts detected
             </p>
 
-            <p className="mt-1 text-xs text-emerald-600/80 dark:text-emerald-400/80">
+            <p className="mt-1 text-xs text-emerald-800 dark:text-emerald-400/80">
               The current forecast does not contain any
               additional risk indicators.
             </p>

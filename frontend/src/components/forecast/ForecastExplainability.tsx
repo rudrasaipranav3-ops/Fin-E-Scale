@@ -47,21 +47,21 @@ function getPositionStyles(position?: string | null) {
     case "high":
       return {
         badge:
-          "border-emerald-400/20 bg-emerald-400/10 text-emerald-700 dark:text-emerald-300",
+          "border-emerald-400/20 bg-emerald-400/10 text-emerald-800 dark:text-emerald-300",
         icon: TrendingUp,
       };
 
     case "low":
       return {
         badge:
-          "border-rose-400/20 bg-rose-400/10 text-rose-600 dark:text-rose-300",
+          "border-rose-400/20 bg-rose-400/10 text-rose-800 dark:text-rose-300",
         icon: TrendingDown,
       };
 
     default:
       return {
         badge:
-          "border-amber-400/20 bg-amber-400/10 text-amber-700 dark:text-amber-300",
+          "border-amber-400/20 bg-amber-400/10 text-amber-800 dark:text-amber-300",
         icon: Info,
       };
   }
@@ -72,19 +72,19 @@ function getImpactStyles(impact?: string | null) {
     case "positive":
       return {
         icon: CircleCheck,
-        className: "text-emerald-700 dark:text-emerald-300",
+        className: "text-emerald-800 dark:text-emerald-300",
       };
 
     case "negative":
       return {
         icon: CircleAlert,
-        className: "text-rose-600 dark:text-rose-300",
+        className: "text-rose-800 dark:text-rose-300",
       };
 
     default:
       return {
         icon: Info,
-        className: "text-amber-700 dark:text-amber-300",
+        className: "text-amber-800 dark:text-amber-300",
       };
   }
 }
@@ -132,9 +132,9 @@ export default function ForecastExplainability({
       <div className="mb-5 flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
         <div>
           <div className="mb-1 flex items-center gap-2">
-            <Sparkles className="h-4 w-4 text-violet-600 dark:text-violet-300" />
+            <Sparkles className="h-4 w-4 text-violet-700 dark:text-violet-300" />
 
-            <span className="text-xs font-medium uppercase tracking-[0.16em] text-violet-600 dark:text-violet-300">
+            <span className="text-xs font-medium uppercase tracking-[0.16em] text-violet-700 dark:text-violet-300">
               AI Explainability
             </span>
           </div>
@@ -149,7 +149,7 @@ export default function ForecastExplainability({
           </p>
         </div>
 
-        <div className="rounded-full border border-violet-400/20 bg-violet-400/10 px-3 py-1.5 text-xs text-violet-600 dark:text-violet-200">
+        <div className="rounded-full border border-violet-400/20 bg-violet-400/10 px-3 py-1.5 text-xs text-violet-700 dark:text-violet-200">
           {validExplanations.length} forecast days
         </div>
       </div>
@@ -189,7 +189,7 @@ export default function ForecastExplainability({
                 </div>
 
                 {isSelected ? (
-                  <ChevronUp className="h-4 w-4 text-violet-600 dark:text-violet-300" />
+                  <ChevronUp className="h-4 w-4 text-violet-700 dark:text-violet-300" />
                 ) : (
                   <ChevronDown className="h-4 w-4 text-muted-foreground/80 group-hover:text-foreground/80" />
                 )}
@@ -240,7 +240,7 @@ export default function ForecastExplainability({
           <button
             type="button"
             onClick={() => setShowAll((current) => !current)}
-            className="inline-flex items-center gap-2 rounded-xl border border-violet-400/20 bg-violet-400/[0.06] px-4 py-2 text-xs font-medium text-violet-600 dark:text-violet-200 transition hover:border-violet-400/35 hover:bg-violet-400/[0.1]"
+            className="inline-flex items-center gap-2 rounded-xl border border-violet-400/20 bg-violet-400/[0.06] px-4 py-2 text-xs font-medium text-violet-700 dark:text-violet-200 transition hover:border-violet-400/35 hover:bg-violet-400/[0.1]"
           >
             {showAll ? (
               <>
@@ -264,9 +264,9 @@ export default function ForecastExplainability({
             <div className="flex flex-col gap-4 md:flex-row md:items-start md:justify-between">
               <div>
                 <div className="flex items-center gap-2">
-                  <CalendarDays className="h-4 w-4 text-violet-600 dark:text-violet-300" />
+                  <CalendarDays className="h-4 w-4 text-violet-700 dark:text-violet-300" />
 
-                  <span className="text-sm font-medium text-violet-600 dark:text-violet-200">
+                  <span className="text-sm font-medium text-violet-700 dark:text-violet-200">
                     {selectedExplanation.weekday}
                   </span>
                 </div>
@@ -403,7 +403,7 @@ export default function ForecastExplainability({
             {/* Business implication */}
             <div className="rounded-xl border border-violet-400/20 bg-violet-400/[0.06] p-4">
               <div className="flex items-center gap-2">
-                <Sparkles className="h-4 w-4 text-violet-600 dark:text-violet-300" />
+                <Sparkles className="h-4 w-4 text-violet-700 dark:text-violet-300" />
 
                 <h4 className="text-sm font-semibold text-foreground dark:text-white">
                   Business implication

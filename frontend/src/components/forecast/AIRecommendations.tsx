@@ -164,8 +164,8 @@ export default function AIRecommendations({
                           className={`text-sm font-bold ${
                             recommendation.changePercent <
                             0
-                              ? "text-red-600 dark:text-red-300"
-                              : "text-emerald-700 dark:text-emerald-300"
+                              ? "text-red-700 dark:text-red-300"
+                              : "text-emerald-800 dark:text-emerald-300"
                           }`}
                         >
                           {formatPercent(
@@ -238,7 +238,7 @@ export default function AIRecommendations({
 
       {/* FOOTER */}
       <div className="mt-6 rounded-xl border border-indigo-400/20 bg-indigo-500/[0.08] p-4">
-        <p className="text-xs leading-5 text-indigo-700">
+        <p className="text-xs leading-5 text-indigo-700 dark:text-indigo-300">
           These recommendations are generated from
           the current V4.1 forecast and recent observed
           business performance. They are intended to

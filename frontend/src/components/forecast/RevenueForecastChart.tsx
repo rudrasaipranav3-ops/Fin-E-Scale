@@ -181,7 +181,7 @@ export default function RevenueForecastChart({
           </p>
         </div>
 
-        <div className="rounded-lg bg-blue-500/10 px-3 py-2 text-xs font-medium text-blue-600 dark:text-blue-300">
+        <div className="rounded-lg bg-blue-500/10 px-3 py-2 text-xs font-medium text-blue-700 dark:text-blue-300">
           V4.1 AI Forecast
         </div>
       </div>
