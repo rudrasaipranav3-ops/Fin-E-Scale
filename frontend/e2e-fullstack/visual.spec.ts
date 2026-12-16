@@ -5,11 +5,16 @@ import {
   applyVisualStyles,
   expectVisualSnapshot,
 } from "../e2e/support/visual";
+import { resetE2EData } from "./support/seed";
 
 const EMAIL = "e2e@fin-e-scale.test";
 const PASSWORD = "E2ePassword!2345";
 
 test.use({ viewport: { width: 1440, height: 900 } });
+
+test.beforeAll(() => {
+  resetE2EData();
+});
 
 async function login(page: Page) {
   await page.goto("/auth");

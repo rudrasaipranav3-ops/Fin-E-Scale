@@ -1,5 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 
+import { resetE2EData } from "./support/seed";
+
 const EMAIL = "e2e@fin-e-scale.test";
 const PASSWORD = "E2ePassword!2345";
 
@@ -37,6 +39,10 @@ async function openTab(page: Page, navLabel: string, heading: string) {
     page.getByRole("heading", { level: 2, name: heading, exact: true })
   ).toBeVisible();
 }
+
+test.beforeAll(() => {
+  resetE2EData();
+});
 
 test.beforeEach(async ({ context }) => {
   await context.grantPermissions(["clipboard-read", "clipboard-write"]);

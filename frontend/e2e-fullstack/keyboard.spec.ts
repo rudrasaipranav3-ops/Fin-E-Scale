@@ -1,7 +1,13 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 
+import { resetE2EData } from "./support/seed";
+
 const EMAIL = "e2e@fin-e-scale.test";
 const PASSWORD = "E2ePassword!2345";
+
+test.beforeAll(() => {
+  resetE2EData();
+});
 
 async function login(page: Page) {
   await page.goto("/auth");

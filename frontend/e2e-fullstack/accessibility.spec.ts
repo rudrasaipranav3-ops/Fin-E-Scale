@@ -6,6 +6,7 @@ import {
   waitForVisualStability,
   type Theme,
 } from "../e2e/support/axe";
+import { resetE2EData } from "./support/seed";
 
 const EMAIL = "e2e@fin-e-scale.test";
 const PASSWORD = "E2ePassword!2345";
@@ -31,6 +32,10 @@ async function login(page: Page) {
 }
 
 const THEMES: Theme[] = ["dark", "light"];
+
+test.beforeAll(() => {
+  resetE2EData();
+});
 
 for (const theme of THEMES) {
   test(`dashboard, command palette, and customer drawer pass axe — ${theme} theme`, async ({
