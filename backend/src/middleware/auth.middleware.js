@@ -41,17 +41,6 @@ export async function authenticate(req, res, next) {
     const token =
       req.cookies?.auth_token;
 
-    if (!token) {
-      res.status(401).json({
-        success: false,
-        authenticated: false,
-        message:
-          "Authentication required.",
-      });
-
-      return;
-    }
-
     /* =====================================================
        VERIFY JWT
     ===================================================== */
@@ -64,6 +53,23 @@ export async function authenticate(req, res, next) {
         jwtSecret
       );
     } catch (error) {
+      /*
+       * Missing token.
+       *
+       * jwt.verify() rejects an undefined token; map that
+       * case to the explicit "authentication required"
+       * response used by the API.
+       */
+
+      if (!token) {
+        return res.status(401).json({
+          success: false,
+          authenticated: false,
+          message:
+            "Authentication required.",
+        });
+      }
+
       /*
        * Expired token.
        */
