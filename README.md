@@ -1249,15 +1249,24 @@ Validated responsive behavior includes:
 # Security and Environment Configuration
 
 Environment-specific credentials must not be committed to source control.
-Example variable templates are committed as `backend/.env.example` and
-`frontend/.env.example`.
+Example variable templates are committed as `.env.example`,
+`backend/.env.example`, and `frontend/.env.example`.
 
 Protected files include:
 
 ```text
+.env
 backend/.env
 frontend/.env.local
+ml-service/.env
 ```
+
+The root `.env` was previously tracked and contained production database
+connection strings in a public repository. It is now untracked, but the exposed
+credentials must be rotated and the exposure reviewed; see
+`docs/security/secret-management.md` for the finding, rotation checklist, and
+verification commands. Never commit `.env` or paste real connection strings into
+docs, issues, chat, or logs.
 
 The backend `.gitignore` protects environment files and uploaded content.
 
@@ -1307,7 +1316,8 @@ The frontend applies (`frontend/next.config.ts`):
 
 Security review details and the header matrix live in
 `docs/security/security-headers.md`; dependency audit results and the deferred
-Prisma CLI advisories live in `docs/security/dependency-triage.md`.
+Prisma CLI advisories live in `docs/security/dependency-triage.md`; secret
+handling and rotation live in `docs/security/secret-management.md`.
 
 Optional backend environment variables:
 
