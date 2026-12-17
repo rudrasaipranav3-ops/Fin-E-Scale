@@ -33,7 +33,7 @@ until credentials are provided.
 | --- | --- | --- |
 | Remove tracked production `.env` from public repository | Done | Commit `2ffac7b`; `.env.example` added; rotation still required (see below) |
 | Rotate exposed production DB credentials | **Open — urgent** | Prisma Console access required; follow `docs/security/secret-management.md` |
-| Dependabot version updates (npm frontend/backend, pip, GitHub Actions) | Done | `.github/dependabot.yml` active; alerts and security updates enabled; safe updates #1, #2, #3, #6, #8 merged; minimatch alerts #3/#4 resolved via backend override `minimatch@^11.0.8` (`11.0.13`), backend audit 0; deferred majors #7/#9/#10/#11/#12 documented in `docs/security/dependency-triage.md` |
+| Dependabot version updates (npm frontend/backend, pip, GitHub Actions) | Done | `.github/dependabot.yml` active; alerts and security updates enabled; safe updates #1, #2, #3, #6, #8 merged; minimatch alerts #3/#4 resolved via backend override `minimatch@^11.0.8` (`11.0.13`), backend audit 0; unused frontend deps removed closing #10/#12; deferred majors #7/#9/#11 documented in `docs/security/dependency-triage.md` |
 | CodeQL static analysis (JS/TS + Python) | Done | `.github/workflows/codeql.yml` active; alerts #14/#15/#17 fixed in code, #16 (`cookieParser` CSRF query) dismissed as false positive with documented CORS + Origin/Referer + `SameSite=Lax` rationale; 0 open alerts |
 | Dependency review on pull requests | Done | `.github/workflows/dependency-review.yml` fails on high+ advisories; passing on Dependabot and feature pull requests |
 | Secret handling and rotation documentation | Done | `docs/security/secret-management.md`; leak checks in docs |
