@@ -112,20 +112,23 @@ function main() {
       (inputPath.endsWith(".enc") ? inputPath.slice(0, -4) : `${inputPath}.decrypted`)
   );
 
-  if (!fs.existsSync(inputPath)) {
-    throw new Error(`Encrypted backup not found: ${inputPath}`);
-  }
-
   if (isInsideRepository(outputPath)) {
     throw new Error("Decrypted backup output must be outside the repository.");
   }
 
-  if (fs.existsSync(outputPath) && !options.force) {
-    throw new Error(`Output already exists: ${outputPath} (use --force to overwrite).`);
-  }
-
   const key = parseKey(process.env.BACKUP_ENCRYPTION_KEY);
-  const payload = fs.readFileSync(inputPath);
+
+  let payload;
+
+  try {
+    payload = fs.readFileSync(inputPath);
+  } catch (error) {
+    if (error?.code === "ENOENT") {
+      throw new Error(`Encrypted backup not found: ${inputPath}`);
+    }
+
+    throw error;
+  }
 
   if (
     payload.length < MAGIC.length + IV_BYTES + TAG_BYTES ||
@@ -153,7 +156,19 @@ function main() {
   }
 
   fs.mkdirSync(path.dirname(outputPath), { recursive: true });
-  fs.writeFileSync(outputPath, plaintext, { mode: 0o600 });
+
+  try {
+    fs.writeFileSync(outputPath, plaintext, {
+      mode: 0o600,
+      flag: options.force ? "w" : "wx",
+    });
+  } catch (error) {
+    if (error?.code === "EEXIST") {
+      throw new Error(`Output already exists: ${outputPath} (use --force to overwrite).`);
+    }
+
+    throw error;
+  }
 
   console.log(`Decrypted backup: ${outputPath}`);
   console.log(`Size: ${plaintext.length} bytes`);

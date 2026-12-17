@@ -365,7 +365,8 @@ Runs `SELECT 1` against PostgreSQL.
 
 ### `GET /api/ready` (readiness)
 
-Checks PostgreSQL and calls `${ML_SERVICE_URL}/health` with a 1.5 second timeout.
+Checks PostgreSQL and calls `${ML_SERVICE_URL}/health` with a 5 second timeout
+(the ML service can cold-start slowly as a separate serverless deployment).
 
 - `200`: `success: true`, `status: "READY"`, `checks: { database: true, mlService: true }`, `environment`, `release`, `timestamp`
 - `503`: `success: false`, `status: "NOT_READY"`, `checks` shows which dependency

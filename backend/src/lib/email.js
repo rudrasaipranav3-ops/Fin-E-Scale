@@ -29,11 +29,7 @@ export async function sendPasswordResetOtp({
   otp,
 }) {
   try {
-    console.log("========================================");
-    console.log("📧 PASSWORD RESET EMAIL");
-    console.log("To:", email);
-    console.log("Sending OTP through SMTP...");
-    console.log("========================================");
+    console.log("Sending password reset email through SMTP...");
 
     const info = await transporter.sendMail({
       from: process.env.MAIL_FROM || process.env.MAIL_USER,

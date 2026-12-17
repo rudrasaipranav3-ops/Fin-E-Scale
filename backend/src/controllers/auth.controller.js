@@ -166,12 +166,36 @@ function normalizeEmail(email) {
 ========================================================= */
 
 function isValidEmail(email) {
-  const emailPattern =
-    /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+  if (typeof email !== "string" || email.length > 254) {
+    return false;
+  }
 
-  return emailPattern.test(
-    email
-  );
+  const atIndex = email.indexOf("@");
+
+  if (
+    atIndex <= 0 ||
+    atIndex !== email.lastIndexOf("@") ||
+    atIndex === email.length - 1
+  ) {
+    return false;
+  }
+
+  const localPart = email.slice(0, atIndex);
+  const domain = email.slice(atIndex + 1);
+
+  if (
+    !localPart ||
+    !domain ||
+    /\s/.test(localPart) ||
+    /\s/.test(domain) ||
+    domain.startsWith(".") ||
+    domain.endsWith(".") ||
+    !domain.includes(".")
+  ) {
+    return false;
+  }
+
+  return true;
 }
 
 /* =========================================================

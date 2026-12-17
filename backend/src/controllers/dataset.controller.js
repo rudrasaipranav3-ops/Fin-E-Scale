@@ -1,8 +1,10 @@
-import fs from "fs";
+import { Readable } from "node:stream";
 import csv from "csv-parser";
 import {
   analyzeDatasetQuality,
 } from "../services/dataset-quality.service.js";
+
+import { createSafeFileName } from "../middleware/upload.middleware.js";
 
 import prisma from "../lib/prisma.js";
 
@@ -86,12 +88,16 @@ function normalizeRow(row) {
 /**
  * Parse CSV file.
  */
-function parseCSV(filePath) {
+function parseCSV(csvBuffer) {
   return new Promise((resolve, reject) => {
     const rows = [];
 
-    const stream =
-      fs.createReadStream(filePath);
+    const stream = new Readable({
+      read() {
+        this.push(csvBuffer);
+        this.push(null);
+      },
+    });
 
     stream
       .pipe(
@@ -167,7 +173,7 @@ export async function uploadDataset(req, res) {
       });
     }
 
-    if (!req.file.path) {
+    if (!req.file.buffer) {
       return res.status(400).json({
         success: false,
         message:
@@ -180,7 +186,7 @@ export async function uploadDataset(req, res) {
     ===================================================== */
 
     const rows =
-      await parseCSV(req.file.path);
+      await parseCSV(req.file.buffer);
 
     if (!rows.length) {
       return res.status(400).json({
@@ -249,7 +255,7 @@ export async function uploadDataset(req, res) {
             req.file.originalname,
 
           fileName:
-            req.file.filename,
+            createSafeFileName(req.file.originalname),
 
           description:
             description || null,
@@ -939,18 +945,6 @@ export async function uploadDataset(req, res) {
       success: false,
       message: error?.message || "Dataset upload failed",
     });
-  } finally {
-    /* =====================================================
-       TEMP FILE CLEANUP (success, early return, or error)
-    ===================================================== */
-
-    if (req.file?.path) {
-      try {
-        await fs.promises.unlink(req.file.path);
-      } catch (cleanupError) {
-        console.error("CSV cleanup failed:", cleanupError);
-      }
-    }
   }
 }
 
@@ -981,25 +975,16 @@ export async function validateDataset(req, res) {
       });
     }
 
-    if (!req.file.path) {
+    if (!req.file.buffer) {
       return res.status(400).json({
         success: false,
         message: "Uploaded file could not be processed.",
       });
     }
 
-    console.log("========== CSV VALIDATION DEBUG ==========");
-console.log("File:", req.file);
-console.log("Path:", req.file?.path);
-console.log("Exists:", req.file?.path
-  ? fs.existsSync(req.file.path)
-  : false);
-console.log("Size:", req.file?.size);
-console.log("Mimetype:", req.file?.mimetype);
-console.log("==========================================");
     const quality =
       await analyzeDatasetQuality(
-        req.file.path
+        req.file.buffer
       );
 
     return res.status(200).json({
@@ -1028,14 +1013,6 @@ console.log("==========================================");
       success: false,
       message: error?.message || "Dataset validation failed",
     });
-  } finally {
-    if (req.file?.path) {
-      try {
-        await fs.promises.unlink(req.file.path);
-      } catch (cleanupError) {
-        console.error("CSV cleanup failed:", cleanupError);
-      }
-    }
   }
 }
 

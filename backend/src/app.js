@@ -36,6 +36,13 @@ const NODE_ENV = process.env.NODE_ENV || "development";
 const ML_SERVICE_URL =
   process.env.ML_SERVICE_URL || "http://127.0.0.1:8000";
 
+/*
+ * The ML service is a separate serverless deployment that can cold-start
+ * slowly. Keep a generous readiness timeout so a cold start does not produce
+ * a false NOT_READY result for uptime/smoke monitoring.
+ */
+const ML_READINESS_TIMEOUT_MS = 5000;
+
 /* =========================================================
    SECURITY HEADERS
 ========================================================= */
@@ -157,6 +164,57 @@ const corsOptions = {
   allowedHeaders: ["Content-Type", "Authorization"],
 };
 
+/*
+ * Defense-in-depth CSRF origin check for state-changing requests.
+ *
+ * The CORS middleware already rejects disallowed Origin headers. This guard
+ * also checks Referer when a browser omits Origin, while still allowing
+ * non-browser clients (monitoring scripts, CLI tools, tests) that send
+ * neither header. Authentication cookies are HttpOnly and scoped by the
+ * allowlisted origins above.
+ */
+function getRequestOrigin(req) {
+  const origin = req.headers.origin;
+
+  if (typeof origin === "string" && origin.trim()) {
+    return origin.trim();
+  }
+
+  const referer = req.headers.referer;
+
+  if (typeof referer === "string" && referer.trim()) {
+    try {
+      return new URL(referer).origin;
+    } catch {
+      return "null";
+    }
+  }
+
+  return null;
+}
+
+function requireTrustedOrigin(req, res, next) {
+  if (req.method === "GET" || req.method === "HEAD" || req.method === "OPTIONS") {
+    return next();
+  }
+
+  const origin = getRequestOrigin(req);
+
+  if (!origin || isAllowedOrigin(origin)) {
+    return next();
+  }
+
+  logger.warn(
+    { origin, method: req.method, path: req.originalUrl },
+    "Blocked state-changing request from untrusted origin"
+  );
+
+  return res.status(403).json({
+    success: false,
+    message: "Request origin is not allowed.",
+  });
+}
+
 /* =========================================================
    REQUEST LOGGING
 ========================================================= */
@@ -206,6 +264,8 @@ app.use(
  */
 
 app.use(cookieParser());
+
+app.use(requireTrustedOrigin);
 
 /*
  * Broad API rate limit. Applied after CORS so blocked origins still receive a
@@ -297,7 +357,10 @@ app.get("/api/ready", async (req, res) => {
 
   try {
     const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 1500);
+    const timeout = setTimeout(
+      () => controller.abort(),
+      ML_READINESS_TIMEOUT_MS
+    );
 
     try {
       const response = await fetch(`${ML_SERVICE_URL}/health`, {

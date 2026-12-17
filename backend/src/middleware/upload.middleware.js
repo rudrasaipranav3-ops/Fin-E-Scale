@@ -1,12 +1,6 @@
+import crypto from "crypto";
 import multer from "multer";
 import path from "path";
-import fs from "fs";
-
-/* =========================================================
-   FILE / DIRECTORY CONFIGURATION
-========================================================= */
-
-const uploadDirectory = "/tmp/fin-e-scale-uploads";
 
 /* =========================================================
    UPLOAD LIMITS
@@ -43,89 +37,22 @@ function createSafeFileName(originalName) {
 
   const timestamp = Date.now();
 
-  const randomSuffix = Math.random()
-    .toString(36)
-    .slice(2, 10);
+  const randomSuffix = crypto.randomBytes(4).toString("hex");
 
   return `${timestamp}-${randomSuffix}-${safeName}.csv`;
 }
-
-/* =========================================================
-   MULTER STORAGE
-========================================================= */
-
-const storage = multer.diskStorage({
-
-  destination(req, file, callback) {
-    try {
-      /*
-       * IMPORTANT:
-       * Create the directory only when the upload request
-       * actually arrives.
-       */
-
-      fs.mkdirSync(uploadDirectory, {
-        recursive: true,
-      });
-
-      console.log(
-        "CSV upload directory:",
-        uploadDirectory
-      );
-
-      callback(null, uploadDirectory);
-
-    } catch (error) {
-
-      console.error(
-        "Unable to create CSV upload directory:",
-        error
-      );
-
-      callback(error);
-    }
-  },
-
-  filename(req, file, callback) {
-    try {
-
-      const fileName =
-        createSafeFileName(
-          file.originalname
-        );
-
-      console.log(
-        "CSV upload filename:",
-        fileName
-      );
-
-      callback(null, fileName);
-
-    } catch (error) {
-
-      console.error(
-        "Unable to generate CSV filename:",
-        error
-      );
-
-      callback(error);
-    }
-  },
-});
 
 /* =========================================================
    CSV FILE FILTER
 ========================================================= */
 
 function fileFilter(req, file, callback) {
-
   const extension =
     path
       .extname(file.originalname)
       .toLowerCase();
 
   if (extension !== ".csv") {
-
     const error =
       new Error(
         "Only CSV files are allowed."
@@ -151,7 +78,6 @@ function fileFilter(req, file, callback) {
       file.mimetype
     )
   ) {
-
     const error =
       new Error(
         "Invalid CSV file type."
@@ -167,12 +93,16 @@ function fileFilter(req, file, callback) {
 
 /* =========================================================
    MULTER CONFIGURATION
+
+   CSV files are parsed in memory from a bounded buffer. This
+   avoids temporary files on disk and never builds filesystem
+   paths from request data.
 ========================================================= */
 
 const upload =
   multer({
 
-    storage,
+    storage: multer.memoryStorage(),
 
     fileFilter,
 
@@ -188,7 +118,7 @@ const upload =
 ========================================================= */
 
 export {
-  uploadDirectory,
+  createSafeFileName,
   MAX_FILE_SIZE,
 };
 

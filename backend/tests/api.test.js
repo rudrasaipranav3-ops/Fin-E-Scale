@@ -85,6 +85,32 @@ describe("security middleware", () => {
     );
     assert.equal(response.headers["access-control-allow-credentials"], "true");
   });
+
+  it("blocks state-changing requests from untrusted origins", async () => {
+    const response = await request(app)
+      .post("/api/auth/login")
+      .set("Origin", "https://evil.example")
+      .send({
+        email: "nobody@example.com",
+        password: "Password123",
+      })
+      .expect(403);
+
+    assert.equal(response.body.success, false);
+  });
+
+  it("blocks state-changing requests with an untrusted Referer", async () => {
+    const response = await request(app)
+      .post("/api/auth/login")
+      .set("Referer", "https://evil.example/attack")
+      .send({
+        email: "nobody@example.com",
+        password: "Password123",
+      })
+      .expect(403);
+
+    assert.equal(response.body.success, false);
+  });
 });
 
 describe("health and readiness", () => {
@@ -355,6 +381,28 @@ describe("authenticated API flows", () => {
 
     assert.equal(persisted.body.settings.dashboardDensity, "compact");
     assert.equal(persisted.body.settings.emailNotifications, false);
+  });
+
+  it("validates an uploaded CSV dataset in memory", async () => {
+    assert.ok(sessionCookie, "login must run first");
+
+    const csv =
+      "customer_id,order_id,order_date,product_id,product_name,quantity,unit_price\n" +
+      "C-VALIDATE-1,O-VALIDATE-1,2026-01-15,P-VALIDATE-1,Widget,1,9.99\n";
+
+    const response = await request(app)
+      .post("/api/datasets/validate")
+      .set("Cookie", sessionCookie)
+      .attach("file", Buffer.from(csv, "utf8"), {
+        filename: "sample.csv",
+        contentType: "text/csv",
+      })
+      .expect(200);
+
+    assert.equal(response.body.success, true);
+    assert.equal(response.body.dataset.name, "sample.csv");
+    assert.equal(response.body.quality.summary.totalRows, 1);
+    assert.equal(response.body.quality.valid, true);
   });
 
   it("logs out and clears the authentication cookie", async () => {

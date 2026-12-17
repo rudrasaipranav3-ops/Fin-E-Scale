@@ -1,4 +1,4 @@
-import fs from "fs";
+import { Readable } from "node:stream";
 import csv from "csv-parser";
 
 const REQUIRED_COLUMNS = [
@@ -39,11 +39,16 @@ function isEmpty(value) {
   );
 }
 
-function parseCSV(filePath) {
+function parseCSV(csvBuffer) {
   return new Promise((resolve, reject) => {
     const rows = [];
 
-    const stream = fs.createReadStream(filePath);
+    const stream = new Readable({
+      read() {
+        this.push(csvBuffer);
+        this.push(null);
+      },
+    });
 
     stream
       .pipe(csv())
@@ -64,8 +69,8 @@ function addIssue(collection, type, field, message, count = 1) {
   });
 }
 
-export async function analyzeDatasetQuality(filePath) {
-  const rawRows = await parseCSV(filePath);
+export async function analyzeDatasetQuality(csvBuffer) {
+  const rawRows = await parseCSV(csvBuffer);
 
   if (!rawRows.length) {
     return {
