@@ -9,6 +9,8 @@ import pinoHttp from "pino-http";
 import analyticsRoutes from "./routes/analytics.routes.js";
 import prisma from "./lib/prisma.js";
 import logger from "./lib/logger.js";
+import { getRelease } from "./lib/release.js";
+import { captureException } from "./lib/error-tracking.js";
 import notificationRoutes from "./routes/notification.routes.js";
 import authRoutes from "./routes/auth.routes.js";
 import dashboardRoutes from "./routes/dashboard.routes.js";
@@ -39,18 +41,37 @@ const ML_SERVICE_URL =
 ========================================================= */
 
 /*
- * This service only returns JSON for its own frontend, so the document-level
- * Content-Security-Policy is not useful here. All other Helmet defaults
- * (X-Content-Type-Options, X-Frame-Options, HSTS, Referrer-Policy, ...) are
- * applied as-is.
+ * This service only returns JSON, so the CSP is locked down to disallow
+ * documents, framing, form submissions, and plugins. All other Helmet
+ * defaults (X-Content-Type-Options, X-Frame-Options, HSTS, Referrer-Policy,
+ * ...) are applied as-is.
  */
 
 app.use(
   helmet({
-    contentSecurityPolicy: false,
+    contentSecurityPolicy: {
+      useDefaults: false,
+      directives: {
+        defaultSrc: ["'none'"],
+        baseUri: ["'none'"],
+        formAction: ["'none'"],
+        frameAncestors: ["'none'"],
+      },
+    },
+    frameguard: { action: "deny" },
     crossOriginResourcePolicy: { policy: "cross-origin" },
   })
 );
+
+app.use((req, res, next) => {
+  res.setHeader(
+    "Permissions-Policy",
+    "camera=(), microphone=(), geolocation=(), payment=(), usb=()"
+  );
+  res.setHeader("X-Permitted-Cross-Domain-Policies", "none");
+
+  next();
+});
 
 /* =========================================================
    CORS CONFIGURATION
@@ -222,6 +243,8 @@ app.get("/api/health", async (req, res) => {
 
       environment: NODE_ENV,
 
+      release: getRelease(),
+
       timestamp: new Date().toISOString(),
     });
   } catch (error) {
@@ -239,6 +262,8 @@ app.get("/api/health", async (req, res) => {
       databaseStatus: "disconnected",
 
       environment: NODE_ENV,
+
+      release: getRelease(),
 
       timestamp: new Date().toISOString(),
 
@@ -297,6 +322,8 @@ app.get("/api/ready", async (req, res) => {
     checks,
 
     environment: NODE_ENV,
+
+    release: getRelease(),
 
     timestamp: new Date().toISOString(),
   });
@@ -360,6 +387,8 @@ app.get("/api", (req, res) => {
     version: "1.0.0",
 
     environment: NODE_ENV,
+
+    release: getRelease(),
 
     endpoints: {
       health: "/api/health",
@@ -523,7 +552,21 @@ app.use((error, req, res, next) => {
      DEFAULT ERROR
   ===================================================== */
 
-  return res.status(error.statusCode || 500).json({
+  const statusCode = error.statusCode || 500;
+
+  if (statusCode >= 500) {
+    captureException(error, {
+      tags: { component: "api" },
+      extra: {
+        method: req.method,
+        path: req.originalUrl,
+        requestId: req.id,
+        release: getRelease(),
+      },
+    });
+  }
+
+  return res.status(statusCode).json({
     success: false,
 
     message:

@@ -1,5 +1,7 @@
 import pino from "pino";
 
+import { getRelease } from "./release.js";
+
 /*
  * Structured JSON logger. In production the output is JSON on stdout so a
  * platform such as Render can collect and index it. Tests stay silent unless
@@ -12,6 +14,7 @@ const logger = pino({
 
   base: {
     service: "ecommerce-analytics-backend",
+    release: getRelease(),
   },
 
   redact: {

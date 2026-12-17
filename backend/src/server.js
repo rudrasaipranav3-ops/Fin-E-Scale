@@ -1,6 +1,12 @@
 import app from "./app.js";
 import prisma from "./lib/prisma.js";
 import logger from "./lib/logger.js";
+import { getRelease } from "./lib/release.js";
+import {
+  captureException,
+  flushErrorTracking,
+  initErrorTracking,
+} from "./lib/error-tracking.js";
 import { verifyEmailTransporter } from "./lib/email.js";
 
 /* =========================================================
@@ -11,11 +17,14 @@ const PORT = Number(process.env.PORT) || 5001;
 
 const NODE_ENV = process.env.NODE_ENV || "development";
 
+await initErrorTracking();
+
 const server = app.listen(PORT, () => {
   logger.info(
     {
       port: PORT,
       environment: NODE_ENV,
+      release: getRelease(),
     },
     "E-Commerce Analytics Backend listening"
   );
@@ -69,6 +78,7 @@ async function shutdown(signal, exitCode = 0) {
         "Error closing PostgreSQL connection"
       );
     } finally {
+      await flushErrorTracking();
       clearTimeout(forceExit);
 
       if (error) {
@@ -98,11 +108,19 @@ process.on("SIGTERM", () => {
 process.on("unhandledRejection", (reason) => {
   logger.error({ err: reason }, "Unhandled promise rejection");
 
+  captureException(reason, {
+    tags: { source: "unhandledRejection" },
+  });
+
   void shutdown("unhandledRejection", 1);
 });
 
 process.on("uncaughtException", (error) => {
   logger.error({ err: error }, "Uncaught exception");
+
+  captureException(error, {
+    tags: { source: "uncaughtException" },
+  });
 
   void shutdown("uncaughtException", 1);
 });

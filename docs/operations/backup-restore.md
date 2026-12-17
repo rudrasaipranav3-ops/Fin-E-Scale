@@ -1,0 +1,283 @@
+# PostgreSQL Backup and Restore Runbook
+
+This runbook covers logical backups (`pg_dump`/`pg_restore`) for the Fin E-Scale
+PostgreSQL database (`sentinel_ai`) and the procedure for restoring safely into
+a scratch or replacement database. It is paired with
+[`restore-drill.md`](./restore-drill.md), which records actual restore drills.
+
+> Production database credentials must live in the deployment platform's
+> secret manager or a local `.pgpass` file. Never paste connection strings,
+> passwords, or dumps into source control, tickets, chat, or CI logs.
+
+---
+
+## 1. Backup Policy and Retention
+
+Recommended baseline (adjust to business requirements and provider limits):
+
+| Backup type | Frequency | Retention | Purpose |
+| --- | --- | --- | --- |
+| Logical full dump (`pg_dump` custom format) | Daily | 30 days | Portable restore / database copy |
+| Logical full dump | Weekly | 12 weeks | Longer recovery window |
+| Logical full dump | Monthly | 12 months | Compliance/archive snapshot |
+| Pre-migration manual dump | Before every schema migration | Until next successful release + 14 days | Immediate rollback point |
+| Provider PITR / continuous backups | Continuous | Provider maximum | Minimize RPO for accidental writes/deletes |
+
+Targets to agree with stakeholders:
+
+- **RPO**: <= 15 minutes with point-in-time recovery enabled; <= 24 hours if
+  relying only on daily logical dumps.
+- **RTO**: <= 2 hours for a scratch-database restore and cutover of a small
+  deployment; validate with real restore timing.
+
+Requirements:
+
+- Use a `pg_dump`/`pg_restore` version equal to or newer than the PostgreSQL
+  server major version. The local drill used PostgreSQL 18 tools against
+  PostgreSQL 18.4; CI tests against PostgreSQL 16.
+- Store backups encrypted at rest and in transit in a separate provider/region
+  or account from the database, with least-privilege access and lifecycle rules.
+- Dumps contain customer PII, password hashes, and analytics data. Treat every
+  dump as sensitive production data.
+- Record backup metadata: timestamp, release/commit, migration count, size,
+  SHA-256 checksum, storage location, and operator/automation job.
+- Alert on backup job failures. A backup that is not verified is not a backup.
+
+Managed PostgreSQL providers (Neon, Supabase, Render, RDS, Cloud SQL, etc.)
+usually offer automated backups and point-in-time recovery. Keep provider PITR
+enabled, and use logical dumps as a portable complement and for pre-migration
+checkpoints. Provider-specific restore controls may differ from the commands
+below; always restore to a new instance/branch first.
+
+---
+
+## 2. Taking a Logical Backup
+
+Use the custom format (`--format=custom`, compressed) so `pg_restore` can
+select objects and stop on errors. `--no-owner` and `--no-privileges` make the
+dump portable across managed roles.
+
+### Connection handling
+
+Prefer `PGPASSWORD` (or `.pgpass`) and explicit connection flags so passwords
+with special characters are not parsed as part of a URI. If using a connection
+URL, percent-encode reserved characters in the password (for example `@` as
+`%40`).
+
+### Bash (Linux/macOS/CI)
+
+```bash
+export DATABASE_URL="postgresql://USER:PASSWORD@HOST:5432/sentinel_ai?schema=public"
+stamp="$(date -u +%Y%m%d-%H%M%S)"
+dump="sentinel_ai-${stamp}.dump"
+
+pg_dump \
+  --format=custom \
+  --compress=9 \
+  --no-owner \
+  --no-privileges \
+  --file="$dump" \
+  "$DATABASE_URL"
+
+pg_restore --list "$dump" > /dev/null
+sha256sum "$dump"
+```
+
+### PowerShell (Windows)
+
+```powershell
+$stamp = Get-Date -Format "yyyyMMdd-HHmmss"
+$dump = "sentinel_ai-$stamp.dump"
+
+pg_dump --format=custom --compress=9 --no-owner --no-privileges `
+  --file=$dump "$env:DATABASE_URL"
+
+pg_restore --list $dump | Out-Null
+Get-FileHash $dump -Algorithm SHA256
+```
+
+### Explicit host flags with `PGPASSWORD`
+
+```powershell
+$env:PGPASSWORD = "<from-secret-store>"
+pg_dump --format=custom --compress=9 --no-owner --no-privileges `
+  --host=<host> --port=5432 --username=<user> --dbname=sentinel_ai `
+  --file=sentinel_ai-backup.dump
+Remove-Item Env:PGPASSWORD
+```
+
+After the dump:
+
+1. Confirm `pg_restore --list` exits `0`.
+2. Record the size, checksum, timestamp, and current release/migration count.
+3. Encrypt and upload to the offsite backup location.
+4. Delete local temporary dumps when no longer needed; never leave them in the
+   repository.
+
+---
+
+## 3. Restore Validation Queries
+
+Run these against both the source (when available) and the restored database.
+Counts and schema objects must match the backup manifest/source snapshot.
+
+```sql
+-- Public tables (includes _prisma_migrations)
+SELECT count(*)
+FROM pg_tables
+WHERE schemaname = 'public';
+
+-- Applied Prisma migrations
+SELECT count(*)
+FROM _prisma_migrations
+WHERE finished_at IS NOT NULL
+  AND rolled_back_at IS NULL;
+
+-- Foreign keys
+SELECT count(*)
+FROM pg_constraint
+WHERE contype = 'f';
+
+-- Row counts for every public table
+SELECT table_name,
+       (xpath('/row/cnt/text()',
+              query_to_xml(
+                format('SELECT count(*) AS cnt FROM %I.%I', table_schema, table_name),
+                false, true, ''
+              )))[1]::text::bigint AS row_count
+FROM information_schema.tables
+WHERE table_schema = 'public'
+  AND table_type = 'BASE TABLE'
+ORDER BY table_name;
+```
+
+Also compare the `_prisma_migrations` migration names against
+`backend/prisma/migrations/` and run Prisma's status check against the restored
+database from `backend/`:
+
+```bash
+DATABASE_URL="postgresql://USER:PASSWORD@RESTORE_HOST:5432/RESTORE_DB?schema=public" \
+  npx prisma migrate status
+```
+
+The restored schema should be up to date for the application release that will
+use it. If you are restoring an older backup for an older application release,
+expect pending migrations for newer code; do not apply unrelated migrations
+blindly.
+
+---
+
+## 4. Restore Drill Procedure (Scratch Database)
+
+Run this on a schedule (at least quarterly and before major migrations). Never
+restore over the live database during a drill.
+
+1. Take a fresh backup using the commands in section 2.
+2. Create an empty scratch database on a non-production server or branch:
+
+   ```sql
+   CREATE DATABASE sentinel_ai_restore_drill WITH TEMPLATE template0 ENCODING 'UTF8';
+   ```
+
+3. Restore the dump with `--exit-on-error`:
+
+   ```powershell
+   pg_restore --no-owner --no-privileges --exit-on-error `
+     --host=<host> --port=5432 --username=<user> `
+     --dbname=sentinel_ai_restore_drill `
+     sentinel_ai-backup.dump
+   ```
+
+4. Run all validation queries from section 3 and compare with the source
+   snapshot. Confirm table count, finished migration count, foreign key count,
+   and per-table row counts match.
+5. Optionally run `npx prisma migrate status` and an application smoke test
+   against the scratch database.
+6. Drop the scratch database and delete the local dump:
+
+   ```sql
+   DROP DATABASE sentinel_ai_restore_drill WITH (FORCE);
+   ```
+
+7. Record results in [`restore-drill.md`](./restore-drill.md).
+
+---
+
+## 5. Production Restore Procedure
+
+Use this when data corruption, a bad migration, or an accidental delete requires
+recovery. For a bad application deployment that did not damage data, prefer the
+application rollback in [`rollback-checklist.md`](./rollback-checklist.md).
+
+1. **Declare the incident and stop writes.** Put the backend into maintenance
+   (scale to zero/pause traffic or revoke write access) so no new writes land
+   in a database that will be replaced. Notify stakeholders of the recovery
+   point and expected data-loss window.
+2. **Preserve the current database.** Take a snapshot/dump of the damaged
+   database first if possible, for forensics and to recover any writes made
+   after the backup. Do not drop or overwrite it.
+3. **Choose the recovery point.**
+   - If the provider offers PITR, restore to a new instance/branch at a
+     timestamp just before the incident.
+   - Otherwise restore the newest verified logical dump to a new database.
+4. **Restore into a new database.**
+   - Create an empty target database (or provider branch) with a UTF-8
+     encoding.
+   - For a custom-format dump:
+
+     ```bash
+     pg_restore --no-owner --no-privileges --exit-on-error \
+       --dbname="$RESTORE_DATABASE_URL" \
+       sentinel_ai-backup.dump
+     ```
+
+   - `--clean --if-exists` is only appropriate for replacing a known, empty or
+     disposable target after validation. Prefer restoring to a new database and
+     switching over.
+5. **Validate before cutover.**
+   - Run all validation queries from section 3 and compare with the backup
+     manifest/source.
+   - Run `npx prisma migrate status` from `backend/` against the restored
+     database and confirm it matches the release that will serve traffic.
+   - Verify application role permissions. Because `--no-owner` leaves objects
+     owned by the restoring role, grant/confirm `CONNECT`, schema `USAGE`,
+     table/sequence privileges for the application role if it differs.
+6. **Cut over.**
+   - Update the backend's `DATABASE_URL` secret to the restored database (or
+     promote the provider branch/instance).
+   - Redeploy/restart the backend.
+   - Verify `GET /api/health` and `GET /api/ready` return 200 with the expected
+     release.
+   - Run `node scripts/ops/smoke-test.mjs --base-url https://fin-e-scale.vercel.app`
+     (with `SMOKE_EMAIL`/`SMOKE_PASSWORD` set if an authenticated check is
+     desired).
+7. **Monitor and close out.**
+   - Watch backend logs, Sentry, and dashboard usage for errors.
+   - Keep the old database/snapshot read-only for the agreed rollback window,
+     then decommission it according to the retention policy.
+   - Document the incident timeline, recovery point, data loss window, and
+     follow-up actions.
+
+### Rollback of the Restore
+
+If the restored database reveals a problem after cutover, stop traffic again
+and switch `DATABASE_URL` back to the preserved original database if it is still
+intact, or restore the pre-restore snapshot. Do not run destructive down
+migrations on either database.
+
+---
+
+## 6. Post-Restore Verification Checklist
+
+- [ ] `GET /api/health` returns 200 with `databaseStatus: "connected"` and the
+      expected `release`
+- [ ] `GET /api/ready` returns 200 with `checks.database` and
+      `checks.mlService` both `true`
+- [ ] `node scripts/ops/smoke-test.mjs --base-url https://fin-e-scale.vercel.app`
+      passes (include authenticated flow if credentials are configured)
+- [ ] Login, dashboard summary, notifications, and forecast views work for a
+      test account
+- [ ] `_prisma_migrations` has no failed/rolled-back rows from the incident
+- [ ] Backend logs and Sentry show no new error spike
+- [ ] Restored database credentials are rotated if the old secret was exposed
+- [ ] Scratch databases and temporary dumps are removed

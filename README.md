@@ -34,6 +34,7 @@ The system is organized into three services:
 - [Frontend Quality Gates](#frontend-quality-gates)
 - [Responsive Design](#responsive-design)
 - [Security and Environment Configuration](#security-and-environment-configuration)
+- [Production Operations](#production-operations)
 - [Known Non-Blocking Warning](#known-non-blocking-warning)
 - [Deployment Preparation](#deployment-preparation)
 - [Future Scope](#future-scope)
@@ -426,6 +427,27 @@ Fin E-Scale/
 │   ├── requirements.txt
 │   └── .gitignore
 │
+├── docs/
+│   ├── operations/
+│   │   ├── monitoring.md
+│   │   ├── backup-restore.md
+│   │   ├── restore-drill.md
+│   │   └── rollback-checklist.md
+│   └── security/
+│       ├── security-headers.md
+│       └── dependency-triage.md
+│
+├── scripts/
+│   └── ops/
+│       ├── http.mjs
+│       ├── smoke-test.mjs
+│       └── uptime-check.mjs
+│
+├── .github/
+│   └── workflows/
+│       ├── ci.yml
+│       └── uptime.yml
+│
 └── README.md
 ```
 
@@ -647,7 +669,7 @@ The backend exposes API groups for the application's major services.
 GET /api/health
 ```
 
-A successful development response includes:
+A successful response includes:
 
 ```json
 {
@@ -655,9 +677,17 @@ A successful development response includes:
   "status": "OK",
   "server": "online",
   "database": "PostgreSQL",
-  "databaseStatus": "connected"
+  "databaseStatus": "connected",
+  "environment": "production",
+  "release": "<commit-sha>",
+  "timestamp": "2026-12-17T00:00:00.000Z"
 }
 ```
+
+`GET /api/ready` additionally verifies the ML service and returns
+`checks.database` and `checks.mlService`. Both endpoints expose the deployed
+release identifier; see [Production Operations](#production-operations) and
+`docs/operations/monitoring.md`.
 
 ## Forecast Endpoint
 
@@ -901,7 +931,7 @@ The final validated build completed successfully with:
 Compiled successfully
 Finished TypeScript
 Collecting page data
-Generating static pages (7/7)
+Generating static pages (8/8)
 Finalizing page optimization
 ```
 
@@ -913,6 +943,7 @@ Validated routes include:
 /auth
 /dashboard
 /explore
+/settings
 ```
 
 ---
@@ -1053,8 +1084,9 @@ python -m pytest tests -q
 ```text
 frontend
   npm ci
+  npm audit --audit-level=high
   npx tsc --noEmit
-  npm run build
+  npm run build            (APP_RELEASE=github.sha)
   npm run lint
   npm run test:unit
   npm run test:e2e   (smoke, accessibility and visual regression)
@@ -1068,25 +1100,41 @@ fullstack-e2e
   npm ci (backend)
   npx prisma migrate deploy
   npm ci (frontend)
-  npm run build     (NEXT_PUBLIC_API_URL=http://localhost:5001)
+  npm run build     (NEXT_PUBLIC_API_URL=http://localhost:5001, APP_RELEASE=github.sha)
   npm run test:e2e:fullstack
                     (starts the seeded API, ML stub and frontend;
                      includes authenticated, axe, keyboard and visual tests)
 
 lighthouse
   npm ci
-  npm run build
+  npm run build     (APP_RELEASE=github.sha)
   npm run test:lighthouse
                     (desktop budgets for /, /auth, /explore)
 
 ml
   pip install -r requirements-dev.txt
+  python -m pip install pip-audit && python -m pip_audit -r requirements-dev.txt
   python -m pytest tests -q
 ```
+
+The backend audit is intentionally reviewed manually: four high advisories in
+the Prisma CLI/config chain are documented and deferred to a separate Prisma 7
+upgrade in `docs/security/dependency-triage.md`. The frontend and ML audits
+run clean and fail CI on regressions.
 
 The frontend job uploads the public Playwright report and test results whenever the end-to-end tests fail. The full-stack job uploads its own report and results (including traces on retry) when the authenticated suite fails. The Lighthouse job uploads its HTML/JSON reports from `frontend/.lighthouseci/reports` on every run.
 
 When dispatched manually with `update_visual_snapshots` enabled, the `frontend` and `fullstack-e2e` jobs skip their normal E2E commands, regenerate the Linux visual baselines with `--update-snapshots`, and upload them as `visual-snapshots-public` and `visual-snapshots-fullstack` artifacts instead of leaving them in the runner workspace.
+
+### Uptime Monitoring Workflow
+
+`.github/workflows/uptime.yml` runs every 15 minutes and on manual
+`workflow_dispatch`. It executes `node scripts/ops/uptime-check.mjs` to verify
+the frontend, `/api/health` (PostgreSQL), `/api/ready` (PostgreSQL + ML), and
+an optional direct `UPTIME_ML_URL/health` probe. Repository variables can
+override `UPTIME_BASE_URL` and `UPTIME_ML_URL`; the default target is
+`https://fin-e-scale.vercel.app`. See `docs/operations/monitoring.md` for setup
+and alerting notes.
 
 ---
 
@@ -1185,6 +1233,8 @@ Validated responsive behavior includes:
 # Security and Environment Configuration
 
 Environment-specific credentials must not be committed to source control.
+Example variable templates are committed as `backend/.env.example` and
+`frontend/.env.example`.
 
 Protected files include:
 
@@ -1220,15 +1270,29 @@ Before public deployment:
 
 The backend applies:
 
-- Helmet security headers such as `X-Content-Type-Options`, `X-Frame-Options`, HSTS, and `Referrer-Policy`
+- Helmet security headers: locked-down JSON-only CSP (`default-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'`), `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`, HSTS, COOP/CORP defaults, plus `Permissions-Policy` and `X-Permitted-Cross-Domain-Policies: none`; `X-Powered-By` is removed
 - A CORS allow-list covering the production frontend and scoped Vercel preview URLs
 - Rate limits on the whole API and stricter limits on authentication endpoints
-- Structured JSON request and error logs with cookies and authorization headers redacted
+- Structured JSON request and error logs with cookies, authorization headers, and Set-Cookie headers redacted, plus a `release` base field
 - Centralized error handling, including Prisma `P2002`/`P2025`, invalid JSON, and oversized uploads
-- Graceful shutdown that drains HTTP connections before disconnecting Prisma
-- `/api/health` for liveness and `/api/ready` for database plus ML-service readiness
+- Graceful shutdown that drains HTTP connections before disconnecting Prisma and flushes Sentry
+- `/api/health` for liveness + PostgreSQL and `/api/ready` for PostgreSQL + ML readiness, both exposing `release`
+- Optional Sentry error tracking for 5xx API errors and process-level uncaught exceptions/rejections (disabled when `SENTRY_DSN` is unset)
 
-Optional environment variables:
+The frontend applies (`frontend/next.config.ts`):
+
+- Route-wide security headers: CSP, `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: strict-origin-when-cross-origin`, `Permissions-Policy`, `X-Permitted-Cross-Domain-Policies: none`, and `X-Release`; `poweredByHeader: false`
+- CSP limited to self + optional API/Sentry origins with `object-src 'none'`, `base-uri 'self'`, `form-action 'self'`, and `frame-ancestors 'none'`; production excludes `'unsafe-eval'`
+- HSTS and `upgrade-insecure-requests` when `VERCEL=1` or explicit `ENABLE_HSTS` / `ENABLE_UPGRADE_INSECURE_REQUESTS` flags are enabled
+- Release metadata (`<meta name="app-release">`) and `X-Release`
+- Optional Sentry integration with dynamically imported browser SDK (only loaded when `NEXT_PUBLIC_SENTRY_DSN` is configured), server/edge instrumentation, request error capture, and accessible route/global error boundaries
+- Privacy-focused Sentry `dataCollection` settings that disable user info, cookies, headers, bodies, query params, stack frame variables, and similar context
+
+Security review details and the header matrix live in
+`docs/security/security-headers.md`; dependency audit results and the deferred
+Prisma CLI advisories live in `docs/security/dependency-triage.md`.
+
+Optional backend environment variables:
 
 | Variable | Default | Purpose |
 | --- | --- | --- |
@@ -1236,8 +1300,78 @@ Optional environment variables:
 | `AUTH_RATE_LIMIT` | `20` | Failed registration/reset requests per 15 minutes |
 | `LOGIN_RATE_LIMIT` | `10` | Failed login attempts per 15 minutes |
 | `LOG_LEVEL` | `info` | Pino log level (`silent` disables request logging) |
+| `APP_RELEASE` | Vercel/GitHub SHA or `development` | Release tag fallback for logs/Sentry/responses |
+| `SENTRY_RELEASE` | unset | Explicit Sentry release override |
+| `SENTRY_DSN` | unset | Enables optional backend Sentry reporting |
+| `SENTRY_ENVIRONMENT` | `NODE_ENV` or `development` | Sentry environment name |
+| `SENTRY_TRACES_SAMPLE_RATE` | `0` | Sentry trace sample rate (`0` to `1`) |
+
+Frontend build/runtime environment variables:
+
+| Variable | Default | Purpose |
+| --- | --- | --- |
+| `NEXT_PUBLIC_API_URL` | unset in Vercel production | Leave unset so the browser uses same-origin `/api` rewrites; set `http://localhost:5001` locally |
+| `APP_RELEASE` | Vercel/GitHub SHA or `development` | Release tag fallback; `next.config.ts` derives `NEXT_PUBLIC_RELEASE` |
+| `SENTRY_RELEASE` | unset | Explicit release/Sentry override |
+| `NEXT_PUBLIC_SENTRY_DSN` | unset | Enables browser Sentry and adds its origin to CSP `connect-src`; requires rebuild |
+| `SENTRY_DSN` | falls back to `NEXT_PUBLIC_SENTRY_DSN` | Server/edge Sentry DSN |
+| `NEXT_PUBLIC_SENTRY_ENVIRONMENT` / `SENTRY_ENVIRONMENT` | `NODE_ENV` | Browser / server Sentry environment names |
+| `NEXT_PUBLIC_SENTRY_TRACES_SAMPLE_RATE` / `SENTRY_TRACES_SAMPLE_RATE` | `0` | Browser / server trace sample rates |
+| `NEXT_PUBLIC_SENTRY_ENABLED` | unset | Set `true` only for local non-production browser Sentry testing |
+| `ENABLE_HSTS` / `ENABLE_UPGRADE_INSECURE_REQUESTS` | unset | Local/preview testing flags; production Vercel sets `VERCEL=1` automatically |
 
 Database maintenance scripts previously stored beside the schema now live in `backend/scripts/prisma/`. Run them from `backend/` with `node scripts/prisma/<script>.js`; `prisma/` contains only `schema.prisma` and `migrations/`.
+
+---
+
+# Production Operations
+
+Operational tooling and runbooks are versioned with the application:
+
+- **Monitoring and error tracking** — `docs/operations/monitoring.md` covers
+  Sentry setup, optional DSNs, privacy settings, release tagging precedence,
+  health/readiness contracts, and alert triage.
+- **Operations scripts** — dependency-free Node scripts under `scripts/ops/`:
+  - `scripts/ops/uptime-check.mjs`: lightweight frontend/API/DB/ML availability
+    check used by `.github/workflows/uptime.yml` every 15 minutes and on
+    `workflow_dispatch`.
+  - `scripts/ops/smoke-test.mjs`: post-deployment verification of public pages,
+    CSP/security headers, HSTS on HTTPS, release header/meta consistency, API
+    health/readiness headers and payloads, and an optional authenticated flow
+    (`login -> /api/auth/me -> /api/dashboard/summary -> logout`).
+  - `scripts/ops/http.mjs`: shared fetch/timeout/reporting helpers.
+- **Backup and restore** — `docs/operations/backup-restore.md` documents the
+  retention policy, `pg_dump` custom-format backups, validation SQL, scratch
+  database drill procedure, and production restore/cutover steps.
+- **Restore drill log** — `docs/operations/restore-drill.md` records the
+  executed 2026-12-17 local PostgreSQL 18.4 drill: 17 public tables, 11 applied
+  Prisma migrations, 32 foreign keys, and all 16 application table row counts
+  matched after restore; the scratch database and dump were removed.
+- **Rollback checklist** — `docs/operations/rollback-checklist.md` covers
+  Vercel instant rollback, database migration compatibility, verification, and
+  Sentry release handling.
+
+Run the checks from the repository root:
+
+```powershell
+# Lightweight availability check (defaults to https://fin-e-scale.vercel.app)
+node scripts/ops/uptime-check.mjs
+node scripts/ops/uptime-check.mjs --json
+
+# Full production smoke test
+node scripts/ops/smoke-test.mjs --base-url https://fin-e-scale.vercel.app
+
+# Include the authenticated login -> /auth/me -> dashboard -> logout flow
+$env:SMOKE_EMAIL = "<test-account-email>"
+$env:SMOKE_PASSWORD = "<test-account-password>"
+node scripts/ops/smoke-test.mjs --base-url https://fin-e-scale.vercel.app --json
+Remove-Item Env:SMOKE_EMAIL, Env:SMOKE_PASSWORD
+```
+
+Smoke-test environment options: `SMOKE_BASE_URL`, `SMOKE_TIMEOUT_MS`,
+`SMOKE_EMAIL`, `SMOKE_PASSWORD`, `SMOKE_REQUIRE_HSTS` (defaults to true for
+HTTPS URLs), `SMOKE_ALLOW_DEVELOPMENT_RELEASE` (defaults to false), and
+`--skip-auth`. The scripts never print credentials, cookies, or tokens.
 
 ---
 
@@ -1348,15 +1482,18 @@ Frontend (`cd frontend`):
 - [ ] `npm run test:e2e` passes (including axe accessibility and Linux visual snapshots)
 - [ ] `npm run test:e2e:fullstack` passes against a seeded database (including keyboard and visual snapshots)
 - [ ] `npm run test:lighthouse` passes against a fresh production build
+- [ ] `npm audit --audit-level=high` reports zero vulnerabilities
 
 Backend (`cd backend`):
 
 - [ ] `npx prisma migrate deploy` applies cleanly
 - [ ] `npm test` passes against the target database
+- [ ] `npm audit` reviewed against `docs/security/dependency-triage.md` (only the documented Prisma CLI/config chain remains)
 
 ML service (`cd ml-service`):
 
 - [ ] `python -m pytest tests -q` passes
+- [ ] `python -m pip_audit -r requirements-dev.txt` reports no known vulnerabilities
 
 ## Manual smoke test
 
@@ -1369,15 +1506,23 @@ ML service (`cd ml-service`):
 - [ ] `/api/ready` returns 200 with database and ML-service checks both true
 - [ ] Login sets an HttpOnly `auth_token` cookie and dashboard requests succeed
 - [ ] Repeated failed logins eventually return HTTP 429
+- [ ] `node scripts/ops/smoke-test.mjs --base-url https://fin-e-scale.vercel.app` passes (including optional authenticated flow when credentials are configured)
+- [ ] `node scripts/ops/uptime-check.mjs` passes
+- [ ] CSP and hardening headers are present on frontend and API; `X-Powered-By` is absent
+- [ ] `X-Release`, the `app-release` meta tag, and `/api/health` `release` match the deployed commit
+- [ ] Sentry (when configured) shows the matching release with no PII/cookies/headers/bodies attached
 
 ## Deployment
 
 - [ ] Production environment variables are set for the frontend, backend, and ML service (`DATABASE_URL`, `JWT_SECRET`, `ML_SERVICE_URL`, `FRONTEND_URL`, SMTP settings)
+- [ ] Optional monitoring variables are set where desired (`SENTRY_DSN`/`NEXT_PUBLIC_SENTRY_DSN`, `SENTRY_ENVIRONMENT`, trace sample rates, `APP_RELEASE`/`SENTRY_RELEASE`)
 - [ ] Database migrations are applied with `prisma migrate deploy`
 - [ ] CORS and auth-cookie settings match the production domain
 - [ ] `LOG_LEVEL` is set appropriately for the platform log drain
 - [ ] CI passes on the release commit
 - [ ] The deployment status is successful and the production URL serves the new build
+- [ ] `docs/operations/rollback-checklist.md` has been reviewed and the last known good Vercel deployment is identified
+- [ ] `.github/workflows/uptime.yml` is active and passing on the production alias
 
 ---
 
@@ -1445,15 +1590,24 @@ Lighthouse Budgets             ✓
 Backend Integration Tests      ✓
 ML Service Tests               ✓
 Security Headers               ✓
+Security Headers and CSP Review ✓
 Auth Rate Limiting             ✓
 Structured Logging             ✓
 Readiness Probe                ✓
+Sentry Error Tracking (optional) ✓
+Release Tagging                ✓
+Uptime Monitoring Workflow     ✓
+Production Smoke Test          ✓
+Dependency Vulnerability Triage ✓
+Backup and Restore Runbook     ✓
+Restore Drill (PostgreSQL)     ✓
+Rollback Checklist             ✓
 Full-Stack CI                  ✓
 Production Build Validation   ✓
 Source Cleanup                 ✓
 ```
 
-The V4.1 forecasting pipeline and current dashboard implementation are frozen for final documentation, demonstration, deployment preparation, and project submission.
+The V4.1 forecasting pipeline and current dashboard implementation remain frozen for demonstration and project submission. Phase 7 production hardening adds optional Sentry error tracking, release tagging, scheduled uptime monitoring, a production smoke test, reviewed security headers/CSP, dependency triage, backup/restore runbooks with an executed restore drill, and a rollback checklist.
 
 ---
 

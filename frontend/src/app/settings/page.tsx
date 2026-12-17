@@ -75,14 +75,14 @@ export default function SettingsPage() {
         });
 
         if (!response.ok) {
-          window.location.href = "/auth";
+          router.replace("/auth");
           return;
         }
 
         const userData = await response.json();
 
         if (!userData?.user) {
-          window.location.href = "/auth";
+          router.replace("/auth");
           return;
         }
 
@@ -120,7 +120,7 @@ export default function SettingsPage() {
     };
 
     loadSettings();
-  }, [API_URL]);
+  }, [API_URL, router]);
 
   const handleSave = async () => {
     if (!settings || saving) return;

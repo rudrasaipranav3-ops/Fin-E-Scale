@@ -44,6 +44,38 @@ test.describe("public pages", () => {
   });
 });
 
+test.describe("security headers", () => {
+  test("serves CSP and hardening headers", async ({ request }) => {
+    const response = await request.get("/");
+    const headers = response.headers();
+
+    expect(response.status()).toBe(200);
+    expect(headers["content-security-policy"]).toContain(
+      "default-src 'self'"
+    );
+    expect(headers["content-security-policy"]).toContain(
+      "frame-ancestors 'none'"
+    );
+    expect(headers["content-security-policy"]).toContain("object-src 'none'");
+    expect(headers["x-content-type-options"]).toBe("nosniff");
+    expect(headers["x-frame-options"]).toBe("DENY");
+    expect(headers["referrer-policy"]).toBe("strict-origin-when-cross-origin");
+    expect(headers["permissions-policy"]).toContain("camera=()");
+    expect(headers["x-permitted-cross-domain-policies"]).toBe("none");
+    expect(headers["x-powered-by"]).toBeUndefined();
+    expect(headers["x-release"]).toBeTruthy();
+  });
+
+  test("exposes the release identifier in page metadata", async ({ page }) => {
+    await page.goto("/");
+
+    await expect(page.locator('meta[name="app-release"]')).toHaveAttribute(
+      "content",
+      /.+/
+    );
+  });
+});
+
 test.describe("theme persistence", () => {
   test("defaults to the dark theme", async ({ page }) => {
     await page.goto("/");

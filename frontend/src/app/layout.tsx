@@ -11,6 +11,9 @@ const inter = Inter({ subsets: ["latin"] }); // Or a cyberpunk-style font
 export const metadata: Metadata = {
   title: "E-Commerce Customer Analytics Platform",
   description: "AI-Driven Business Intelligence for Modern Retail",
+  other: {
+    "app-release": process.env.NEXT_PUBLIC_RELEASE || "development",
+  },
 };
 
 /*

@@ -1,0 +1,43 @@
+name: Uptime monitoring
+
+on:
+  schedule:
+    # GitHub Actions cron is UTC and may be delayed during peak demand.
+    - cron: "*/15 * * * *"
+  workflow_dispatch:
+    inputs:
+      base_url:
+        description: "Production base URL to check"
+        required: false
+        type: string
+        default: "https://fin-e-scale.vercel.app"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: uptime-monitoring
+  cancel-in-progress: false
+
+jobs:
+  uptime:
+    name: Frontend, API, database, and ML uptime
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Use Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      # UPTIME_BASE_URL and UPTIME_ML_URL can be overridden with repository
+      # variables (Settings -> Secrets and variables -> Actions -> Variables).
+      - name: Run uptime check
+        run: node scripts/ops/uptime-check.mjs
+        env:
+          UPTIME_BASE_URL: ${{ inputs.base_url || vars.UPTIME_BASE_URL || 'https://fin-e-scale.vercel.app' }}
+          UPTIME_ML_URL: ${{ vars.UPTIME_ML_URL }}

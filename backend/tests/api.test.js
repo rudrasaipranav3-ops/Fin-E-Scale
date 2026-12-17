@@ -10,6 +10,7 @@ import request from "supertest";
 process.env.NODE_ENV = "test";
 process.env.JWT_SECRET ||= "test-only-jwt-secret";
 process.env.LOG_LEVEL ||= "silent";
+process.env.APP_RELEASE ||= "test-release";
 
 const { default: app } = await import("../src/app.js");
 const { default: prisma } = await import("../src/lib/prisma.js");
@@ -47,8 +48,20 @@ describe("security middleware", () => {
     const response = await request(app).get("/api").expect(200);
 
     assert.equal(response.headers["x-content-type-options"], "nosniff");
-    assert.equal(response.headers["x-frame-options"], "SAMEORIGIN");
+    assert.equal(response.headers["x-frame-options"], "DENY");
     assert.equal(response.headers["x-powered-by"], undefined);
+    assert.equal(response.headers["x-permitted-cross-domain-policies"], "none");
+    assert.match(response.headers["referrer-policy"], /no-referrer|strict-origin/);
+    assert.match(
+      response.headers["content-security-policy"],
+      /default-src 'none'/
+    );
+    assert.match(
+      response.headers["content-security-policy"],
+      /frame-ancestors 'none'/
+    );
+    assert.match(response.headers["permissions-policy"], /camera=\(\)/);
+    assert.equal(response.body.release, "test-release");
   });
 
   it("blocks disallowed CORS origins", async () => {
@@ -81,6 +94,7 @@ describe("health and readiness", () => {
     assert.equal(response.body.success, true);
     assert.equal(response.body.status, "OK");
     assert.equal(response.body.databaseStatus, "connected");
+    assert.equal(response.body.release, "test-release");
   });
 
   it("reports readiness checks", async () => {
@@ -91,6 +105,7 @@ describe("health and readiness", () => {
     assert.equal(response.body.checks.database, true);
     assert.equal(typeof response.body.checks.mlService, "boolean");
     assert.equal(response.body.success, response.status === 200);
+    assert.equal(response.body.release, "test-release");
   });
 });
 
