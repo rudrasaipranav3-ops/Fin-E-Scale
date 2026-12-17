@@ -228,6 +228,18 @@ Verification after configuring the build variables in Vercel:
 `*/15 * * * *`) and can be triggered manually with `workflow_dispatch`. It runs
 `node scripts/ops/uptime-check.mjs` on Node 22 with no npm dependencies.
 
+Scheduled-dispatch status (2026-12-17): `uptime.yml`, `smoke.yml`, and
+`backup.yml` are active on `main`, and manual `workflow_dispatch` runs pass.
+However, GitHub Actions has not generated any `event=schedule` runs for these
+workflows despite active workflow state, pushes to `main`, disable/enable of
+each workflow, and several cron slots passing (verified through 08:25 UTC).
+This matches community reports of delayed or missing scheduled dispatches since
+late August 2026 while GitHub's status page reports Actions operational. Until
+GitHub emits scheduled runs, trigger the workflows manually after deployments or
+configure an external scheduler to invoke the `workflow_dispatch` API. Check
+`GET /repos/rudrasaipranav3-ops/Fin-E-Scale/actions/runs?event=schedule`
+periodically; no repository-side change is pending.
+
 Checks performed:
 
 1. Frontend `GET /` returns HTTP 200 and contains the Fin E-Scale marker.
