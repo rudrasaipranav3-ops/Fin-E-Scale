@@ -66,8 +66,10 @@ the commands below; always restore to a new instance/branch first.
   because Prisma Console/API credentials are not available locally. Confirm the
   backup schedule and retention window, and run a provider PITR test to a new
   instance/branch, once console access is available.
-- Offsite encrypted backup upload and retention automation are still follow-up
-  items; the drill dump containing production data was deleted after validation.
+- Automated encrypted backups are uploaded as GitHub Actions artifacts with
+  30-day retention (verified by production run `49997055650`); long-term
+  object-storage retention is still a follow-up item. The drill dump containing
+  production data was deleted after validation.
 
 ---
 
@@ -194,6 +196,16 @@ Sentinel PostgreSQL dump (`184,318` bytes, 140 TOC entries), deleted the
 plaintext, produced a manifest with matching SHA-256 hashes, and
 `decrypt-backup.mjs` recovered a byte-identical dump whose `pg_restore --list`
 succeeded; a wrong key and an output path inside the repository were rejected.
+
+Production workflow evidence (2026-12-17): manual `Production backup` run
+`49997055650` (workflow `.github/workflows/backup.yml`) succeeded against the
+production Prisma Postgres database and uploaded artifact
+`production-db-backup-49997055650` (`382,430` bytes encrypted) with its
+checksum manifest (`140` TOC entries). The artifact was downloaded and
+decrypted outside the repository, then restored into a local scratch
+PostgreSQL database for validation: `17` public tables, `32` foreign keys,
+`11` applied Prisma migrations, and all `12,281` rows matched the production
+snapshot. The scratch database and decrypted dump were deleted afterwards.
 
 Limitations: GitHub Actions artifact retention is 30 days and is the current
 offsite store. Long-term retention and a dedicated object-storage/S3 adapter

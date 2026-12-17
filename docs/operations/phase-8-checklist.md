@@ -33,27 +33,27 @@ until credentials are provided.
 | --- | --- | --- |
 | Remove tracked production `.env` from public repository | Done | Commit `2ffac7b`; `.env.example` added; rotation still required (see below) |
 | Rotate exposed production DB credentials | **Open — urgent** | Prisma Console access required; follow `docs/security/secret-management.md` |
-| Dependabot version updates (npm frontend/backend, pip, GitHub Actions) | In progress | `.github/dependabot.yml`; enable vulnerability alerts/security fixes |
-| CodeQL static analysis (JS/TS + Python) | In progress | `.github/workflows/codeql.yml` on push/PR/weekly |
-| Dependency review on pull requests | In progress | `.github/workflows/dependency-review.yml` (fails high+) |
+| Dependabot version updates (npm frontend/backend, pip, GitHub Actions) | Done | `.github/dependabot.yml` active; alerts and security updates enabled; safe updates #1, #2, #3, #6, #8 merged; minimatch alerts #3/#4 resolved via backend override `minimatch@^11.0.8` (`11.0.13`), backend audit 0; deferred majors #7/#9/#10/#11/#12 documented in `docs/security/dependency-triage.md` |
+| CodeQL static analysis (JS/TS + Python) | Done | `.github/workflows/codeql.yml` active; alerts #14/#15/#17 fixed in code, #16 (`cookieParser` CSRF query) dismissed as false positive with documented CORS + Origin/Referer + `SameSite=Lax` rationale; 0 open alerts |
+| Dependency review on pull requests | Done | `.github/workflows/dependency-review.yml` fails on high+ advisories; passing on Dependabot PRs and main pushes |
 | Secret handling and rotation documentation | Done | `docs/security/secret-management.md`; leak checks in docs |
-| Automated encrypted logical backups | In progress | `scripts/ops/backup-database.mjs`, `decrypt-backup.mjs`, `.github/workflows/backup.yml`; tested locally; awaiting `BACKUP_ENCRYPTION_KEY` secret |
-| Daily authenticated production smoke test | In progress | `.github/workflows/smoke.yml` scheduled at 06:00 UTC |
-| Scheduled uptime checks + failure webhook hook | Done | `.github/workflows/uptime.yml` every 15 min; `UPTIME_BASE_URL` set; webhook blocked on channel URL |
+| Automated encrypted logical backups | Done | Secrets configured; manual production run `49997055650` uploaded encrypted artifact `production-db-backup-49997055650` (`382,430` bytes) + 140-entry manifest; decrypt/restore verified 17 tables, 32 foreign keys, 11 migrations, 12,281 rows; evidence in `docs/operations/backup-restore.md`. GitHub artifact retention is 30 days |
+| Daily authenticated production smoke test | Done | `.github/workflows/smoke.yml` configured for 06:00 UTC and manual dispatch; manual production run passed all 10 checks including authenticated flow on the Phase 8 release |
+| Scheduled uptime checks + failure webhook hook | Done | `.github/workflows/uptime.yml` every 15 min; `UPTIME_BASE_URL` set; manual production runs passed; webhook blocked on channel URL |
 | Lightweight load baseline | Done | `scripts/ops/load-test.mjs`; results in `docs/operations/performance-baseline.md` |
 | Incident response runbook | Done | `docs/operations/incident-response.md` |
-| Prisma 7 upgrade for deferred CLI/config advisories | Pending next increment | Target `prisma@7.10.1` + `@prisma/client@7.10.1`; verify schema/config/client output and full CI |
+| Prisma 7 upgrade for deferred CLI/config advisories | Done | PR #13 merged as `bad2122`; `prisma`/`@prisma/client`/`@prisma/adapter-pg` `7.10.1`; CI 5/5 and production release verified; all audits 0; details in `docs/security/dependency-triage.md` |
 | Long-term object-storage backup adapter | Deferred | GitHub artifact retention is 30 days; add S3-compatible storage when credentials/bucket exist |
 
 ### Exit criteria
 
 - [ ] Exposed production DB password rotated; Vercel and GitHub backup secrets
       updated; old password rejected
-- [ ] `/api/health`, `/api/ready`, production smoke, and uptime pass on the new
+- [x] `/api/health`, `/api/ready`, production smoke, and uptime pass on the new
       release
-- [ ] CodeQL, CI, dependency review enabled and passing on `main`
-- [ ] Manual `Production backup` workflow run uploads encrypted artifact +
+- [x] CodeQL, CI, dependency review enabled and passing on `main`
+- [x] Manual `Production backup` workflow run uploads encrypted artifact +
       manifest; local decrypt/restore of that artifact succeeds
-- [ ] Prisma 7 upgrade merged with frontend/backend/fullstack/lighthouse/ml CI
+- [x] Prisma 7 upgrade merged with frontend/backend/fullstack/lighthouse/ml CI
       green, or documented with new evidence
 - [ ] Phase 8A items completed when external credentials are supplied

@@ -124,6 +124,37 @@ runtime upgrades):
 
 ---
 
+## Dependabot Update Triage (Phase 8)
+
+Dependabot version updates, alerts, and security updates are enabled for
+`frontend/`, `backend/`, `ml-service/`, and GitHub Actions. After the
+2026-12-17 update cycle:
+
+| Update | Outcome |
+| --- | --- |
+| #1 GitHub Actions group | Merged: `actions/checkout`, `actions/setup-node`, `actions/upload-artifact` `v4` -> `v7` |
+| #2 backend `nodemon` | Merged: `3.1.11` -> `3.1.14` (dev). Nodemon 3.1.14 pulls `minimatch` `^10.2.1`, which became subject to two moderate advisories (Dependabot alerts #3 and #4). Added the backend override `"minimatch": "^11.0.8"` (resolves to `11.0.13`), which is API-compatible with nodemon's CommonJS `{ minimatch }` import and requires Node 20/22+, matching CI; verified `npm audit` 0 and 28/28 backend tests |
+| #3 backend `dotenv` | Merged: `17.4.2` -> `18.0.10`; reviewed 18.0 breaking changes (removed `.env.vault`, preload flag, `dotenv_config_*`, decrypt) and confirmed the repository only uses `import "dotenv/config"` |
+| #6 ML minor/patch group | Merged: FastAPI `0.168.0`, pandas `3.1.2`, numpy `2.5.5`, scikit-learn `1.10.0`, and related minor/patch updates |
+| #8 frontend minor/patch group | Merged: React `19.3.1`, Radix UI, Three.js, Recharts, and related minor/patch updates |
+| #4 / #5 Prisma 7 PRs | Closed as superseded by #13 (merged as `bad2122`) |
+
+Deferred major updates (left unmerged intentionally for separate increments):
+
+| PR | Package | Reason |
+| --- | --- | --- |
+| #7 | `python-dateutil` `2.9.0.post0` -> `4.0.0` | Requires Python 3.11+ and makes `isoparse` stricter; no direct usage found, but needs dedicated ML/transitive review |
+| #9 | `@types/node` `22.20.8` -> `26.6.12` | Runtime/CI uses Node 22; keep types aligned with the runtime unless Node is upgraded |
+| #10 | `tailwind-variants` `3.3.0` -> `4.1.0` | No imports found in `frontend/src`; remove or migrate in a dedicated cleanup with lockfile refresh |
+| #11 | `eslint` `9.39.5` -> `10.17.0` | Major lint toolchain change; review config and plugin compatibility separately |
+| #12 | `@types/bcryptjs` `2.4.6` -> `3.0.0` | Align frontend types with the runtime `bcryptjs` 3.x in a dedicated types pass |
+
+No major upgrade was merged without reviewing its breaking changes. All
+merged updates passed the full CI matrix (frontend, backend, full-stack E2E,
+Lighthouse, ML) and audit gates.
+
+---
+
 ## CI Gates and Local Verification
 
 Added/maintained gates:

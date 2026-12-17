@@ -1176,18 +1176,27 @@ dedicated non-admin smoke-test account.
 AES-256-GCM custom-format logical backup with `scripts/ops/backup-database.mjs`,
 validates the dump, and uploads the encrypted file plus checksum manifest as a
 30-day artifact. It requires the repository secrets `PROD_DATABASE_URL` and
-`BACKUP_ENCRYPTION_KEY`; without them it skips with a notice. Decrypt with
-`scripts/ops/decrypt-backup.mjs` and follow
+`BACKUP_ENCRYPTION_KEY`; without them it skips with a notice. Manual production
+run `49997055650` uploaded a `382,430`-byte encrypted artifact whose decrypted
+restore matched 17 tables, 32 foreign keys, 11 migrations, and 12,281 rows.
+Decrypt with `scripts/ops/decrypt-backup.mjs` and follow
 `docs/operations/backup-restore.md`.
 
 Security automation:
 
 - `.github/dependabot.yml` checks npm (`frontend`, `backend`), pip
   (`ml-service`), and GitHub Actions weekly; Dependabot alerts and security
-  updates are enabled on the repository.
+  updates are enabled on the repository. Safe minor/patch updates (#1, #2, #6,
+  #8) and reviewed `dotenv` 18 (#3) were merged; a follow-up `minimatch`
+  override resolved the two alerts introduced by nodemon 3.1.14. Deferred major
+  updates are documented in `docs/security/dependency-triage.md`.
 - `.github/workflows/codeql.yml` runs CodeQL `security-extended` analysis for
   JavaScript/TypeScript and Python on pushes to `main`, pull requests, weekly,
-  and manual dispatch.
+  and manual dispatch. Zero alerts remain open: the upload filename ReDoS and
+  auth-guard findings were fixed in code, and the CSRF query alert on
+  `cookieParser()` was dismissed as mitigated by the documented CORS and
+  Origin/Referer plus `SameSite=Lax` controls in
+  `docs/security/security-headers.md`.
 - `.github/workflows/dependency-review.yml` blocks pull requests that
   introduce high-or-higher severity dependency advisories.
 
@@ -1336,9 +1345,11 @@ The backend applies:
 
 - Helmet security headers: locked-down JSON-only CSP (`default-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'`), `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`, HSTS, COOP/CORP defaults, plus `Permissions-Policy` and `X-Permitted-Cross-Domain-Policies: none`; `X-Powered-By` is removed
 - A CORS allow-list covering the production frontend and scoped Vercel preview URLs
+- CSRF defense-in-depth: allowlisted-origin CORS, `Origin`/`Referer` validation for unsafe methods, and `HttpOnly` `SameSite=Lax` session cookies (`Secure` in production)
 - Rate limits on the whole API and stricter limits on authentication endpoints
 - Structured JSON request and error logs with cookies, authorization headers, and Set-Cookie headers redacted, plus a `release` base field
 - Prisma ORM 7 with the `@prisma/adapter-pg` PostgreSQL driver adapter in `backend/src/lib/prisma-client.js` (bounded pool, explicit connection/idle timeouts); CLI datasource URL comes from `backend/prisma.config.ts`
+- In-memory CSV uploads with linearly sanitized filenames; request data is never used as a filesystem path
 - Centralized error handling, including Prisma `P2002`/`P2025`, invalid JSON, and oversized uploads
 - Graceful shutdown that drains HTTP connections before disconnecting Prisma and flushes Sentry
 - `/api/health` for liveness + PostgreSQL and `/api/ready` for PostgreSQL + ML readiness, both exposing `release`
@@ -1720,7 +1731,7 @@ Source Cleanup                 ✓
 
 The V4.1 forecasting pipeline and current dashboard implementation remain frozen for demonstration and project submission. Phase 7 production hardening added optional Sentry error tracking with opt-in source map upload wiring, release tagging, scheduled uptime monitoring with optional failure webhooks, a production smoke test and manual workflow (verified including the authenticated flow against production with a dedicated non-admin account), reviewed security headers/CSP, dependency triage, backup/restore runbooks with executed local and production logical restore drills, and a rollback checklist. Sentry DSN/token configuration, alert webhook configuration, and provider PITR verification remain operational follow-ups requiring external credentials or console access.
 
-Phase 8 continues production operations and platform security: the tracked root `.env` was removed from the public repository (credential rotation is still required and documented in `docs/security/secret-management.md`), daily authenticated smoke checks and an automated encrypted logical backup workflow were added, Dependabot alerts/security updates plus Dependabot version updates, CodeQL analysis, and dependency review were enabled, and incident-response, secret-management, performance-baseline, and Phase 8 checklist documentation were added. The Prisma 7 upgrade (`prisma`/`@prisma/client`/`@prisma/adapter-pg` `7.10.1`) resolved the previously deferred CLI/config advisory chain, added a driver-adapter client factory, and enabled the backend `npm audit --audit-level=high` CI gate; details are tracked in `docs/security/dependency-triage.md` and `docs/operations/phase-8-checklist.md`.
+Phase 8 continues production operations and platform security: the tracked root `.env` was removed from the public repository (credential rotation is still required and documented in `docs/security/secret-management.md`), daily authenticated smoke checks and an automated encrypted logical backup workflow were added (the production backup artifact was decrypted and restore-validated against 17 tables, 32 foreign keys, 11 migrations, and 12,281 rows), Dependabot alerts/security updates plus version updates, CodeQL analysis, and dependency review were enabled, and incident-response, secret-management, performance-baseline, and Phase 8 checklist documentation were added. CodeQL findings were fixed or dismissed with documented CSRF/Origin controls, leaving zero open alerts; safe Dependabot updates were merged and a `minimatch` override removed the transitive nodemon advisories. The Prisma 7 upgrade (`prisma`/`@prisma/client`/`@prisma/adapter-pg` `7.10.1`) resolved the previously deferred CLI/config advisory chain, added a driver-adapter client factory, and enabled the backend `npm audit --audit-level=high` CI gate; details are tracked in `docs/security/dependency-triage.md` and `docs/operations/phase-8-checklist.md`.
 
 ---
 
