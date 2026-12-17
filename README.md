@@ -1133,8 +1133,24 @@ When dispatched manually with `update_visual_snapshots` enabled, the `frontend` 
 the frontend, `/api/health` (PostgreSQL), `/api/ready` (PostgreSQL + ML), and
 an optional direct `UPTIME_ML_URL/health` probe. Repository variables can
 override `UPTIME_BASE_URL` and `UPTIME_ML_URL`; the default target is
-`https://fin-e-scale.vercel.app`. See `docs/operations/monitoring.md` for setup
-and alerting notes.
+`https://fin-e-scale.vercel.app`. `UPTIME_BASE_URL` is configured as
+`https://fin-e-scale.vercel.app`; `UPTIME_ML_URL` is intentionally unset because
+the ML service is an internal Vercel service binding with no public hostname
+(covered by `/api/ready`).
+
+When the uptime job fails, `.github/workflows/uptime.yml` runs
+`scripts/ops/notify-failure.mjs`, which posts to an optional
+`ALERT_WEBHOOK_URL` repository secret (Slack, Discord, or generic JSON; format
+selected with `ALERT_WEBHOOK_FORMAT`). Without `ALERT_WEBHOOK_URL` the step logs
+a skip message and makes no network request. See
+`docs/operations/monitoring.md` for setup, payload formats, and alerting notes.
+
+`.github/workflows/smoke.yml` provides a manual production smoke workflow
+(`workflow_dispatch`) using the same `scripts/ops/smoke-test.mjs` script. When
+the `SMOKE_EMAIL` and `SMOKE_PASSWORD` repository secrets are configured, it
+runs the public checks plus the authenticated
+`login -> /api/auth/me -> /api/dashboard/summary -> logout` flow against the
+dedicated non-admin smoke-test account.
 
 ---
 
@@ -1286,6 +1302,7 @@ The frontend applies (`frontend/next.config.ts`):
 - HSTS and `upgrade-insecure-requests` when `VERCEL=1` or explicit `ENABLE_HSTS` / `ENABLE_UPGRADE_INSECURE_REQUESTS` flags are enabled
 - Release metadata (`<meta name="app-release">`) and `X-Release`
 - Optional Sentry integration with dynamically imported browser SDK (only loaded when `NEXT_PUBLIC_SENTRY_DSN` is configured), server/edge instrumentation, request error capture, and accessible route/global error boundaries
+- Optional Sentry source map upload via `withSentryConfig`, enabled only when server-side `SENTRY_ORG`, `SENTRY_PROJECT`, and `SENTRY_AUTH_TOKEN` are all set; without them no browser source maps are emitted, and when enabled maps are deleted from build output after upload
 - Privacy-focused Sentry `dataCollection` settings that disable user info, cookies, headers, bodies, query params, stack frame variables, and similar context
 
 Security review details and the header matrix live in
@@ -1317,6 +1334,9 @@ Frontend build/runtime environment variables:
 | `SENTRY_DSN` | falls back to `NEXT_PUBLIC_SENTRY_DSN` | Server/edge Sentry DSN |
 | `NEXT_PUBLIC_SENTRY_ENVIRONMENT` / `SENTRY_ENVIRONMENT` | `NODE_ENV` | Browser / server Sentry environment names |
 | `NEXT_PUBLIC_SENTRY_TRACES_SAMPLE_RATE` / `SENTRY_TRACES_SAMPLE_RATE` | `0` | Browser / server trace sample rates |
+| `SENTRY_ORG` | unset | Sentry organization slug for build-time source map upload (set with the two variables below) |
+| `SENTRY_PROJECT` | unset | Sentry frontend project slug for build-time source map upload |
+| `SENTRY_AUTH_TOKEN` | unset | Server-side Sentry build token for source map/release upload; never expose with `NEXT_PUBLIC_*` |
 | `NEXT_PUBLIC_SENTRY_ENABLED` | unset | Set `true` only for local non-production browser Sentry testing |
 | `ENABLE_HSTS` / `ENABLE_UPGRADE_INSECURE_REQUESTS` | unset | Local/preview testing flags; production Vercel sets `VERCEL=1` automatically |
 
@@ -1330,11 +1350,14 @@ Operational tooling and runbooks are versioned with the application:
 
 - **Monitoring and error tracking** — `docs/operations/monitoring.md` covers
   Sentry setup, optional DSNs, privacy settings, release tagging precedence,
-  health/readiness contracts, and alert triage.
+  opt-in source map upload with server-side build credentials, health/readiness
+  contracts, uptime/webhook alerting, and alert triage.
 - **Operations scripts** — dependency-free Node scripts under `scripts/ops/`:
   - `scripts/ops/uptime-check.mjs`: lightweight frontend/API/DB/ML availability
     check used by `.github/workflows/uptime.yml` every 15 minutes and on
     `workflow_dispatch`.
+  - `scripts/ops/notify-failure.mjs`: optional failure webhook notifier
+    (Slack/Discord/generic) run by `uptime.yml` when the check fails.
   - `scripts/ops/smoke-test.mjs`: post-deployment verification of public pages,
     CSP/security headers, HSTS on HTTPS, release header/meta consistency, API
     health/readiness headers and payloads, and an optional authenticated flow
@@ -1342,11 +1365,15 @@ Operational tooling and runbooks are versioned with the application:
   - `scripts/ops/http.mjs`: shared fetch/timeout/reporting helpers.
 - **Backup and restore** — `docs/operations/backup-restore.md` documents the
   retention policy, `pg_dump` custom-format backups, validation SQL, scratch
-  database drill procedure, and production restore/cutover steps.
+  database drill procedure, Prisma Postgres provider notes, and production
+  restore/cutover steps.
 - **Restore drill log** — `docs/operations/restore-drill.md` records the
-  executed 2026-12-17 local PostgreSQL 18.4 drill: 17 public tables, 11 applied
-  Prisma migrations, 32 foreign keys, and all 16 application table row counts
-  matched after restore; the scratch database and dump were removed.
+  executed 2026-12-17 local PostgreSQL 18.4 drill and the production Prisma
+  Postgres logical drill: 17 public tables, 11 applied Prisma migrations, 32
+  foreign keys, and all per-table row counts matched after restore (production
+  restore excluded the provider-managed `prisma_postgres` extension TOC entries
+  for stock PostgreSQL and `prisma migrate status` reported the schema up to
+  date); scratch databases and dumps were removed.
 - **Rollback checklist** — `docs/operations/rollback-checklist.md` covers
   Vercel instant rollback, database migration compatibility, verification, and
   Sentry release handling.
@@ -1515,7 +1542,7 @@ ML service (`cd ml-service`):
 ## Deployment
 
 - [ ] Production environment variables are set for the frontend, backend, and ML service (`DATABASE_URL`, `JWT_SECRET`, `ML_SERVICE_URL`, `FRONTEND_URL`, SMTP settings)
-- [ ] Optional monitoring variables are set where desired (`SENTRY_DSN`/`NEXT_PUBLIC_SENTRY_DSN`, `SENTRY_ENVIRONMENT`, trace sample rates, `APP_RELEASE`/`SENTRY_RELEASE`)
+- [ ] Optional monitoring variables are set where desired (`SENTRY_DSN`/`NEXT_PUBLIC_SENTRY_DSN`, `SENTRY_ENVIRONMENT`, trace sample rates, `SENTRY_ORG`/`SENTRY_PROJECT`/`SENTRY_AUTH_TOKEN` for source maps, `APP_RELEASE`/`SENTRY_RELEASE`)
 - [ ] Database migrations are applied with `prisma migrate deploy`
 - [ ] CORS and auth-cookie settings match the production domain
 - [ ] `LOG_LEVEL` is set appropriately for the platform log drain
@@ -1523,6 +1550,8 @@ ML service (`cd ml-service`):
 - [ ] The deployment status is successful and the production URL serves the new build
 - [ ] `docs/operations/rollback-checklist.md` has been reviewed and the last known good Vercel deployment is identified
 - [ ] `.github/workflows/uptime.yml` is active and passing on the production alias
+- [ ] `UPTIME_BASE_URL` is configured (or the production default is acceptable) and `ALERT_WEBHOOK_URL` is set if webhook alerting is desired
+- [ ] `.github/workflows/smoke.yml` passes with the dedicated `SMOKE_EMAIL`/`SMOKE_PASSWORD` secrets
 
 ---
 
@@ -1598,16 +1627,19 @@ Sentry Error Tracking (optional) ✓
 Release Tagging                ✓
 Uptime Monitoring Workflow     ✓
 Production Smoke Test          ✓
+Production Smoke Workflow      ✓
+Authenticated Prod Smoke Test  ✓
 Dependency Vulnerability Triage ✓
 Backup and Restore Runbook     ✓
 Restore Drill (PostgreSQL)     ✓
+Production Restore Drill       ✓
 Rollback Checklist             ✓
 Full-Stack CI                  ✓
 Production Build Validation   ✓
 Source Cleanup                 ✓
 ```
 
-The V4.1 forecasting pipeline and current dashboard implementation remain frozen for demonstration and project submission. Phase 7 production hardening adds optional Sentry error tracking, release tagging, scheduled uptime monitoring, a production smoke test, reviewed security headers/CSP, dependency triage, backup/restore runbooks with an executed restore drill, and a rollback checklist.
+The V4.1 forecasting pipeline and current dashboard implementation remain frozen for demonstration and project submission. Phase 7 production hardening adds optional Sentry error tracking with opt-in source map upload wiring, release tagging, scheduled uptime monitoring with optional failure webhooks, a production smoke test and manual workflow (verified including the authenticated flow against production with a dedicated non-admin account), reviewed security headers/CSP, dependency triage, backup/restore runbooks with executed local and production logical restore drills, and a rollback checklist. Sentry DSN/token configuration, alert webhook configuration, and provider PITR verification remain operational follow-ups requiring external credentials or console access.
 
 ---
 

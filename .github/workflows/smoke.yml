@@ -1,0 +1,42 @@
+name: Production smoke test
+
+on:
+  workflow_dispatch:
+    inputs:
+      base_url:
+        description: "Deployment base URL to check"
+        required: false
+        type: string
+        default: "https://fin-e-scale.vercel.app"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: production-smoke-test
+  cancel-in-progress: false
+
+jobs:
+  smoke:
+    name: Public and authenticated production smoke checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Use Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      # SMOKE_EMAIL and SMOKE_PASSWORD are optional repository secrets for the
+      # dedicated production test account. When unset the authenticated checks
+      # are skipped; the public checks still run.
+      - name: Run production smoke test
+        run: node scripts/ops/smoke-test.mjs --base-url "$SMOKE_BASE_URL"
+        env:
+          SMOKE_BASE_URL: ${{ inputs.base_url || vars.SMOKE_BASE_URL || 'https://fin-e-scale.vercel.app' }}
+          SMOKE_EMAIL: ${{ secrets.SMOKE_EMAIL }}
+          SMOKE_PASSWORD: ${{ secrets.SMOKE_PASSWORD }}

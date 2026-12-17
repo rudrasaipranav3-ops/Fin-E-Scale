@@ -57,6 +57,10 @@ Notes:
   `NEXT_PUBLIC_API_URL=http://localhost:5001` adds that origin.
 - `NEXT_PUBLIC_SENTRY_DSN` adds only the Sentry origin to `connect-src` at
   build time. No Sentry source is added when the DSN is unset.
+- Browser source map upload is opt-in through `withSentryConfig` and requires
+  server-side `SENTRY_ORG`, `SENTRY_PROJECT`, and `SENTRY_AUTH_TOKEN` build
+  variables. Without them no browser source maps are emitted; when enabled,
+  maps are uploaded to Sentry and deleted from build output.
 - `upgrade-insecure-requests` and HSTS are gated on `VERCEL=1` or explicit
   `ENABLE_UPGRADE_INSECURE_REQUESTS=true` / `ENABLE_HSTS=true` so local
   production-mode HTTP testing (`next start`) is not broken.
@@ -125,8 +129,6 @@ Residual risk is reduced by:
 - Hash the static theme script and move to a hash/nonce-based CSP for scripts
   (requires auditing Next inline scripts and possibly dynamic rendering)
 - Remove `'unsafe-inline'` from `style-src` once all inline styles are removed
-- Configure Sentry `withSentryConfig` with source maps, keeping auth tokens
-  server-side
 - Enable HSTS/preload at the platform edge for all subdomains and confirm
   before submitting to the preload list
 

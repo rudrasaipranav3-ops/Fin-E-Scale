@@ -84,6 +84,9 @@ Environment variables (set on the frontend Vercel service):
 | `SENTRY_ENVIRONMENT` | No | `NODE_ENV` | Server/edge environment name |
 | `NEXT_PUBLIC_SENTRY_TRACES_SAMPLE_RATE` | No | `0` | Browser trace sample rate (`0` to `1`) |
 | `SENTRY_TRACES_SAMPLE_RATE` | No | falls back to the public rate | Server/edge trace sample rate (`0` to `1`) |
+| `SENTRY_ORG` | No | unset | Sentry organization slug for build-time source map upload |
+| `SENTRY_PROJECT` | No | unset | Sentry project slug for build-time source map upload |
+| `SENTRY_AUTH_TOKEN` | No | unset | Server-side build token for source map/release upload; never expose as `NEXT_PUBLIC_*` |
 | `NEXT_PUBLIC_SENTRY_ENABLED` | No | unset | Set to `true` to enable browser reporting outside production builds for testing |
 | `SENTRY_RELEASE` | No | see release precedence | Explicit Sentry release override |
 | `APP_RELEASE` | No | see release precedence | Release identifier fallback |
@@ -149,14 +152,65 @@ Vercel supplies `VERCEL_GIT_COMMIT_SHA` automatically. CI builds pass
    - `node scripts/ops/smoke-test.mjs`
    - `curl -sI https://fin-e-scale.vercel.app/` and inspect `X-Release`
    - `curl -s https://fin-e-scale.vercel.app/api/health` and inspect `release`
-6. Trigger a controlled test error in a staging/preview deployment and confirm
-   the event appears in Sentry with the matching release, environment, and no
-   cookies/headers/bodies.
+6. Trigger a controlled test error in a staging/preview deployment (or a
+   browser console error on the deployed app) and confirm the event appears in
+   Sentry with the matching `release`, `environment: production`, and no
+   cookies/headers/bodies. For the frontend, throwing from a temporary preview
+   or using the browser devtools console exercises the route/global error
+   boundary without adding a test endpoint to production.
+7. Configure source map upload as described below and redeploy the frontend
+   build.
 
-Source map upload is not configured in Phase 7. Browser stack traces may be
-minified in Sentry until `withSentryConfig` and a server-side
-`SENTRY_AUTH_TOKEN` (never exposed as `NEXT_PUBLIC_*`) are added. Server routes
-and API error tags remain readable without source maps.
+Current status (2026-12-17): Sentry DSNs, org/project, and auth token are not
+yet configured in Vercel because no Sentry account/credentials are available in
+this environment. The application and source-map upload wiring are in place and
+remain inert until those variables are set; a controlled error verification
+against Sentry is pending account access.
+
+### Source Maps and Readable Stack Traces
+
+`frontend/next.config.ts` wraps the Next.js configuration with
+`withSentryConfig` from `@sentry/nextjs/config`. Build telemetry is disabled
+(`telemetry: false`), source maps are deleted from build output after upload
+(`sourcemaps.delete: true`), and the build release is tied to the same
+`X-Release` / `NEXT_PUBLIC_RELEASE` value used at runtime.
+
+Source map upload is strictly opt-in and requires all three server-side
+build-time variables together:
+
+| Variable | Purpose |
+| --- | --- |
+| `SENTRY_ORG` | Sentry organization slug |
+| `SENTRY_PROJECT` | Sentry project slug for the Next.js frontend project |
+| `SENTRY_AUTH_TOKEN` | Sentry auth token with `project:releases` and `project:write` (or `org:ci`) scopes |
+
+Behavior:
+
+- **None set (local/CI default):** no browser source maps are generated, no
+  `.map` files are emitted under `.next/static`, and no Sentry upload or
+  telemetry request is made.
+- **All three set (for example in the Vercel frontend build environment):**
+  the Next.js/Turbopack production build generates hidden browser source maps,
+  injects debug IDs, creates/finalizes the matching release, uploads the maps
+  to Sentry, and removes them from the build output.
+- **Partially set:** the build fails fast with an explicit error naming the
+  missing variable so a misconfigured deployment cannot silently lose source
+  maps.
+- Never put `SENTRY_AUTH_TOKEN` in a `NEXT_PUBLIC_*` variable or commit it to
+  the repository. Server-side Sentry build credentials are distinct from the
+  public `NEXT_PUBLIC_SENTRY_DSN` used for event ingestion.
+
+Verification after configuring the build variables in Vercel:
+
+1. The frontend build log shows Sentry release/source map upload activity and
+   the deployment succeeds.
+2. A local build with the same three variables leaves no `.map` files under
+   `frontend/.next/static` after upload (`Get-ChildItem .next\static -Recurse
+   -Filter *.map`).
+3. Open the controlled test error in Sentry: browser stack frames resolve to
+   original `src/...` TypeScript files, `release` matches `X-Release`,
+   `environment` matches `NEXT_PUBLIC_SENTRY_ENVIRONMENT`, and the event has no
+   cookies, headers, request bodies, user info, or stack variables.
 
 ### Suggested Sentry Alerts
 
@@ -191,12 +245,64 @@ Configuration:
 | --- | --- | --- |
 | Repository variable `UPTIME_BASE_URL` | `https://fin-e-scale.vercel.app` | Overrides the base URL for scheduled/manual runs |
 | Repository variable `UPTIME_ML_URL` | unset | Enables the optional direct ML `/health` probe |
+| Repository secret `ALERT_WEBHOOK_URL` | unset | Optional webhook notified when the uptime job fails |
+| Repository variable `ALERT_WEBHOOK_FORMAT` | `auto` | `auto`, `slack`, `discord`, or `generic` |
 | Manual input `base_url` | production alias | Overrides the base URL for one manual run |
 
-Configure repository variables under **Settings -> Secrets and variables ->
-Actions -> Variables**. Do not point `UPTIME_BASE_URL` at a private Vercel
+The repository variable `UPTIME_BASE_URL` is set to the production alias.
+`UPTIME_ML_URL` is intentionally left unset for the current Vercel deployment:
+the ML service is an internal Vercel service binding (`ML_SERVICE_URL`) with no
+public hostname, and `/api/ready` already probes it from the backend on every
+run. Set `UPTIME_ML_URL` if the ML service later gets a public health endpoint.
+
+Configure repository variables and secrets under **Settings -> Secrets and
+variables -> Actions**. Do not point `UPTIME_BASE_URL` at a private Vercel
 deployment URL: those URLs require Vercel SSO and redirect, which the check
 correctly treats as a failure (it does not follow redirects).
+
+### Failure Notifications
+
+GitHub Actions failure emails are delivered according to each repository
+watcher's personal GitHub notification settings. For team channels, configure
+the optional webhook alert step:
+
+1. Create an incoming webhook in Slack or Discord (or any HTTPS endpoint that
+   accepts JSON).
+2. Add the repository secret `ALERT_WEBHOOK_URL` with the webhook URL under
+   **Settings -> Secrets and variables -> Actions -> Secrets**.
+3. Optionally add the repository variable `ALERT_WEBHOOK_FORMAT` (`auto`
+   detects `hooks.slack.com` and Discord hosts; otherwise `generic`). Set it
+   explicitly to `slack`, `discord`, or `generic` for custom endpoints.
+4. When `.github/workflows/uptime.yml` fails, its `Send failure notification`
+   step runs `node scripts/ops/notify-failure.mjs` and posts the target URL,
+   failed run URL, and release SHA to the webhook. Without
+   `ALERT_WEBHOOK_URL` the step logs a skip message and makes no network call.
+
+Current status (2026-12-17): `UPTIME_BASE_URL` is set to
+`https://fin-e-scale.vercel.app`; `ALERT_WEBHOOK_URL` is not configured yet
+because no Slack/Discord/generic webhook endpoint is available. Add the secret
+and optionally `ALERT_WEBHOOK_FORMAT` when a channel webhook exists.
+
+Webhook payloads:
+
+| Format | Payload |
+| --- | --- |
+| `slack` | `{ "text": "<failure message with target and run URL>" }` |
+| `discord` | `{ "content": "<failure message>", "allowed_mentions": { "parse": [] } }` |
+| `generic` | `{ "event": "uptime_failure", "text": "...", "baseUrl": "...", "mlUrl": "...", "runUrl": "...", "repository": "...", "ref": "...", "sha": "...", "workflow": "...", "githubEvent": "...", "checkedAt": "..." }` |
+
+Test the notifier locally against your webhook (or a local mock server):
+
+```powershell
+$env:ALERT_WEBHOOK_URL = "https://hooks.slack.com/services/..."
+$env:ALERT_WEBHOOK_FORMAT = "slack"
+$env:UPTIME_BASE_URL = "https://fin-e-scale.vercel.app"
+$env:RUN_URL = "https://github.com/rudrasaipranav3-ops/Fin-E-Scale/actions/runs/0"
+node scripts/ops/notify-failure.mjs
+Remove-Item Env:ALERT_WEBHOOK_URL, Env:ALERT_WEBHOOK_FORMAT, Env:UPTIME_BASE_URL, Env:RUN_URL
+```
+
+The notifier never prints the webhook URL.
 
 Local usage:
 
@@ -215,6 +321,21 @@ an external uptime monitor at the same endpoints. GitHub Actions caveats:
   days; re-enable the workflow if that happens.
 - The production alias is a single-region/platform dependency. An external
   monitor outside GitHub adds an independent vantage point.
+
+### Production Smoke Test Workflow
+
+`.github/workflows/smoke.yml` runs the full smoke test on manual
+`workflow_dispatch` (optional `base_url` input) and covers the public checks
+plus the authenticated login -> `/api/auth/me` -> `/api/dashboard/summary` ->
+logout flow when the repository secrets `SMOKE_EMAIL` and `SMOKE_PASSWORD` are
+set. Without those secrets it still runs the public checks and reports the
+authenticated flow as skipped. The dedicated smoke-test account is a normal
+non-admin user created through the production registration endpoint; its
+credentials are stored outside the repository and configured as the repository
+secrets `SMOKE_EMAIL` and `SMOKE_PASSWORD`, never in repository files. The
+workflow uses the same `scripts/ops/smoke-test.mjs` script documented below.
+Both secrets are configured for the dedicated non-admin smoke account, and the
+authenticated production smoke run on 2026-12-17 passed 10/10 checks.
 
 ### Smoke Test vs Uptime Check
 

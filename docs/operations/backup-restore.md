@@ -34,7 +34,8 @@ Requirements:
 
 - Use a `pg_dump`/`pg_restore` version equal to or newer than the PostgreSQL
   server major version. The local drill used PostgreSQL 18 tools against
-  PostgreSQL 18.4; CI tests against PostgreSQL 16.
+  PostgreSQL 18.4; the production drill used PostgreSQL 18.4 tools against
+  Prisma Postgres 17.2; CI tests against PostgreSQL 16.
 - Store backups encrypted at rest and in transit in a separate provider/region
   or account from the database, with least-privilege access and lifecycle rules.
 - Dumps contain customer PII, password hashes, and analytics data. Treat every
@@ -43,11 +44,30 @@ Requirements:
   SHA-256 checksum, storage location, and operator/automation job.
 - Alert on backup job failures. A backup that is not verified is not a backup.
 
-Managed PostgreSQL providers (Neon, Supabase, Render, RDS, Cloud SQL, etc.)
-usually offer automated backups and point-in-time recovery. Keep provider PITR
-enabled, and use logical dumps as a portable complement and for pre-migration
-checkpoints. Provider-specific restore controls may differ from the commands
-below; always restore to a new instance/branch first.
+Managed PostgreSQL providers (Neon, Supabase, Render, RDS, Cloud SQL, etc.) and
+Prisma Postgres usually offer automated backups and point-in-time recovery. Keep
+provider PITR enabled, and use logical dumps as a portable complement and for
+pre-migration checkpoints. Provider-specific restore controls may differ from
+the commands below; always restore to a new instance/branch first.
+
+### Production provider notes (Prisma Postgres)
+
+- Production currently runs on Prisma Postgres (PostgreSQL 17.2). A logical
+  dump/restore drill from production was executed on 2026-12-17 and recorded in
+  [`restore-drill.md`](./restore-drill.md).
+- A `pg_dump` from production includes two TOC entries for the provider-managed
+  `prisma_postgres` extension (`EXTENSION` and its `COMMENT`). When restoring
+  into stock PostgreSQL for a drill or portability test, generate a filtered TOC
+  with `pg_restore --list`, remove only those extension entries, and restore
+  with `pg_restore --use-list <filtered-toc>`. Restoring into a Prisma Postgres
+  target should keep the unfiltered dump because the provider supplies the
+  extension. Never edit the dump file itself.
+- Provider automated backups/PITR have not been verified from this environment
+  because Prisma Console/API credentials are not available locally. Confirm the
+  backup schedule and retention window, and run a provider PITR test to a new
+  instance/branch, once console access is available.
+- Offsite encrypted backup upload and retention automation are still follow-up
+  items; the drill dump containing production data was deleted after validation.
 
 ---
 

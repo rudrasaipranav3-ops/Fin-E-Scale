@@ -1,4 +1,5 @@
 ﻿import type { NextConfig } from "next";
+import { withSentryConfig } from "@sentry/nextjs/config";
 
 const isDev = process.env.NODE_ENV !== "production";
 
@@ -28,6 +29,32 @@ function resolveOrigin(value: string | undefined) {
 
 const apiOrigin = resolveOrigin(process.env.NEXT_PUBLIC_API_URL);
 const sentryDsnOrigin = resolveOrigin(process.env.NEXT_PUBLIC_SENTRY_DSN);
+
+/*
+ * Source map uploads are strictly opt-in and require all three server-side
+ * Sentry build credentials. Without them, no browser source maps are emitted
+ * (so .next/static never exposes readable source) and no upload is attempted.
+ * Fail fast on a partial configuration instead of silently skipping uploads.
+ */
+const sentryOrg = process.env.SENTRY_ORG?.trim() || "";
+const sentryProject = process.env.SENTRY_PROJECT?.trim() || "";
+const sentryAuthToken = process.env.SENTRY_AUTH_TOKEN?.trim() || "";
+const sentryBuildValues = [sentryOrg, sentryProject, sentryAuthToken];
+const sentrySourceMapsEnabled = sentryBuildValues.every(Boolean);
+
+if (sentryBuildValues.some(Boolean) && !sentrySourceMapsEnabled) {
+  const missing = [
+    !sentryOrg && "SENTRY_ORG",
+    !sentryProject && "SENTRY_PROJECT",
+    !sentryAuthToken && "SENTRY_AUTH_TOKEN",
+  ].filter(Boolean);
+
+  throw new Error(
+    `Sentry source map upload is partially configured; set ${missing.join(
+      ", "
+    )} or unset all of SENTRY_ORG, SENTRY_PROJECT, and SENTRY_AUTH_TOKEN.`
+  );
+}
 
 /*
  * Next.js statically renders these pages and injects inline hydration
@@ -104,4 +131,26 @@ const nextConfig: NextConfig = {
   },
 };
 
-export default nextConfig;
+/*
+ * withSentryConfig handles server/edge instrumentation and opt-in source map
+ * uploads. When SENTRY_ORG/SENTRY_PROJECT/SENTRY_AUTH_TOKEN are absent it does
+ * not generate or upload browser source maps, and telemetry is disabled so
+ * builds without Sentry configuration make no Sentry network calls.
+ */
+export default withSentryConfig(nextConfig, {
+  org: sentryOrg || undefined,
+  project: sentryProject || undefined,
+  authToken: sentryAuthToken || undefined,
+  telemetry: false,
+  silent: !sentrySourceMapsEnabled,
+  sourcemaps: {
+    delete: true,
+  },
+  release: {
+    name: release,
+    create: sentrySourceMapsEnabled,
+    finalize: sentrySourceMapsEnabled,
+    setCommits: false,
+    deploy: false,
+  },
+});

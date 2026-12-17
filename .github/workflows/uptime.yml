@@ -41,3 +41,16 @@ jobs:
         env:
           UPTIME_BASE_URL: ${{ inputs.base_url || vars.UPTIME_BASE_URL || 'https://fin-e-scale.vercel.app' }}
           UPTIME_ML_URL: ${{ vars.UPTIME_ML_URL }}
+
+      # Optional Slack/Discord/generic alerting. Set the ALERT_WEBHOOK_URL
+      # repository secret (and optionally ALERT_WEBHOOK_FORMAT=auto|slack|discord|generic).
+      # Without ALERT_WEBHOOK_URL this step exits immediately without network calls.
+      - name: Send failure notification
+        if: failure()
+        run: node scripts/ops/notify-failure.mjs
+        env:
+          ALERT_WEBHOOK_URL: ${{ secrets.ALERT_WEBHOOK_URL }}
+          ALERT_WEBHOOK_FORMAT: ${{ vars.ALERT_WEBHOOK_FORMAT }}
+          UPTIME_BASE_URL: ${{ inputs.base_url || vars.UPTIME_BASE_URL || 'https://fin-e-scale.vercel.app' }}
+          UPTIME_ML_URL: ${{ vars.UPTIME_ML_URL }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
