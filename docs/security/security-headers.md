@@ -143,6 +143,38 @@ Residual risk is reduced by:
 
 ---
 
+## CSRF and Origin Protection
+
+Authentication uses an `HttpOnly` `auth_token` cookie. Because browser
+requests include that cookie automatically, the API layers CSRF defenses that
+do not require changing the browser API contract:
+
+- **Origin/Referer allow-list**: `requireTrustedOrigin` in
+  `backend/src/app.js` runs after `cookieParser()` and rejects every unsafe
+  method (`POST`, `PUT`, `PATCH`, `DELETE`) whose `Origin` (or, when `Origin`
+  is absent, `Referer`) is not in the configured allow-list. Requests with
+  neither header are limited to non-browser callers such as the smoke-test
+  script and monitoring jobs; browsers send `Origin` on cross-origin unsafe
+  requests.
+- **CORS allow-list with credentials**: `cors` only reflects
+  `Access-Control-Allow-Origin` for allowed origins and blocks others before
+  route handlers run. Cross-origin JSON requests also require a preflight.
+- **SameSite cookies**: the `auth_token` cookie is always `HttpOnly` and
+  `SameSite=Lax` (and `Secure` in production). Production is served through
+  same-origin `/api/*` rewrites, so Lax does not affect legitimate requests
+  while withholding the cookie from cross-site state-changing requests.
+  `requireTrustedOrigin` remains as defense-in-depth for the allowed origin
+  list and any future cross-site deployment.
+- **No state-changing GET routes**: logout and all mutations use
+  `POST`/`PATCH`/`PUT`/`DELETE` and are covered by the origin check.
+
+CodeQL's `js/missing-token-validation` query only recognizes token-library
+middleware (`csurf`, `tiny-csrf`, `lusca`, etc.). The origin-based defense
+above is the implemented CSRF control; the query alert on `cookieParser()` is
+dismissed with this rationale rather than adding an unused token dependency.
+
+---
+
 ## Verification
 
 ### Automated

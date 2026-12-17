@@ -44,16 +44,16 @@ function getCookieOptions() {
     secure: isProduction,
 
     /*
-     * Development:
-     * SameSite=Lax works for localhost.
+     * Production is served same-origin through Vercel /api rewrites, so
+     * SameSite=Lax works in every environment. Lax prevents cross-site
+     * state-changing requests from carrying the session cookie, adding
+     * browser-level CSRF protection on top of the Origin/Referer guard.
      *
-     * Production:
-     * SameSite=None allows frontend/backend
-     * deployments on different sites.
+     * Only use SameSite=None if a future deployment intentionally splits the
+     * frontend and API across different sites; that requires a separate
+     * token-based CSRF control.
      */
-    sameSite: isProduction
-      ? "none"
-      : "lax",
+    sameSite: "lax",
 
     /*
      * Session lifetime: 24 hours.

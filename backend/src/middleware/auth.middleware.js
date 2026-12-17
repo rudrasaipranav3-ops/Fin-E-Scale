@@ -42,12 +42,14 @@ export async function authenticate(req, res, next) {
       req.cookies?.auth_token;
 
     if (!token) {
-      return res.status(401).json({
+      res.status(401).json({
         success: false,
         authenticated: false,
         message:
           "Authentication required.",
       });
+
+      return;
     }
 
     /* =====================================================

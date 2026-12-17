@@ -17,6 +17,9 @@ const { default: prisma } = await import("../src/lib/prisma.js");
 const { E2E_USER, deleteE2EData, seedE2EData } = await import(
   "../scripts/seed-e2e.js"
 );
+const { createSafeFileName } = await import(
+  "../src/middleware/upload.middleware.js"
+);
 
 after(async () => {
   await deleteE2EData(prisma);
@@ -110,6 +113,27 @@ describe("security middleware", () => {
       .expect(403);
 
     assert.equal(response.body.success, false);
+  });
+});
+
+describe("upload filename sanitization", () => {
+  it("sanitizes long adversarial file names without regex backtracking", () => {
+    const generated = createSafeFileName(
+      `${"-".repeat(5000)}Report ${"x".repeat(500)}.csv`
+    );
+
+    assert.match(
+      generated,
+      /^\d+-[a-f0-9]{8}-[A-Za-z0-9_-]+\.csv$/
+    );
+    assert.ok(generated.length < 180);
+    assert.ok(generated.endsWith("-dataset.csv"));
+  });
+
+  it("normalizes whitespace, underscores, and punctuation", () => {
+    const generated = createSafeFileName("  My  Sales__Report (final).csv");
+
+    assert.match(generated, /-My_Sales_Report_final\.csv$/);
   });
 });
 
@@ -255,6 +279,37 @@ describe("authenticated API flows", () => {
     assert.match(serialized, /SameSite=Lax/i);
 
     sessionCookie = cookieFrom(response);
+  });
+
+  it("issues Secure, SameSite=Lax cookies in production", async () => {
+    const previousNodeEnv = process.env.NODE_ENV;
+    process.env.NODE_ENV = "production";
+
+    try {
+      const response = await request(app)
+        .post("/api/auth/login")
+        .send({
+          email: E2E_USER.email,
+          password: E2E_USER.password,
+        })
+        .expect(200);
+
+      const setCookie = response.headers["set-cookie"];
+      const serialized = Array.isArray(setCookie)
+        ? setCookie.join(";")
+        : setCookie;
+
+      assert.match(serialized, /HttpOnly/i);
+      assert.match(serialized, /Secure/i);
+      assert.match(serialized, /SameSite=Lax/i);
+      assert.doesNotMatch(serialized, /SameSite=None/i);
+    } finally {
+      if (previousNodeEnv === undefined) {
+        delete process.env.NODE_ENV;
+      } else {
+        process.env.NODE_ENV = previousNodeEnv;
+      }
+    }
   });
 
   it("returns the authenticated user for the session cookie", async () => {
