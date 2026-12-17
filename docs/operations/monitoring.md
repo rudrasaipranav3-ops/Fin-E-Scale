@@ -325,17 +325,18 @@ an external uptime monitor at the same endpoints. GitHub Actions caveats:
 ### Production Smoke Test Workflow
 
 `.github/workflows/smoke.yml` runs the full smoke test on manual
-`workflow_dispatch` (optional `base_url` input) and covers the public checks
-plus the authenticated login -> `/api/auth/me` -> `/api/dashboard/summary` ->
-logout flow when the repository secrets `SMOKE_EMAIL` and `SMOKE_PASSWORD` are
-set. Without those secrets it still runs the public checks and reports the
-authenticated flow as skipped. The dedicated smoke-test account is a normal
-non-admin user created through the production registration endpoint; its
-credentials are stored outside the repository and configured as the repository
-secrets `SMOKE_EMAIL` and `SMOKE_PASSWORD`, never in repository files. The
-workflow uses the same `scripts/ops/smoke-test.mjs` script documented below.
-Both secrets are configured for the dedicated non-admin smoke account, and the
-authenticated production smoke run on 2026-12-17 passed 10/10 checks.
+`workflow_dispatch` (optional `base_url` input) and daily at 06:00 UTC, and
+covers the public checks plus the authenticated login -> `/api/auth/me` ->
+`/api/dashboard/summary` -> logout flow when the repository secrets
+`SMOKE_EMAIL` and `SMOKE_PASSWORD` are set. Without those secrets it still runs
+the public checks and reports the authenticated flow as skipped. The dedicated
+smoke-test account is a normal non-admin user created through the production
+registration endpoint; its credentials are stored outside the repository and
+configured as the repository secrets `SMOKE_EMAIL` and `SMOKE_PASSWORD`, never
+in repository files. The workflow uses the same `scripts/ops/smoke-test.mjs`
+script documented below. Both secrets are configured for the dedicated
+non-admin smoke account, and the authenticated production smoke run on
+2026-12-17 passed 10/10 checks.
 
 ### Smoke Test vs Uptime Check
 

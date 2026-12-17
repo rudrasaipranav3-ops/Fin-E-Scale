@@ -134,6 +134,72 @@ After the dump:
 4. Delete local temporary dumps when no longer needed; never leave them in the
    repository.
 
+### Automated Encrypted Backups (GitHub Actions)
+
+`.github/workflows/backup.yml` runs daily at 03:00 UTC and on manual
+`workflow_dispatch`. It installs the PostgreSQL 18 client, runs
+`node scripts/ops/backup-database.mjs`, and uploads the encrypted dump plus
+manifest as the artifact `production-db-backup-<run_id>` with 30-day retention.
+
+Required repository secrets:
+
+| Secret | Purpose |
+| --- | --- |
+| `PROD_DATABASE_URL` | Production PostgreSQL connection URL; update it whenever the database password is rotated |
+| `BACKUP_ENCRYPTION_KEY` | 32-byte AES-256-GCM key encoded as base64 or 64 hex characters; store in a password manager/secret manager and never in the repository |
+
+While either secret is missing, the workflow logs a notice and skips the
+backup without failing. A skipped run is **not** a successful backup; check the
+run summary and configure both secrets.
+
+`scripts/ops/backup-database.mjs`:
+
+- Parses `DATABASE_URL` into `PG*` environment variables so credentials are not
+  passed on the command line or printed.
+- Runs `pg_dump --format=custom --compress=9 --no-owner --no-privileges
+  --no-password` into a temporary directory outside the repository (the script
+  refuses output paths inside the repository).
+- Validates the dump with `pg_restore --list` and records the TOC entry count
+  and whether the provider `prisma_postgres` extension is present.
+- Encrypts with AES-256-GCM and writes the manifest (sizes, SHA-256 hashes,
+  tool versions, timings, validation counts; no credentials).
+- Deletes the plaintext `.dump` by default; use `--keep-plaintext` only for a
+  local drill and delete it afterwards.
+
+Encrypted file layout:
+
+```text
+magic ("FINESCALE-BACKUP-1\n") || 12-byte IV || 16-byte GCM tag || ciphertext
+```
+
+The magic bytes are authenticated as additional data, so a wrong key or
+modified header/ciphertext fails decryption.
+
+Decrypting for a restore (write outside the repository and delete afterwards):
+
+```powershell
+$env:BACKUP_ENCRYPTION_KEY = "<from-secret-store>"
+node scripts/ops/decrypt-backup.mjs .\sentinel_ai-<stamp>-<release>.dump.enc `
+  --output "$env:TEMP\sentinel_ai-restore.dump"
+Remove-Item Env:BACKUP_ENCRYPTION_KEY
+
+# Verify the decrypted file hash matches manifest.backup.plaintextSha256,
+# then restore using the validation/restore procedure below.
+pg_restore --list "$env:TEMP\sentinel_ai-restore.dump"
+Remove-Item "$env:TEMP\sentinel_ai-restore.dump"
+```
+
+Local test evidence (2026-12-17): the backup script encrypted a local
+Sentinel PostgreSQL dump (`184,318` bytes, 140 TOC entries), deleted the
+plaintext, produced a manifest with matching SHA-256 hashes, and
+`decrypt-backup.mjs` recovered a byte-identical dump whose `pg_restore --list`
+succeeded; a wrong key and an output path inside the repository were rejected.
+
+Limitations: GitHub Actions artifact retention is 30 days and is the current
+offsite store. Long-term retention and a dedicated object-storage/S3 adapter
+(with lifecycle rules) remain follow-ups. A scheduled workflow run that skips
+because secrets are missing does not satisfy the backup policy.
+
 ---
 
 ## 3. Restore Validation Queries

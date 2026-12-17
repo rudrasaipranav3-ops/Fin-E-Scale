@@ -432,21 +432,34 @@ Fin E-Scale/
 │   │   ├── monitoring.md
 │   │   ├── backup-restore.md
 │   │   ├── restore-drill.md
-│   │   └── rollback-checklist.md
+│   │   ├── rollback-checklist.md
+│   │   ├── incident-response.md
+│   │   ├── performance-baseline.md
+│   │   └── phase-8-checklist.md
 │   └── security/
 │       ├── security-headers.md
-│       └── dependency-triage.md
+│       ├── dependency-triage.md
+│       └── secret-management.md
 │
 ├── scripts/
 │   └── ops/
 │       ├── http.mjs
 │       ├── smoke-test.mjs
-│       └── uptime-check.mjs
+│       ├── uptime-check.mjs
+│       ├── notify-failure.mjs
+│       ├── backup-database.mjs
+│       ├── decrypt-backup.mjs
+│       └── load-test.mjs
 │
 ├── .github/
+│   ├── dependabot.yml
 │   └── workflows/
 │       ├── ci.yml
-│       └── uptime.yml
+│       ├── uptime.yml
+│       ├── smoke.yml
+│       ├── backup.yml
+│       ├── codeql.yml
+│       └── dependency-review.yml
 │
 └── README.md
 ```
@@ -1126,7 +1139,7 @@ The frontend job uploads the public Playwright report and test results whenever 
 
 When dispatched manually with `update_visual_snapshots` enabled, the `frontend` and `fullstack-e2e` jobs skip their normal E2E commands, regenerate the Linux visual baselines with `--update-snapshots`, and upload them as `visual-snapshots-public` and `visual-snapshots-fullstack` artifacts instead of leaving them in the runner workspace.
 
-### Uptime Monitoring Workflow
+### Operations Workflows
 
 `.github/workflows/uptime.yml` runs every 15 minutes and on manual
 `workflow_dispatch`. It executes `node scripts/ops/uptime-check.mjs` to verify
@@ -1145,12 +1158,32 @@ selected with `ALERT_WEBHOOK_FORMAT`). Without `ALERT_WEBHOOK_URL` the step logs
 a skip message and makes no network request. See
 `docs/operations/monitoring.md` for setup, payload formats, and alerting notes.
 
-`.github/workflows/smoke.yml` provides a manual production smoke workflow
-(`workflow_dispatch`) using the same `scripts/ops/smoke-test.mjs` script. When
-the `SMOKE_EMAIL` and `SMOKE_PASSWORD` repository secrets are configured, it
-runs the public checks plus the authenticated
+`.github/workflows/smoke.yml` runs on manual `workflow_dispatch` and daily at
+06:00 UTC. It uses the same `scripts/ops/smoke-test.mjs` script. When the
+`SMOKE_EMAIL` and `SMOKE_PASSWORD` repository secrets are configured, it runs
+the public checks plus the authenticated
 `login -> /api/auth/me -> /api/dashboard/summary -> logout` flow against the
 dedicated non-admin smoke-test account.
+
+`.github/workflows/backup.yml` runs daily at 03:00 UTC and on manual
+`workflow_dispatch`. It installs the PostgreSQL 18 client, creates an encrypted
+AES-256-GCM custom-format logical backup with `scripts/ops/backup-database.mjs`,
+validates the dump, and uploads the encrypted file plus checksum manifest as a
+30-day artifact. It requires the repository secrets `PROD_DATABASE_URL` and
+`BACKUP_ENCRYPTION_KEY`; without them it skips with a notice. Decrypt with
+`scripts/ops/decrypt-backup.mjs` and follow
+`docs/operations/backup-restore.md`.
+
+Security automation:
+
+- `.github/dependabot.yml` checks npm (`frontend`, `backend`), pip
+  (`ml-service`), and GitHub Actions weekly; Dependabot alerts and security
+  updates are enabled on the repository.
+- `.github/workflows/codeql.yml` runs CodeQL `security-extended` analysis for
+  JavaScript/TypeScript and Python on pushes to `main`, pull requests, weekly,
+  and manual dispatch.
+- `.github/workflows/dependency-review.yml` blocks pull requests that
+  introduce high-or-higher severity dependency advisories.
 
 ---
 
@@ -1373,10 +1406,28 @@ Operational tooling and runbooks are versioned with the application:
     health/readiness headers and payloads, and an optional authenticated flow
     (`login -> /api/auth/me -> /api/dashboard/summary -> logout`).
   - `scripts/ops/http.mjs`: shared fetch/timeout/reporting helpers.
+  - `scripts/ops/backup-database.mjs`: `pg_dump` custom-format dump, validation
+    with `pg_restore --list`, AES-256-GCM encryption, checksum manifest, and
+    plaintext cleanup; used by `.github/workflows/backup.yml` (requires
+    `DATABASE_URL` and `BACKUP_ENCRYPTION_KEY`).
+  - `scripts/ops/decrypt-backup.mjs`: decrypts a backup produced by
+    `backup-database.mjs` for verification or restore.
+  - `scripts/ops/load-test.mjs`: short, read-only load baseline against `/`,
+    `/api/health`, and `/api/ready` (keep concurrency low against production).
 - **Backup and restore** — `docs/operations/backup-restore.md` documents the
   retention policy, `pg_dump` custom-format backups, validation SQL, scratch
-  database drill procedure, Prisma Postgres provider notes, and production
-  restore/cutover steps.
+  database drill procedure, Prisma Postgres provider notes, automated encrypted
+  backup workflow (`.github/workflows/backup.yml`, daily at 03:00 UTC), and
+  production restore/cutover steps.
+- **Incident response** — `docs/operations/incident-response.md` covers severity
+  levels, first-15-minutes triage, deployment/database/ML/credential-exposure
+  playbooks, and post-incident follow-ups.
+- **Performance baseline** — `docs/operations/performance-baseline.md` records
+  the latest read-only production latency/error baseline and how to reproduce
+  it with `scripts/ops/load-test.mjs`.
+- **Phase 8 checklist** — `docs/operations/phase-8-checklist.md` tracks platform
+  security and operations completion, blocked external follow-ups, and exit
+  criteria.
 - **Restore drill log** — `docs/operations/restore-drill.md` records the
   executed 2026-12-17 local PostgreSQL 18.4 drill and the production Prisma
   Postgres logical drill: 17 public tables, 11 applied Prisma migrations, 32
@@ -1562,6 +1613,9 @@ ML service (`cd ml-service`):
 - [ ] `.github/workflows/uptime.yml` is active and passing on the production alias
 - [ ] `UPTIME_BASE_URL` is configured (or the production default is acceptable) and `ALERT_WEBHOOK_URL` is set if webhook alerting is desired
 - [ ] `.github/workflows/smoke.yml` passes with the dedicated `SMOKE_EMAIL`/`SMOKE_PASSWORD` secrets
+- [ ] `PROD_DATABASE_URL` and `BACKUP_ENCRYPTION_KEY` repository secrets are configured and a manual `.github/workflows/backup.yml` run uploads an encrypted backup + manifest that decrypts and validates
+- [ ] Dependabot alerts, Dependabot security updates, CodeQL, and dependency review are active; open CodeQL/Dependabot alerts are triaged
+- [ ] Any exposed credentials have been rotated per `docs/security/secret-management.md`
 
 ---
 
@@ -1644,12 +1698,21 @@ Backup and Restore Runbook     ✓
 Restore Drill (PostgreSQL)     ✓
 Production Restore Drill       ✓
 Rollback Checklist             ✓
+Incident Response Runbook      ✓
+Performance Load Baseline      ✓
+Encrypted Backup Automation    ✓
+Dependabot + Security Updates  ✓
+CodeQL Static Analysis         ✓
+Dependency Review Workflow     ✓
+Tracked `.env` Removed         ✓
 Full-Stack CI                  ✓
 Production Build Validation   ✓
 Source Cleanup                 ✓
 ```
 
-The V4.1 forecasting pipeline and current dashboard implementation remain frozen for demonstration and project submission. Phase 7 production hardening adds optional Sentry error tracking with opt-in source map upload wiring, release tagging, scheduled uptime monitoring with optional failure webhooks, a production smoke test and manual workflow (verified including the authenticated flow against production with a dedicated non-admin account), reviewed security headers/CSP, dependency triage, backup/restore runbooks with executed local and production logical restore drills, and a rollback checklist. Sentry DSN/token configuration, alert webhook configuration, and provider PITR verification remain operational follow-ups requiring external credentials or console access.
+The V4.1 forecasting pipeline and current dashboard implementation remain frozen for demonstration and project submission. Phase 7 production hardening added optional Sentry error tracking with opt-in source map upload wiring, release tagging, scheduled uptime monitoring with optional failure webhooks, a production smoke test and manual workflow (verified including the authenticated flow against production with a dedicated non-admin account), reviewed security headers/CSP, dependency triage, backup/restore runbooks with executed local and production logical restore drills, and a rollback checklist. Sentry DSN/token configuration, alert webhook configuration, and provider PITR verification remain operational follow-ups requiring external credentials or console access.
+
+Phase 8 continues production operations and platform security: the tracked root `.env` was removed from the public repository (credential rotation is still required and documented in `docs/security/secret-management.md`), daily authenticated smoke checks and an automated encrypted logical backup workflow were added, Dependabot alerts/security updates plus Dependabot version updates, CodeQL analysis, and dependency review were enabled, and incident-response, secret-management, performance-baseline, and Phase 8 checklist documentation were added. The deferred Prisma 7 upgrade is tracked as a separate increment in `docs/security/dependency-triage.md` and `docs/operations/phase-8-checklist.md`.
 
 ---
 

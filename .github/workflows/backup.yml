@@ -1,0 +1,93 @@
+name: Production backup
+
+on:
+  schedule:
+    # Daily encrypted logical backup at 03:00 UTC.
+    - cron: "0 3 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: production-backup
+  cancel-in-progress: false
+
+jobs:
+  backup:
+    name: Encrypted logical backup
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    env:
+      # Secrets cannot be referenced directly in step `if` conditionals; project
+      # whether both backup secrets are configured into a non-secret flag.
+      HAS_BACKUP_CONFIG: ${{ secrets.PROD_DATABASE_URL != '' && secrets.BACKUP_ENCRYPTION_KEY != '' }}
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Use Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Check backup configuration
+        run: |
+          if [ "$HAS_BACKUP_CONFIG" != "true" ]; then
+            echo "::notice title=Backup skipped::Set repository secrets PROD_DATABASE_URL and BACKUP_ENCRYPTION_KEY to enable encrypted production backups."
+            {
+              echo "### Production backup skipped"
+              echo ""
+              echo "Configure repository secrets \`PROD_DATABASE_URL\` and \`BACKUP_ENCRYPTION_KEY\` to enable daily encrypted logical backups."
+            } >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      # Production runs PostgreSQL 17 (Prisma Postgres); install the
+      # PostgreSQL 18 client so pg_dump/pg_restore are equal-or-newer than the
+      # server major version.
+      - name: Install PostgreSQL 18 client
+        if: env.HAS_BACKUP_CONFIG == 'true'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y curl ca-certificates
+          sudo install -d /usr/share/postgresql-common/pgdg
+          sudo curl -fsSL https://www.postgresql.org/media/keys/ACCC4CF8.asc \
+            -o /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc
+          . /etc/os-release
+          echo "deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc] https://apt.postgresql.org/pub/repos/apt ${VERSION_CODENAME}-pgdg main" \
+            | sudo tee /etc/apt/sources.list.d/pgdg.list
+          sudo apt-get update
+          sudo apt-get install -y postgresql-client-18
+
+      - name: Create encrypted backup
+        if: env.HAS_BACKUP_CONFIG == 'true'
+        run: |
+          mkdir -p "$RUNNER_TEMP/db-backup"
+          node scripts/ops/backup-database.mjs --output-dir "$RUNNER_TEMP/db-backup" --json \
+            | tee "$RUNNER_TEMP/backup-summary.json"
+        env:
+          DATABASE_URL: ${{ secrets.PROD_DATABASE_URL }}
+          BACKUP_ENCRYPTION_KEY: ${{ secrets.BACKUP_ENCRYPTION_KEY }}
+          APP_RELEASE: ${{ github.sha }}
+          PG_DUMP: /usr/lib/postgresql/18/bin/pg_dump
+          PG_RESTORE: /usr/lib/postgresql/18/bin/pg_restore
+
+      - name: Upload encrypted backup artifact
+        if: env.HAS_BACKUP_CONFIG == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: production-db-backup-${{ github.run_id }}
+          path: ${{ runner.temp }}/db-backup/*
+          retention-days: 30
+          if-no-files-found: error
+
+      - name: Write backup summary
+        if: env.HAS_BACKUP_CONFIG == 'true'
+        run: |
+          cat "$RUNNER_TEMP/backup-summary.json" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Remove temporary backup files
+        if: always()
+        run: rm -rf "$RUNNER_TEMP/db-backup" "$RUNNER_TEMP/backup-summary.json"
