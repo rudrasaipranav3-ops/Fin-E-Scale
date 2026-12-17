@@ -1,8 +1,8 @@
 ﻿import "dotenv/config";
 import bcrypt from "bcryptjs";
-import { PrismaClient } from "@prisma/client";
+import { createPrismaClient } from "../../src/lib/prisma-client.js";
 
-const prisma = new PrismaClient();
+const prisma = createPrismaClient();
 
 const USER_ID = "cmsbi0qat0000l8kse16ou29u";
 const EMAIL = "test@example.com";

@@ -3,7 +3,7 @@ import "dotenv/config";
 import { pathToFileURL } from "node:url";
 
 import bcrypt from "bcryptjs";
-import { PrismaClient } from "@prisma/client";
+import { createPrismaClient } from "../src/lib/prisma-client.js";
 
 /*
  * Deterministic account and fixture data used by the authenticated backend
@@ -708,7 +708,7 @@ const isDirectRun =
   pathToFileURL(process.argv[1]).href === import.meta.url;
 
 if (isDirectRun) {
-  const prisma = new PrismaClient();
+  const prisma = createPrismaClient();
 
   try {
     const summary = await seedE2EData(prisma);

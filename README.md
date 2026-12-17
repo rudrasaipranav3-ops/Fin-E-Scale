@@ -662,6 +662,10 @@ The exact schema is maintained in:
 backend/prisma/schema.prisma
 ```
 
+Prisma ORM 7 connects at runtime through the `@prisma/adapter-pg` driver
+adapter (`backend/src/lib/prisma-client.js`) using `DATABASE_URL`. CLI
+commands read the datasource URL from `backend/prisma.config.ts`.
+
 ---
 
 # API Overview
@@ -1106,6 +1110,7 @@ frontend
 
 backend
   npm ci
+  npm audit --audit-level=high
   npx prisma migrate deploy
   npm test          (against a disposable PostgreSQL 16 service)
 
@@ -1130,10 +1135,11 @@ ml
   python -m pytest tests -q
 ```
 
-The backend audit is intentionally reviewed manually: four high advisories in
-the Prisma CLI/config chain are documented and deferred to a separate Prisma 7
-upgrade in `docs/security/dependency-triage.md`. The frontend and ML audits
-run clean and fail CI on regressions.
+All three surfaces have clean audit gates in CI: frontend and backend fail on
+high/critical npm advisories, and the ML job fails on `pip-audit` findings.
+The backend was upgraded from Prisma 6 to Prisma 7 in a dedicated increment to
+resolve the previously deferred Prisma CLI/config advisory chain; details and
+verification evidence are in `docs/security/dependency-triage.md`.
 
 The frontend job uploads the public Playwright report and test results whenever the end-to-end tests fail. The full-stack job uploads its own report and results (including traces on retry) when the authenticated suite fails. The Lighthouse job uploads its HTML/JSON reports from `frontend/.lighthouseci/reports` on every run.
 
@@ -1332,6 +1338,7 @@ The backend applies:
 - A CORS allow-list covering the production frontend and scoped Vercel preview URLs
 - Rate limits on the whole API and stricter limits on authentication endpoints
 - Structured JSON request and error logs with cookies, authorization headers, and Set-Cookie headers redacted, plus a `release` base field
+- Prisma ORM 7 with the `@prisma/adapter-pg` PostgreSQL driver adapter in `backend/src/lib/prisma-client.js` (bounded pool, explicit connection/idle timeouts); CLI datasource URL comes from `backend/prisma.config.ts`
 - Centralized error handling, including Prisma `P2002`/`P2025`, invalid JSON, and oversized uploads
 - Graceful shutdown that drains HTTP connections before disconnecting Prisma and flushes Sentry
 - `/api/health` for liveness + PostgreSQL and `/api/ready` for PostgreSQL + ML readiness, both exposing `release`
@@ -1348,8 +1355,8 @@ The frontend applies (`frontend/next.config.ts`):
 - Privacy-focused Sentry `dataCollection` settings that disable user info, cookies, headers, bodies, query params, stack frame variables, and similar context
 
 Security review details and the header matrix live in
-`docs/security/security-headers.md`; dependency audit results and the deferred
-Prisma CLI advisories live in `docs/security/dependency-triage.md`; secret
+`docs/security/security-headers.md`; dependency audit results and the completed
+Prisma 7 upgrade live in `docs/security/dependency-triage.md`; secret
 handling and rotation live in `docs/security/secret-management.md`.
 
 Optional backend environment variables:
@@ -1576,7 +1583,7 @@ Backend (`cd backend`):
 
 - [ ] `npx prisma migrate deploy` applies cleanly
 - [ ] `npm test` passes against the target database
-- [ ] `npm audit` reviewed against `docs/security/dependency-triage.md` (only the documented Prisma CLI/config chain remains)
+- [ ] `npm audit --audit-level=high` reports zero vulnerabilities
 
 ML service (`cd ml-service`):
 
@@ -1670,6 +1677,7 @@ Risk Alerts                    ✓
 Notifications                  ✓
 Notification Deduplication     ✓
 PostgreSQL Integration         ✓
+Prisma ORM 7 Upgrade           ✓
 Backend Health Validation      ✓
 Responsive UI Validation       ✓
 TypeScript Validation          ✓
@@ -1712,7 +1720,7 @@ Source Cleanup                 ✓
 
 The V4.1 forecasting pipeline and current dashboard implementation remain frozen for demonstration and project submission. Phase 7 production hardening added optional Sentry error tracking with opt-in source map upload wiring, release tagging, scheduled uptime monitoring with optional failure webhooks, a production smoke test and manual workflow (verified including the authenticated flow against production with a dedicated non-admin account), reviewed security headers/CSP, dependency triage, backup/restore runbooks with executed local and production logical restore drills, and a rollback checklist. Sentry DSN/token configuration, alert webhook configuration, and provider PITR verification remain operational follow-ups requiring external credentials or console access.
 
-Phase 8 continues production operations and platform security: the tracked root `.env` was removed from the public repository (credential rotation is still required and documented in `docs/security/secret-management.md`), daily authenticated smoke checks and an automated encrypted logical backup workflow were added, Dependabot alerts/security updates plus Dependabot version updates, CodeQL analysis, and dependency review were enabled, and incident-response, secret-management, performance-baseline, and Phase 8 checklist documentation were added. The deferred Prisma 7 upgrade is tracked as a separate increment in `docs/security/dependency-triage.md` and `docs/operations/phase-8-checklist.md`.
+Phase 8 continues production operations and platform security: the tracked root `.env` was removed from the public repository (credential rotation is still required and documented in `docs/security/secret-management.md`), daily authenticated smoke checks and an automated encrypted logical backup workflow were added, Dependabot alerts/security updates plus Dependabot version updates, CodeQL analysis, and dependency review were enabled, and incident-response, secret-management, performance-baseline, and Phase 8 checklist documentation were added. The Prisma 7 upgrade (`prisma`/`@prisma/client`/`@prisma/adapter-pg` `7.10.1`) resolved the previously deferred CLI/config advisory chain, added a driver-adapter client factory, and enabled the backend `npm audit --audit-level=high` CI gate; details are tracked in `docs/security/dependency-triage.md` and `docs/operations/phase-8-checklist.md`.
 
 ---
 
