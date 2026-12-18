@@ -1355,7 +1355,7 @@ The backend applies:
 - In-memory CSV uploads with linearly sanitized filenames; request data is never used as a filesystem path
 - Centralized error handling, including Prisma `P2002`/`P2025`, invalid JSON, and oversized uploads
 - Graceful shutdown that drains HTTP connections before disconnecting Prisma and flushes Sentry
-- `/api/health` for liveness + PostgreSQL and `/api/ready` for PostgreSQL + ML readiness, both exposing `release`
+- `/api/health` for liveness + PostgreSQL and `/api/ready` for PostgreSQL + ML readiness, both exposing `release`; readiness retries the ML health probe within a bounded budget to tolerate slow ML cold starts, and the ops smoke/uptime scripts default to a 15s per-request timeout
 - Optional Sentry error tracking for 5xx API errors and process-level uncaught exceptions/rejections (disabled when `SENTRY_DSN` is unset)
 
 The frontend applies (`frontend/next.config.ts`):

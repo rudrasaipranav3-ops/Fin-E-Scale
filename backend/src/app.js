@@ -10,6 +10,7 @@ import analyticsRoutes from "./routes/analytics.routes.js";
 import prisma from "./lib/prisma.js";
 import logger from "./lib/logger.js";
 import { getRelease } from "./lib/release.js";
+import { checkMlReadiness } from "./lib/ml-readiness.js";
 import { captureException } from "./lib/error-tracking.js";
 import notificationRoutes from "./routes/notification.routes.js";
 import authRoutes from "./routes/auth.routes.js";
@@ -37,11 +38,11 @@ const ML_SERVICE_URL =
   process.env.ML_SERVICE_URL || "http://127.0.0.1:8000";
 
 /*
- * The ML service is a separate serverless deployment that can cold-start
- * slowly. Keep a generous readiness timeout so a cold start does not produce
- * a false NOT_READY result for uptime/smoke monitoring.
+ * The ML service is a separate serverless deployment that cold-starts slowly.
+ * ML readiness retries within a bounded budget so a cold start does not produce
+ * a false NOT_READY result for uptime/smoke monitoring; see
+ * lib/ml-readiness.js.
  */
-const ML_READINESS_TIMEOUT_MS = 5000;
 
 /* =========================================================
    SECURITY HEADERS
@@ -356,20 +357,20 @@ app.get("/api/ready", async (req, res) => {
   }
 
   try {
-    const controller = new AbortController();
-    const timeout = setTimeout(
-      () => controller.abort(),
-      ML_READINESS_TIMEOUT_MS
-    );
+    const mlReadiness = await checkMlReadiness({
+      mlServiceUrl: ML_SERVICE_URL,
+    });
 
-    try {
-      const response = await fetch(`${ML_SERVICE_URL}/health`, {
-        signal: controller.signal,
-      });
+    checks.mlService = mlReadiness.ready;
 
-      checks.mlService = response.ok;
-    } finally {
-      clearTimeout(timeout);
+    if (!mlReadiness.ready) {
+      logger.warn(
+        {
+          err: mlReadiness.error,
+          attempts: mlReadiness.attempts,
+        },
+        "Readiness ML service check failed"
+      );
     }
   } catch (error) {
     logger.warn({ err: error }, "Readiness ML service check failed");

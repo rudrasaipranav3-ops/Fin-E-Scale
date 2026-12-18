@@ -228,17 +228,18 @@ Verification after configuring the build variables in Vercel:
 `*/15 * * * *`) and can be triggered manually with `workflow_dispatch`. It runs
 `node scripts/ops/uptime-check.mjs` on Node 22 with no npm dependencies.
 
-Scheduled-dispatch status (2026-12-17): `uptime.yml`, `smoke.yml`, and
-`backup.yml` are active on `main`, and manual `workflow_dispatch` runs pass.
-However, GitHub Actions has not generated any `event=schedule` runs for these
-workflows despite active workflow state, pushes to `main`, disable/enable of
-each workflow, and several cron slots passing (verified through 08:25 UTC).
-This matches community reports of delayed or missing scheduled dispatches since
-late August 2026 while GitHub's status page reports Actions operational. Until
-GitHub emits scheduled runs, trigger the workflows manually after deployments or
-configure an external scheduler to invoke the `workflow_dispatch` API. Check
-`GET /repos/rudrasaipranav3-ops/Fin-E-Scale/actions/runs?event=schedule`
-periodically; no repository-side change is pending.
+Scheduled-dispatch status (2026-12-18): GitHub began emitting `event=schedule`
+runs on 2026-12-17 after the workflows were re-enabled, but dispatch timing is
+heavily delayed (the `*/15` uptime cron fired roughly every 3-7 hours; the 06:00
+UTC smoke run landed at 12:00 UTC on 2026-12-18; the 03:00 UTC encrypted backup
+landed at 09:08 UTC and succeeded). The first scheduled uptime and smoke runs
+failed only on `/api/ready` (`503`, `mlService: false`) because the internal ML
+service exceeded the previous single 5 second readiness timeout during a cold
+start; `/api/ready` now retries the ML health probe within a bounded total
+budget (see Health Endpoint Contracts). Keep triggering manual
+`workflow_dispatch` runs after deployments, and monitor
+`GET /repos/rudrasaipranav3-ops/Fin-E-Scale/actions/runs?event=schedule` while
+GitHub scheduler timing remains delayed.
 
 Checks performed:
 
@@ -377,8 +378,10 @@ Runs `SELECT 1` against PostgreSQL.
 
 ### `GET /api/ready` (readiness)
 
-Checks PostgreSQL and calls `${ML_SERVICE_URL}/health` with a 5 second timeout
-(the ML service can cold-start slowly as a separate serverless deployment).
+Checks PostgreSQL and calls `${ML_SERVICE_URL}/health`, retrying up to 2 attempts
+with a 5 second per-attempt timeout inside an 8.5 second total budget so a slow
+ML cold start does not produce a transient `mlService: false` readiness failure.
+The ops smoke/uptime scripts default to a 15 second per-request timeout.
 
 - `200`: `success: true`, `status: "READY"`, `checks: { database: true, mlService: true }`, `environment`, `release`, `timestamp`
 - `503`: `success: false`, `status: "NOT_READY"`, `checks` shows which dependency

@@ -98,9 +98,13 @@ sharing.
 1. Confirm `/api/ready` response and timing.
 2. Check the ML Vercel service deployment/health and the `ML_SERVICE_URL`
    service binding.
-3. Remember transient readiness failures can occur briefly during a Vercel
+3. Readiness retries the ML health probe within a bounded budget, so a single
+   cold-start timeout should not page. If `mlService: false` persists across
+   retries, check the ML Vercel service deployment/health and the
+   `ML_SERVICE_URL` service binding.
+4. Remember transient readiness failures can also occur briefly during a Vercel
    rollout; confirm against the current release before escalating.
-4. Roll back the ML or frontend/backend deployment if correlated with a release.
+5. Roll back the ML or frontend/backend deployment if correlated with a release.
 
 ### D. Suspected secret or PII exposure
 

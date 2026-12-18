@@ -20,7 +20,7 @@ Options:
   --base-url <url>   Deployment to check (default: UPTIME_BASE_URL or
                      https://fin-e-scale.vercel.app)
   --ml-url <url>     Optional direct ML service URL to probe at /health
-  --timeout <ms>     Per-request timeout in milliseconds (default: 10000)
+  --timeout <ms>     Per-request timeout in milliseconds (default: 15000)
   --json             Print machine-readable JSON instead of a report
   --help             Show this help
 

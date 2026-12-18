@@ -20,6 +20,7 @@ const { E2E_USER, deleteE2EData, seedE2EData } = await import(
 const { createSafeFileName } = await import(
   "../src/middleware/upload.middleware.js"
 );
+const { checkMlReadiness } = await import("../src/lib/ml-readiness.js");
 
 after(async () => {
   await deleteE2EData(prisma);
@@ -156,6 +157,83 @@ describe("health and readiness", () => {
     assert.equal(typeof response.body.checks.mlService, "boolean");
     assert.equal(response.body.success, response.status === 200);
     assert.equal(response.body.release, "test-release");
+  });
+});
+
+describe("ML readiness cold-start handling", () => {
+  it("retries after a failed first attempt", async () => {
+    let calls = 0;
+    const result = await checkMlReadiness({
+      mlServiceUrl: "http://ml.test",
+      attemptTimeoutMs: 100,
+      totalBudgetMs: 500,
+      fetchImpl: async () => {
+        calls += 1;
+
+        if (calls === 1) {
+          return new Response("not ready", { status: 503 });
+        }
+
+        return new Response("{}", { status: 200 });
+      },
+    });
+
+    assert.equal(result.ready, true);
+    assert.equal(result.attempts, 2);
+    assert.equal(calls, 2);
+  });
+
+  it("times out a cold attempt and succeeds on retry within the budget", async () => {
+    let calls = 0;
+    const result = await checkMlReadiness({
+      mlServiceUrl: "http://ml.test",
+      attemptTimeoutMs: 25,
+      totalBudgetMs: 500,
+      fetchImpl: async (_url, { signal }) => {
+        calls += 1;
+
+        if (calls === 1) {
+          return new Promise((_resolve, reject) => {
+            signal.addEventListener(
+              "abort",
+              () => reject(new Error("attempt timed out")),
+              { once: true }
+            );
+          });
+        }
+
+        return new Response("{}", { status: 200 });
+      },
+    });
+
+    assert.equal(result.ready, true);
+    assert.equal(result.attempts, 2);
+    assert.equal(calls, 2);
+  });
+
+  it("reports not ready after exhausting attempts", async () => {
+    let calls = 0;
+    const result = await checkMlReadiness({
+      mlServiceUrl: "http://ml.test",
+      attemptTimeoutMs: 20,
+      totalBudgetMs: 60,
+      fetchImpl: async (_url, { signal }) => {
+        calls += 1;
+
+        return new Promise((_resolve, reject) => {
+          signal.addEventListener(
+            "abort",
+            () => reject(new Error("attempt timed out")),
+            { once: true }
+          );
+        });
+      },
+    });
+
+    assert.equal(result.ready, false);
+    assert.equal(result.attempts, 2);
+    assert.equal(calls, 2);
+    assert.ok(result.error);
   });
 });
 
