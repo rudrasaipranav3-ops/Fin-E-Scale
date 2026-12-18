@@ -5,10 +5,6 @@ from app.schemas.segmentation import (
     SegmentationResponse,
 )
 
-from app.services.segmentation_service import (
-    run_segmentation,
-)
-
 
 router = APIRouter(
     prefix="/segmentation",
@@ -23,6 +19,10 @@ router = APIRouter(
 def segment_customers(
     request: SegmentationRequest,
 ):
+    # Import the heavy clustering stack lazily so /health cold starts do not
+    # wait for pandas, numpy, and scikit-learn to load.
+    from app.services.segmentation_service import run_segmentation
+
     try:
         customers = [
             customer.model_dump()

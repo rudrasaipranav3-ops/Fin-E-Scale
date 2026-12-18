@@ -5,10 +5,6 @@ from app.schemas.forecast import (
     ForecastResponse,
 )
 
-from app.services.forecast_service import (
-    generate_sales_forecast,
-)
-
 
 router = APIRouter(
     prefix="/api/ml/forecast",
@@ -23,6 +19,10 @@ router = APIRouter(
 def predict_sales_forecast(
     request: ForecastRequest,
 ):
+    # Import the heavy forecasting stack lazily so /health cold starts do not
+    # wait for pandas and numpy to load.
+    from app.services.forecast_service import generate_sales_forecast
+
     try:
         result = generate_sales_forecast(
             request.history,

@@ -1,9 +1,33 @@
+import subprocess
+import sys
+from pathlib import Path
+
 from fastapi.testclient import TestClient
 
 from app.main import app
 
 
 client = TestClient(app)
+
+
+def test_app_import_does_not_load_heavy_ml_libraries():
+    project_root = Path(__file__).resolve().parents[1]
+    code = (
+        "import sys\n"
+        "import app.main\n"
+        "loaded = [name for name in ('numpy', 'pandas', 'sklearn') "
+        "if name in sys.modules]\n"
+        "assert not loaded, f'heavy ML modules imported at startup: {loaded}'\n"
+    )
+    result = subprocess.run(
+        [sys.executable, "-c", code],
+        cwd=project_root,
+        capture_output=True,
+        text=True,
+        timeout=60,
+    )
+
+    assert result.returncode == 0, result.stderr
 
 
 def test_health_check():
