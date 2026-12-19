@@ -42,19 +42,20 @@ Related documents:
 
 ---
 
-## 9C. Release Verification (fill after push)
+## 9C. Release Verification (2026-12-19)
 
 | Check | Result |
 | --- | --- |
-| Commit pushed to `main` | Pending |
-| GitHub Actions CI (`frontend`, `backend`, `full-stack-e2e`, `lighthouse`, `ml`) | Pending |
-| CodeQL status | Pending |
-| Vercel production release (`X-Release`) | Pending |
-| Production `/api/health` and `/api/ready` | Pending |
-| Production manual smoke workflow | Pending |
-| Production manual uptime workflow | Pending |
-| Open CodeQL / Dependabot alerts and open PRs | Pending |
-| Working tree clean except untouched `recommendation-log.json` | Pending |
+| Commit pushed to `main` | Done — implementation commit `a82be5d` (`feat: add Phase 9 RBAC and admin user controls`); this evidence update is a follow-up docs commit |
+| GitHub Actions CI (`frontend`, `backend`, `full-stack-e2e`, `lighthouse`, `ml`) | Success — run `50455759684`, 5/5 jobs green |
+| CodeQL status | Success — run `50455759676` (`javascript-typescript` and `python`) |
+| Vercel production release (`X-Release`) | `a82be5d84f8928d7d40877fd373fcde98233803a` on frontend `X-Release`, `/api/health`, and `/api/ready` |
+| Production `/api/health` and `/api/ready` | `/api/health` 200 (`status=OK`, PostgreSQL connected); `/api/ready` 200 (`status=READY`, database + ML true); unauthenticated `/api/admin/users` returned `401` |
+| Production manual smoke workflow | Success — run `50456091971` on `a82be5d` |
+| Production manual uptime workflow | Success — run `50456094312` on `a82be5d` |
+| Open CodeQL / Dependabot alerts and open PRs | 0 CodeQL alerts, 0 Dependabot alerts, 0 open PRs |
+| Scheduled workflow recheck | Latest scheduled uptime success `50433247074` on `afb0f04`; latest scheduled smoke run failed on pre-fix `30a53e3`; no scheduled run yet on `a82be5d` because GitHub cron dispatch remains delayed/sparse; manual dispatches pass |
+| Working tree clean except untouched `recommendation-log.json` | Confirmed before the evidence commit; `recommendation-log.json` remains untracked and untouched |
 
 ---
 
