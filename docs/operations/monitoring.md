@@ -228,7 +228,7 @@ Verification after configuring the build variables in Vercel:
 `*/15 * * * *`) and can be triggered manually with `workflow_dispatch`. It runs
 `node scripts/ops/uptime-check.mjs` on Node 22 with no npm dependencies.
 
-Scheduled-dispatch status (2026-12-18): GitHub began emitting `event=schedule`
+Scheduled-dispatch status (2026-12-19): GitHub began emitting `event=schedule`
 runs on 2026-12-17 after the workflows were re-enabled, but dispatch timing is
 heavily delayed (the `*/15` uptime cron fired roughly every 3-7 hours; the 06:00
 UTC smoke run landed at 12:00 UTC on 2026-12-18; the 03:00 UTC encrypted backup
@@ -238,11 +238,15 @@ service exceeded the single 5 second readiness timeout during a cold start.
 Readiness now retries the ML health probe within a bounded budget, and the ML
 forecast/segmentation handlers lazy-load pandas/numpy/scikit-learn so `/health`
 cold starts no longer import the heavy ML stack (local app import dropped from
-~4.6 s to ~0.9 s; see Health Endpoint Contracts). Production cold starts can
-still exceed the initial 8.5 second retry budget, so the readiness budget is now
-3 attempts of up to 10 seconds inside 25 seconds, backed by a 35 second backend
-function `maxDuration`; the ops scripts wait up to 40 seconds per request. Keep triggering manual
-`workflow_dispatch` runs after deployments, and monitor
+~4.6 s to ~0.9 s; see Health Endpoint Contracts). The initial 8.5 second retry
+budget still timed out on some cold starts, so the readiness budget is now 3
+attempts of up to 10 seconds inside 25 seconds, backed by a 35 second backend
+function `maxDuration`; the ops scripts wait up to 40 seconds per request. On
+2026-12-19, a cold `/api/ready` probe after more than an hour idle returned HTTP
+200 in 7.4 seconds on `d8f6c27`, and manual production smoke (10/10) and uptime
+(3/3) dispatches passed. Scheduled re-runs remain subject to GitHub's delayed
+dispatcher; keep triggering manual `workflow_dispatch` runs after deployments,
+and monitor
 `GET /repos/rudrasaipranav3-ops/Fin-E-Scale/actions/runs?event=schedule` while
 GitHub scheduler timing remains delayed.
 
