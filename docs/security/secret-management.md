@@ -59,9 +59,11 @@ Immediate rotation checklist:
       `node scripts/ops/smoke-test.mjs --base-url https://fin-e-scale.vercel.app`.
 - [ ] Confirm the old credential no longer authenticates.
 - [ ] Review GitHub audit logs/secret-scanning alerts for unexpected access.
-- [ ] Decide whether to purge `.env` from git history with `git filter-repo` or
-      BFG, or recreate the repository after rotation. History rewriting is
-      disruptive and requires coordination; rotation is mandatory either way.
+- [x] Decide on git-history purge: **deferred** (2026-12-19). The repository is
+      public and clones, forks, and caches may retain the old `.env`, so history
+      rewriting is not a substitute for rotation. Revisit only after rotation
+      and with maintainer coordination; rotation remains the mandatory
+      mitigation.
 
 The same review confirmed that `backend/.env`, `frontend/.env.local`, and
 `ml-service/.env` were not tracked. Re-run the checks below after any repository

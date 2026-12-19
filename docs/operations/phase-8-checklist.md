@@ -57,3 +57,27 @@ until credentials are provided.
 - [x] Prisma 7 upgrade merged with frontend/backend/fullstack/lighthouse/ml CI
       green, or documented with new evidence
 - [ ] Phase 8A items completed when external credentials are supplied
+
+### Phase 8 closeout (2026-12-19)
+
+All unblocked Phase 8B work is complete on `main`: CI 5/5 and CodeQL pass,
+production `/api/health` and `/api/ready` return 200, manual production smoke
+(10/10) and uptime (3/3) dispatches pass, and there are 0 open
+CodeQL/Dependabot alerts and 0 open PRs. The ML cold-start readiness fix was
+verified with a cold `/api/ready` probe after more than an hour idle (200 in
+7.4 s on `d8f6c27`).
+
+Remaining open items are external/provider-gated or explicitly deferred:
+
+- **Urgent:** rotate the exposed production Prisma Postgres credentials and
+  update Vercel, local, and backup secrets (`docs/security/secret-management.md`).
+- Phase 8A: Sentry DSN/source-map verification, `ALERT_WEBHOOK_URL`, and
+  Prisma Postgres backup/PITR verification require provider credentials or
+  console access.
+- Git-history purge of the removed root `.env`: deferred; rotation is the
+  mandatory mitigation (decision recorded in
+  `docs/security/secret-management.md`).
+- Long-term object-storage backup adapter: deferred until bucket/credentials
+  exist.
+- Scheduled workflow re-runs remain subject to GitHub's delayed dispatcher;
+  manual dispatches and the cold readiness probe pass.
