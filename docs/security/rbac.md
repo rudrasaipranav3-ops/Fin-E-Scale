@@ -1,0 +1,174 @@
+# Role-Based Access Control (RBAC) and Admin Controls
+
+Fin E-Scale uses the existing `User.role` column (a `String` defaulting to
+`"user"` in `backend/prisma/schema.prisma`) to enforce least-privilege access
+to administrative user-management endpoints. No schema migration is required.
+
+Related documents:
+
+- [`../operations/phase-9-checklist.md`](../operations/phase-9-checklist.md) — implementation and verification record
+- [`secret-management.md`](./secret-management.md) — credential handling rules
+- [`../operations/monitoring.md`](../operations/monitoring.md) — production smoke and uptime checks
+- [`../operations/incident-response.md`](../operations/incident-response.md) — incident response runbook
+
+---
+
+## Role Policy
+
+| Role | Intended use | Capabilities |
+| --- | --- | --- |
+| `user` | Default for every self-registered account | Own datasets, dashboard, analytics, notifications, settings, and account security |
+| `admin` | Trusted operator account | Everything a `user` can do, plus `/api/admin/*` user listing, user inspection, role management, and platform summary counts |
+
+Rules enforced by the backend:
+
+- Public registration always creates a `user` account. A `role` value supplied in
+  the registration request body is ignored.
+- Existing user-scoped routes remain scoped to `req.user.id` for both roles;
+  admins do not automatically read other users' datasets, notifications, or
+  settings.
+- `authenticate` loads the current user (including `role`) from PostgreSQL on
+  every request. The `role` claim inside the JWT is informational only and is
+  never used for authorization.
+- Role changes and demotions take effect on the next request without requiring
+  the affected user to log in again because authorization uses the database
+  value, not the token claim.
+- Only the normalized values `user` and `admin` can be assigned through the API
+  or the bootstrap CLI. Unknown values assigned directly in the database grant no
+  admin access (`requireAdmin` denies them with `403`).
+- Responses never include `passwordHash`, password-reset OTP records, or other
+  credentials. Admin queries select only safe profile fields.
+
+---
+
+## Middleware
+
+- `backend/src/middleware/auth.middleware.js` — verifies the `auth_token`
+  HttpOnly cookie, loads the current verified database user, normalizes the
+  role, and attaches `req.user`.
+- `backend/src/middleware/rbac.middleware.js` — `requireRole(...roles)` and
+  `requireAdmin`. Missing authentication returns `401`; an authenticated
+  non-admin returns `403` with `{ "success": false, "message": "Admin access required." }`.
+- `backend/src/lib/roles.js` — single source of truth for role constants,
+  normalization, and validation.
+- `backend/src/services/user-role.service.js` — shared role-change logic used by
+  both the HTTP controller and the operator CLI, including last-admin
+  protection inside a serializable transaction.
+
+---
+
+## Admin API
+
+All routes below are mounted under `/api/admin`, behind `authenticate` and
+`requireAdmin`, and inherit the global API rate limiter, CORS allow-list, and
+CSRF origin checks.
+
+| Method | Path | Purpose |
+| --- | --- | --- |
+| `GET` | `/api/admin/summary` | Aggregate user and record counts (no PII) |
+| `GET` | `/api/admin/users` | Paginated, searchable, role-filterable user list |
+| `GET` | `/api/admin/users/:id` | Single user profile (safe fields only) |
+| `PATCH` | `/api/admin/users/:id/role` | Update a user's role with `{ "role": "user" \| "admin" }` |
+
+`GET /api/admin/users` query parameters:
+
+- `limit` — integer `1`–`100`, default `50`
+- `offset` — non-negative integer, default `0`
+- `search` — case-insensitive substring match on name or email (max 100 chars)
+- `role` — `user` or `admin`
+
+Status codes:
+
+| Status | Meaning |
+| --- | --- |
+| `200` | Success (role PATCH also returns `200` with `"User already has this role."` when unchanged) |
+| `400` | Invalid role/query value, or an admin attempting to change their own role |
+| `401` | No valid/verified session |
+| `403` | Authenticated account does not have the `admin` role |
+| `404` | Target user does not exist |
+| `409` | Last-admin demotion attempted, or a concurrent role-update conflict (`P2034`) |
+
+Role-update safeguards:
+
+- An admin cannot change their own role; another admin must perform the change.
+- Demoting the last remaining admin is refused both in the API and the CLI.
+- Role changes run in a serializable transaction so concurrent demotions cannot
+  remove all admin accounts.
+- Successful changes are logged with structured fields (`action:
+  "admin.user.role_updated"`, actor ID, target ID, previous role, new role,
+  request ID) and never include passwords or tokens.
+
+---
+
+## Admin UI
+
+`frontend/src/app/settings/page.tsx` renders a **User Management** card only
+when the authenticated user's role is `admin`. Admins can review user
+name/email and change roles from the settings page; the admin's own role
+selector is disabled. Standard users do not see the card, and the API still
+enforces authorization if a non-admin calls the endpoint directly.
+
+---
+
+## Bootstrapping and Break-Glass Role Changes
+
+Public registration never creates an admin. The first admin (and any
+break-glass role change) is created by an operator with database access using
+the CLI:
+
+```powershell
+cd backend
+
+# Promote an existing account
+npm run admin:promote -- --email operator@example.com
+
+# Demote an admin (the service refuses to remove the last admin)
+npm run admin:demote -- --email operator@example.com
+
+# Explicit form
+npm run admin:set-role -- --email operator@example.com --role admin
+```
+
+Behavior and safety properties:
+
+- `backend/scripts/set-role.js` reads `DATABASE_URL` from the environment or
+  `backend/.env`; it never prints the URL, password hash, or credentials.
+- Emails are matched case-insensitively; the account must already exist.
+- The CLI shares `updateUserRole` with the API, so it also enforces the
+  last-admin guard and uses the same safe field projection.
+- It prints only the user ID and role transition, which can be recorded as an
+  audit entry.
+- For production, run it from an operator environment that has the current
+  production `DATABASE_URL` configured (for example a temporary shell variable
+  or secret manager injection). Do not paste production connection strings
+  into source files, shell history, docs, or chat.
+
+---
+
+## Tests
+
+- `backend/tests/api.test.js` covers:
+  - `401` for unauthenticated admin requests and `403` for standard users
+  - blocked privilege escalation through registration and role PATCH
+  - forged JWT `role: "admin"` claim ignored in favor of the database role
+  - safe user listing/search/filter/pagination and single-user lookup
+  - admin summary counts
+  - invalid role/query validation, self-change denial, last-admin guard
+    (service and CLI), and immediate promotion/demotion/revocation semantics
+  - bootstrap CLI promote/demote flow
+- `frontend/e2e-fullstack/admin.spec.ts` verifies the admin settings card,
+  role updates, disabled self-role selector, and that standard users do not see
+  admin controls.
+
+---
+
+## Limitations and Follow-Ups
+
+- Role assignment is application-enforced against the existing string column;
+  no database constraint or enum migration was added to preserve deployment
+  compatibility.
+- There is no self-service admin request flow, audit-log UI, or user deletion
+  endpoint. Use the CLI and structured application logs for bootstrap and audit
+  review.
+- Account verification/suspension is unchanged; `isVerified` remains the
+  existing authentication gate.

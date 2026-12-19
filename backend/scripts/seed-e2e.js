@@ -21,6 +21,13 @@ export const E2E_USER = {
   password: "E2ePassword!2345",
 };
 
+export const E2E_ADMIN = {
+  id: "e2e-admin",
+  name: "E2E Admin",
+  email: "e2e-admin@fin-e-scale.test",
+  password: "E2eAdminPassword!2345",
+};
+
 const DATASET_ID = "e2e-dataset";
 
 const CUSTOMER_IDS = {
@@ -482,7 +489,9 @@ const NOTIFICATIONS = [
 export async function deleteE2EData(prisma) {
   await prisma.user.deleteMany({
     where: {
-      email: E2E_USER.email,
+      email: {
+        in: [E2E_USER.email, E2E_ADMIN.email],
+      },
     },
   });
 }
@@ -490,7 +499,10 @@ export async function deleteE2EData(prisma) {
 export async function seedE2EData(prisma) {
   await deleteE2EData(prisma);
 
-  const passwordHash = await bcrypt.hash(E2E_USER.password, 10);
+  const [passwordHash, adminPasswordHash] = await Promise.all([
+    bcrypt.hash(E2E_USER.password, 10),
+    bcrypt.hash(E2E_ADMIN.password, 10),
+  ]);
 
   const user = await prisma.user.create({
     data: {
@@ -505,6 +517,24 @@ export async function seedE2EData(prisma) {
       id: true,
       name: true,
       email: true,
+    },
+  });
+
+  await prisma.user.create({
+    data: {
+      id: E2E_ADMIN.id,
+      name: E2E_ADMIN.name,
+      email: E2E_ADMIN.email,
+      passwordHash: adminPasswordHash,
+      role: "admin",
+      isVerified: true,
+    },
+  });
+
+  await prisma.userSettings.create({
+    data: {
+      id: "e2e-admin-settings",
+      userId: E2E_ADMIN.id,
     },
   });
 

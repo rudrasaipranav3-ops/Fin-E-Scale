@@ -1,5 +1,6 @@
 import jwt from "jsonwebtoken";
 import prisma from "../lib/prisma.js";
+import { normalizeRole, ROLES } from "../lib/roles.js";
 
 /* =========================================================
    AUTHENTICATION MIDDLEWARE
@@ -194,7 +195,11 @@ export async function authenticate(req, res, next) {
 
       email: user.email,
 
-      role: user.role,
+      /*
+       * Always derived from the current database record, never from the JWT
+       * claim, so role changes and demotions take effect immediately.
+       */
+      role: normalizeRole(user.role) || ROLES.USER,
 
       isVerified:
         user.isVerified,

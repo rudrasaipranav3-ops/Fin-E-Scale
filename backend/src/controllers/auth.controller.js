@@ -3,6 +3,7 @@ import jwt from "jsonwebtoken";
 import crypto from "crypto";
 import { sendPasswordResetOtp } from "../lib/email.js";
 import prisma from "../lib/prisma.js";
+import { normalizeRole, ROLES } from "../lib/roles.js";
 
 /* =========================================================
    CONFIGURATION
@@ -114,7 +115,7 @@ function createToken(user) {
     {
       userId: user.id,
       email: user.email,
-      role: user.role,
+      role: normalizeRole(user.role) || ROLES.USER,
     },
 
     getJwtSecret(),
@@ -141,7 +142,7 @@ function sanitizeUser(user) {
 
     email: user.email,
 
-    role: user.role,
+    role: normalizeRole(user.role) || ROLES.USER,
 
     isVerified:
       user.isVerified,
@@ -381,7 +382,7 @@ export const register = async (
            */
           isVerified: true,
 
-          role: "user",
+          role: ROLES.USER,
         },
 
         select: {

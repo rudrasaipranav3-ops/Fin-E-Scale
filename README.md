@@ -25,6 +25,7 @@ The system is organized into three services:
 - [Forecast Intelligence Pipeline](#forecast-intelligence-pipeline)
 - [Notification System](#notification-system)
 - [Authentication](#authentication)
+- [Role-Based Access Control](#role-based-access-control)
 - [Database](#database)
 - [API Overview](#api-overview)
 - [Prerequisites](#prerequisites)
@@ -637,6 +638,39 @@ Password reset OTPs are stored as hashed values and have a limited validity peri
 
 Protected notification operations also verify ownership before modifying records.
 
+## Role-Based Access Control
+
+Fin E-Scale enforces role-based access control using the existing `User.role`
+column (`user` by default, `admin` for trusted operators). See
+[`docs/security/rbac.md`](docs/security/rbac.md) for the full policy and
+operational runbook.
+
+- Registration always creates a `user`; any role supplied in the request body
+  is ignored.
+- Admin routes live under `/api/admin` and require both a valid session and the
+  `admin` role loaded from the current database user. The JWT role claim is
+  informational only, so promotions and demotions take effect immediately.
+- Standard users receive `403` on admin routes; unauthenticated requests receive
+  `401`.
+- Admin user management supports paginated/searchable user listing, safe
+  single-user lookup, aggregate summary counts, and role updates with no
+  credential or password-hash exposure.
+- Self-role changes are blocked, last-admin demotion is refused inside a
+  serializable transaction, and successful role changes emit structured audit
+  logs without secrets.
+- The first admin is bootstrapped through the operator CLI (never public
+  registration):
+
+```powershell
+cd backend
+npm run admin:promote -- --email operator@example.com
+npm run admin:demote -- --email operator@example.com
+```
+
+- Admin accounts see a **User Management** card in Settings
+  (`frontend/src/app/settings/page.tsx`); standard users do not, and the API
+  enforces authorization independently.
+
 ---
 
 # Database
@@ -678,6 +712,17 @@ The backend exposes API groups for the application's major services.
 /api/dashboard
 /api/analytics
 /api/notifications
+/api/settings
+/api/admin
+```
+
+Admin endpoints (admin role required):
+
+```text
+GET   /api/admin/summary
+GET   /api/admin/users
+GET   /api/admin/users/:id
+PATCH /api/admin/users/:id/role
 ```
 
 ## Health Endpoint
@@ -987,14 +1032,14 @@ npm run test:e2e
 
 The public Playwright suite starts its own Next.js server on port 3100, so a running dev server is not required. It uses the installed Chrome channel, which is available locally and on GitHub's Ubuntu runners.
 
-Authenticated full-stack tests cover login and session handling, every dashboard analytics tab, the customer 360 drawer, CSV export, share-link copying, notification retrieval, invalid credentials, and logout:
+Authenticated full-stack tests cover login and session handling, every dashboard analytics tab, the customer 360 drawer, CSV export, share-link copying, notification retrieval, invalid credentials, logout, and admin user-role management in Settings (including hidden admin controls for standard users):
 
 ```powershell
 cd frontend
 npm run test:e2e:fullstack
 ```
 
-The full-stack config starts the Express API, a deterministic ML stub, and the frontend on port 3100. Before the API starts it runs `backend/scripts/seed-e2e.js`, which idempotently creates the `e2e@fin-e-scale.test` account plus its settings, dataset, customers, products, orders, segments, churn/CLV predictions, recommendations, market-basket analysis, forecasts, and notifications. The suite lives in `frontend/e2e-fullstack/` so `npm run test:e2e` stays database-free.
+The full-stack config starts the Express API, a deterministic ML stub, and the frontend on port 3100. Before the API starts it runs `backend/scripts/seed-e2e.js`, which idempotently creates the standard `e2e@fin-e-scale.test` account with its settings, dataset, customers, products, orders, segments, churn/CLV predictions, recommendations, market-basket analysis, forecasts, and notifications, plus a deterministic `e2e-admin@fin-e-scale.test` admin account (with settings only) for RBAC tests. The suite lives in `frontend/e2e-fullstack/` so `npm run test:e2e` stays database-free.
 
 ### Frontend Quality Gates
 
@@ -1075,7 +1120,7 @@ npm run test:lighthouse
 
 ### Backend
 
-Integration tests use Node's built-in test runner and Supertest. They cover API metadata, security headers, CORS, health/readiness, authentication protection, auth input validation, and authenticated login → cookie session → `/auth/me` → dashboard summary → customer search/profile → notifications → settings → logout flows:
+Integration tests use Node's built-in test runner and Supertest. They cover API metadata, security headers, CORS, health/readiness, authentication protection, auth input validation, RBAC/admin controls (401/403 behavior, database-authoritative roles, user listing/search/pagination, role updates, self/last-admin protection, bootstrap CLI), and authenticated login → cookie session → `/auth/me` → dashboard summary → customer search/profile → notifications → settings → logout flows:
 
 ```powershell
 cd backend
@@ -1349,6 +1394,7 @@ The backend applies:
 - Helmet security headers: locked-down JSON-only CSP (`default-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'`), `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`, HSTS, COOP/CORP defaults, plus `Permissions-Policy` and `X-Permitted-Cross-Domain-Policies: none`; `X-Powered-By` is removed
 - A CORS allow-list covering the production frontend and scoped Vercel preview URLs
 - CSRF defense-in-depth: allowlisted-origin CORS, `Origin`/`Referer` validation for unsafe methods, and `HttpOnly` `SameSite=Lax` session cookies (`Secure` in production)
+- Role-based access control on `/api/admin/*` with database-authoritative admin middleware, safe user projections (no password hashes), self-role change prevention, last-admin protection in a serializable transaction, structured role-change audit logs, and a credential-safe operator CLI for admin bootstrap
 - Rate limits on the whole API and stricter limits on authentication endpoints
 - Structured JSON request and error logs with cookies, authorization headers, and Set-Cookie headers redacted, plus a `release` base field
 - Prisma ORM 7 with the `@prisma/adapter-pg` PostgreSQL driver adapter in `backend/src/lib/prisma-client.js` (bounded pool, explicit connection/idle timeouts); CLI datasource URL comes from `backend/prisma.config.ts`
@@ -1735,6 +1781,8 @@ Source Cleanup                 ✓
 The V4.1 forecasting pipeline and current dashboard implementation remain frozen for demonstration and project submission. Phase 7 production hardening added optional Sentry error tracking with opt-in source map upload wiring, release tagging, scheduled uptime monitoring with optional failure webhooks, a production smoke test and manual workflow (verified including the authenticated flow against production with a dedicated non-admin account), reviewed security headers/CSP, dependency triage, backup/restore runbooks with executed local and production logical restore drills, and a rollback checklist. Sentry DSN/token configuration, alert webhook configuration, and provider PITR verification remain operational follow-ups requiring external credentials or console access.
 
 Phase 8 continues production operations and platform security: the tracked root `.env` was removed from the public repository (credential rotation is still required and documented in `docs/security/secret-management.md`), daily authenticated smoke checks and an automated encrypted logical backup workflow were added (the production backup artifact was decrypted and restore-validated against 17 tables, 32 foreign keys, 11 migrations, and 12,281 rows), Dependabot alerts/security updates plus version updates, CodeQL analysis, and dependency review were enabled, and incident-response, secret-management, performance-baseline, and Phase 8 checklist documentation were added. CodeQL findings were fixed or dismissed with documented CSRF/Origin controls, leaving zero open alerts; safe Dependabot updates and the reviewed `python-dateutil` 4.0.0 bump were applied, unused frontend dependencies were removed, and `@types/node` 26 plus `eslint` 10 were closed with documented runtime/plugin compatibility rationale; a `minimatch` override removed the transitive nodemon advisories. The Prisma 7 upgrade (`prisma`/`@prisma/client`/`@prisma/adapter-pg` `7.10.1`) resolved the previously deferred CLI/config advisory chain, added a driver-adapter client factory, and enabled the backend `npm audit --audit-level=high` CI gate. Manual production smoke (10/10) and uptime (3/3) dispatches pass on the readiness-fix release; a cold `/api/ready` probe after more than an hour idle returned 200 in 7.4 s on 2026-12-19; GitHub's cron scheduler now emits `event=schedule` runs (though dispatch timing is heavily delayed), the first scheduled backup succeeded, and initial scheduled uptime/smoke failures on `/api/ready` were fixed by bounded ML readiness retries plus lazy-loading heavy ML libraries so `/health` cold starts stay fast (tracked in `docs/operations/monitoring.md`). Details are tracked in `docs/security/dependency-triage.md` and `docs/operations/phase-8-checklist.md`.
+
+Phase 9 adds role-based access control and admin controls on the existing `User.role` field: database-authoritative `requireAdmin` middleware, `/api/admin` summary/user-listing/user-lookup/role-update endpoints with pagination, search, role filters, safe projections, self-role change prevention and last-admin protection, a credential-safe `admin:promote`/`admin:demote` bootstrap CLI, structured role-change audit logs, an admin-only User Management card in Settings, backend and full-stack tests, and `docs/security/rbac.md`. Public registration remains standard-user-only. Details and verification evidence are tracked in `docs/operations/phase-9-checklist.md`.
 
 ---
 

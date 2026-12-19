@@ -15,7 +15,10 @@
     "prisma:studio": "prisma studio",
     "test": "node --test tests/api.test.js",
     "test:integration": "node --test tests/api.test.js",
-    "seed:e2e": "node scripts/seed-e2e.js"
+    "seed:e2e": "node scripts/seed-e2e.js",
+    "admin:set-role": "node scripts/set-role.js",
+    "admin:promote": "node scripts/set-role.js --role admin",
+    "admin:demote": "node scripts/set-role.js --role user"
   },
   "dependencies": {
     "@prisma/adapter-pg": "^7.10.1",

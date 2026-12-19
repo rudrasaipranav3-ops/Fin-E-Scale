@@ -17,6 +17,7 @@ import authRoutes from "./routes/auth.routes.js";
 import dashboardRoutes from "./routes/dashboard.routes.js";
 import datasetRoutes from "./routes/dataset.routes.js";
 import settingsRoutes from "./routes/settings.routes.js";
+import adminRoutes from "./routes/admin.routes.js";
 import { apiRateLimiter } from "./middleware/rate-limit.middleware.js";
 
 /* =========================================================
@@ -438,6 +439,18 @@ app.use("/api/notifications", notificationRoutes);
 app.use("/api/settings", settingsRoutes);
 
 /* =========================================================
+   ADMIN ROUTES
+
+   Base:
+   /api/admin
+
+   Requires a valid session and an admin role loaded
+   from the current database user.
+========================================================= */
+
+app.use("/api/admin", adminRoutes);
+
+/* =========================================================
    API ROOT
 
    GET /api
@@ -488,6 +501,16 @@ app.get("/api", (req, res) => {
         customerDistribution: "GET /api/dashboard/customer-distribution",
 
         activity: "GET /api/dashboard/activity",
+      },
+
+      admin: {
+        summary: "GET /api/admin/summary",
+
+        users: "GET /api/admin/users",
+
+        user: "GET /api/admin/users/:id",
+
+        updateUserRole: "PATCH /api/admin/users/:id/role",
       },
     },
   });

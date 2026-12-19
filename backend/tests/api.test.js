@@ -1,6 +1,10 @@
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import path from "node:path";
 import { after, before, describe, it } from "node:test";
+import { fileURLToPath } from "node:url";
 
+import jwt from "jsonwebtoken";
 import request from "supertest";
 
 /*
@@ -14,8 +18,11 @@ process.env.APP_RELEASE ||= "test-release";
 
 const { default: app } = await import("../src/app.js");
 const { default: prisma } = await import("../src/lib/prisma.js");
-const { E2E_USER, deleteE2EData, seedE2EData } = await import(
+const { E2E_ADMIN, E2E_USER, deleteE2EData, seedE2EData } = await import(
   "../scripts/seed-e2e.js"
+);
+const { updateUserRole } = await import(
+  "../src/services/user-role.service.js"
 );
 const { createSafeFileName } = await import(
   "../src/middleware/upload.middleware.js"
@@ -40,6 +47,10 @@ describe("api metadata", () => {
     assert.equal(response.body.name, "E-Commerce Customer Analytics API");
     assert.equal(response.body.endpoints.health, "/api/health");
     assert.equal(response.body.endpoints.readiness, "/api/ready");
+    assert.equal(
+      response.body.endpoints.admin.users,
+      "GET /api/admin/users"
+    );
   });
 
   it("returns a 404 JSON body for unknown routes", async () => {
@@ -596,5 +607,394 @@ describe("authenticated API flows", () => {
     assert.match(serialized, /Expires=Thu, 01 Jan 1970/i);
 
     await request(app).get("/api/auth/me").expect(401);
+  });
+});
+
+describe("RBAC and admin controls", () => {
+  let adminCookie;
+  let userCookie;
+
+  function cookieFrom(response) {
+    const setCookie = response.headers["set-cookie"];
+    const first = Array.isArray(setCookie) ? setCookie[0] : setCookie;
+
+    assert.ok(first, "expected a Set-Cookie header");
+    return first.split(";")[0];
+  }
+
+  async function loginAs(email, password) {
+    const response = await request(app)
+      .post("/api/auth/login")
+      .send({ email, password })
+      .expect(200);
+
+    return cookieFrom(response);
+  }
+
+  before(async () => {
+    await seedE2EData(prisma);
+    adminCookie = await loginAs(E2E_ADMIN.email, E2E_ADMIN.password);
+    userCookie = await loginAs(E2E_USER.email, E2E_USER.password);
+  });
+
+  it("rejects admin routes without a session", async () => {
+    const list = await request(app).get("/api/admin/users").expect(401);
+    assert.equal(list.body.success, false);
+    assert.equal(list.body.authenticated, false);
+
+    await request(app).get("/api/admin/summary").expect(401);
+
+    const update = await request(app)
+      .patch(`/api/admin/users/${E2E_USER.id}/role`)
+      .send({ role: "admin" })
+      .expect(401);
+
+    assert.equal(update.body.success, false);
+  });
+
+  it("never lets registration assign an elevated role", async () => {
+    const email = "rbac-register@fin-e-scale.test";
+
+    await prisma.user.deleteMany({ where: { email } });
+
+    try {
+      const response = await request(app)
+        .post("/api/auth/register")
+        .send({
+          name: "RBAC Register",
+          email,
+          password: "Password123!",
+          role: "admin",
+        })
+        .expect(201);
+
+      assert.equal(response.body.success, true);
+      assert.equal(response.body.user.role, "user");
+      assert.equal(response.body.user.passwordHash, undefined);
+
+      const stored = await prisma.user.findUnique({
+        where: { email },
+        select: { role: true },
+      });
+
+      assert.equal(stored.role, "user");
+    } finally {
+      await prisma.user.deleteMany({ where: { email } });
+    }
+  });
+
+  it("denies admin routes and privilege escalation to standard users", async () => {
+    const list = await request(app)
+      .get("/api/admin/users")
+      .set("Cookie", userCookie)
+      .expect(403);
+
+    assert.equal(list.body.success, false);
+    assert.equal(list.body.message, "Admin access required.");
+
+    await request(app)
+      .get("/api/admin/summary")
+      .set("Cookie", userCookie)
+      .expect(403);
+
+    const escalation = await request(app)
+      .patch(`/api/admin/users/${E2E_USER.id}/role`)
+      .set("Cookie", userCookie)
+      .send({ role: "admin" })
+      .expect(403);
+
+    assert.equal(escalation.body.success, false);
+
+    const stored = await prisma.user.findUnique({
+      where: { id: E2E_USER.id },
+      select: { role: true },
+    });
+
+    assert.equal(stored.role, "user");
+  });
+
+  it("authorizes from the database role, not the JWT role claim", async () => {
+    const token = jwt.sign(
+      {
+        userId: E2E_USER.id,
+        email: E2E_USER.email,
+        role: "admin",
+      },
+      process.env.JWT_SECRET,
+      { expiresIn: "1h" }
+    );
+
+    const forged = await request(app)
+      .get("/api/admin/users")
+      .set("Cookie", `auth_token=${token}`)
+      .expect(403);
+
+    assert.equal(forged.body.success, false);
+
+    const me = await request(app)
+      .get("/api/auth/me")
+      .set("Cookie", `auth_token=${token}`)
+      .expect(200);
+
+    assert.equal(me.body.user.role, "user");
+  });
+
+  it("lets admins list, search, filter, paginate, and inspect users safely", async () => {
+    const list = await request(app)
+      .get("/api/admin/users")
+      .set("Cookie", adminCookie)
+      .expect(200);
+
+    assert.equal(list.body.success, true);
+    assert.ok(Array.isArray(list.body.data.users));
+    assert.ok(list.body.data.users.length >= 2);
+    assert.equal(list.body.data.pagination.limit, 50);
+    assert.equal(list.body.data.pagination.offset, 0);
+    assert.ok(list.body.data.pagination.total >= 2);
+
+    const emails = list.body.data.users.map((user) => user.email);
+    assert.ok(emails.includes(E2E_USER.email));
+    assert.ok(emails.includes(E2E_ADMIN.email));
+
+    for (const managedUser of list.body.data.users) {
+      assert.equal(managedUser.passwordHash, undefined);
+      assert.deepEqual(
+        Object.keys(managedUser).sort(),
+        [
+          "createdAt",
+          "email",
+          "id",
+          "isVerified",
+          "name",
+          "role",
+          "updatedAt",
+        ]
+      );
+    }
+
+    const search = await request(app)
+      .get("/api/admin/users")
+      .query({ search: E2E_USER.email })
+      .set("Cookie", adminCookie)
+      .expect(200);
+
+    assert.equal(search.body.data.users.length, 1);
+    assert.equal(search.body.data.users[0].email, E2E_USER.email);
+
+    const admins = await request(app)
+      .get("/api/admin/users")
+      .query({ role: "admin" })
+      .set("Cookie", adminCookie)
+      .expect(200);
+
+    assert.ok(admins.body.data.users.length >= 1);
+    assert.ok(
+      admins.body.data.users.every((managedUser) => managedUser.role === "admin")
+    );
+
+    const page = await request(app)
+      .get("/api/admin/users")
+      .query({ limit: 1, offset: 0 })
+      .set("Cookie", adminCookie)
+      .expect(200);
+
+    assert.equal(page.body.data.users.length, 1);
+    assert.equal(page.body.data.pagination.hasMore, true);
+
+    for (const query of [
+      { limit: "0" },
+      { limit: "101" },
+      { limit: "abc" },
+      { offset: "-1" },
+      { role: "superadmin" },
+      { search: "x".repeat(101) },
+    ]) {
+      await request(app)
+        .get("/api/admin/users")
+        .query(query)
+        .set("Cookie", adminCookie)
+        .expect(400);
+    }
+
+    const single = await request(app)
+      .get(`/api/admin/users/${E2E_USER.id}`)
+      .set("Cookie", adminCookie)
+      .expect(200);
+
+    assert.equal(single.body.success, true);
+    assert.equal(single.body.data.user.email, E2E_USER.email);
+    assert.equal(single.body.data.user.passwordHash, undefined);
+
+    await request(app)
+      .get("/api/admin/users/does-not-exist")
+      .set("Cookie", adminCookie)
+      .expect(404);
+  });
+
+  it("returns admin summary counts", async () => {
+    const response = await request(app)
+      .get("/api/admin/summary")
+      .set("Cookie", adminCookie)
+      .expect(200);
+
+    assert.equal(response.body.success, true);
+    assert.ok(response.body.data.users.total >= 2);
+    assert.ok(response.body.data.users.admins >= 1);
+    assert.ok(response.body.data.users.standardUsers >= 1);
+    assert.equal(
+      response.body.data.users.verified +
+        response.body.data.users.unverified,
+      response.body.data.users.total
+    );
+    assert.ok(response.body.data.records.datasets >= 1);
+    assert.ok(response.body.data.records.customers >= 4);
+    assert.ok(response.body.data.records.orders >= 6);
+  });
+
+  it("validates role updates and blocks self changes", async () => {
+    for (const body of [{}, { role: "superadmin" }, { role: 123 }]) {
+      const response = await request(app)
+        .patch(`/api/admin/users/${E2E_USER.id}/role`)
+        .set("Cookie", adminCookie)
+        .send(body)
+        .expect(400);
+
+      assert.equal(response.body.success, false);
+      assert.match(response.body.message, /Role must be one of/);
+    }
+
+    const selfChange = await request(app)
+      .patch(`/api/admin/users/${E2E_ADMIN.id}/role`)
+      .set("Cookie", adminCookie)
+      .send({ role: "user" })
+      .expect(400);
+
+    assert.equal(selfChange.body.message, "You cannot change your own role.");
+
+    const stillAdmin = await prisma.user.findUnique({
+      where: { id: E2E_ADMIN.id },
+      select: { role: true },
+    });
+
+    assert.equal(stillAdmin.role, "admin");
+
+    await request(app)
+      .patch("/api/admin/users/missing-user/role")
+      .set("Cookie", adminCookie)
+      .send({ role: "admin" })
+      .expect(404);
+
+    const serviceSelf = await updateUserRole(prisma, {
+      targetUserId: E2E_ADMIN.id,
+      newRole: "user",
+      actorId: E2E_ADMIN.id,
+      preventSelfChange: true,
+    });
+
+    assert.equal(serviceSelf.outcome, "self_change");
+
+    const lastAdmin = await updateUserRole(prisma, {
+      targetUserId: E2E_ADMIN.id,
+      newRole: "user",
+    });
+
+    assert.equal(lastAdmin.outcome, "last_admin");
+
+    const unchanged = await request(app)
+      .patch(`/api/admin/users/${E2E_USER.id}/role`)
+      .set("Cookie", adminCookie)
+      .send({ role: "user" })
+      .expect(200);
+
+    assert.equal(unchanged.body.success, true);
+    assert.equal(unchanged.body.message, "User already has this role.");
+  });
+
+  it("applies promotions and demotions immediately using database state", async () => {
+    const session = await loginAs(E2E_USER.email, E2E_USER.password);
+
+    const promoted = await request(app)
+      .patch(`/api/admin/users/${E2E_USER.id}/role`)
+      .set("Cookie", adminCookie)
+      .send({ role: "ADMIN" })
+      .expect(200);
+
+    assert.equal(promoted.body.success, true);
+    assert.equal(promoted.body.data.user.role, "admin");
+    assert.equal(promoted.body.data.user.passwordHash, undefined);
+
+    const summary = await request(app)
+      .get("/api/admin/summary")
+      .set("Cookie", session)
+      .expect(200);
+
+    assert.equal(summary.body.success, true);
+
+    const demoted = await request(app)
+      .patch(`/api/admin/users/${E2E_USER.id}/role`)
+      .set("Cookie", adminCookie)
+      .send({ role: "user" })
+      .expect(200);
+
+    assert.equal(demoted.body.success, true);
+    assert.equal(demoted.body.data.user.role, "user");
+
+    await request(app)
+      .get("/api/admin/users")
+      .set("Cookie", session)
+      .expect(403);
+
+    const stored = await prisma.user.findUnique({
+      where: { id: E2E_USER.id },
+      select: { role: true },
+    });
+
+    assert.equal(stored.role, "user");
+  });
+
+  it("supports the audited bootstrap CLI and last-admin guard", () => {
+    const backendDirectory = path.resolve(
+      path.dirname(fileURLToPath(import.meta.url)),
+      ".."
+    );
+    const scriptPath = path.join(backendDirectory, "scripts", "set-role.js");
+
+    function runSetRole(args) {
+      return spawnSync(process.execPath, [scriptPath, ...args], {
+        cwd: backendDirectory,
+        env: process.env,
+        encoding: "utf8",
+        timeout: 30_000,
+      });
+    }
+
+    const promote = runSetRole([
+      "--email",
+      E2E_USER.email,
+      "--role",
+      "admin",
+    ]);
+
+    assert.equal(promote.status, 0, promote.stderr);
+    assert.match(promote.stdout, /role user -> admin/);
+    assert.doesNotMatch(promote.stdout, /passwordHash/i);
+
+    const demote = runSetRole([
+      `--email=${E2E_USER.email}`,
+      "--role=user",
+    ]);
+
+    assert.equal(demote.status, 0, demote.stderr);
+    assert.match(demote.stdout, /role admin -> user/);
+
+    const lastAdmin = runSetRole([
+      "--email",
+      E2E_ADMIN.email,
+      "--role",
+      "user",
+    ]);
+
+    assert.equal(lastAdmin.status, 1);
+    assert.match(lastAdmin.stderr, /last admin/i);
   });
 });

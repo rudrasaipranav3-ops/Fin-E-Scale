@@ -12,6 +12,8 @@ import {
   ChevronRight,
   Save,
   Lock,
+  Users,
+  Loader2,
 } from "lucide-react";
 
 type AuthUser = {
@@ -30,6 +32,16 @@ type UserSettings = {
   dashboardDensity: "comfortable" | "compact";
   defaultForecastHorizon: number;
   defaultDateRange: "7d" | "30d" | "90d" | "180d";
+};
+
+type ManagedUser = {
+  id: string;
+  name: string;
+  email: string;
+  role: string;
+  isVerified: boolean;
+  createdAt: string;
+  updatedAt?: string;
 };
 
 export default function SettingsPage() {
@@ -58,6 +70,12 @@ export default function SettingsPage() {
   const [changingPassword, setChangingPassword] = useState(false);
   const [passwordError, setPasswordError] = useState("");
   const [passwordSuccess, setPasswordSuccess] = useState("");
+
+  const [adminUsers, setAdminUsers] = useState<ManagedUser[]>([]);
+  const [adminUsersLoading, setAdminUsersLoading] = useState(false);
+  const [adminUsersError, setAdminUsersError] = useState("");
+  const [adminUsersSuccess, setAdminUsersSuccess] = useState("");
+  const [updatingUserId, setUpdatingUserId] = useState<string | null>(null);
 
   useEffect(() => {
     const loadSettings = async () => {
@@ -111,6 +129,46 @@ export default function SettingsPage() {
         }
 
         setSettings(settingsData.settings);
+
+        if (String(userData.user.role || "").toLowerCase() === "admin") {
+          setAdminUsersLoading(true);
+
+          try {
+            const usersResponse = await fetch(
+              `${API_URL}/api/admin/users?limit=100`,
+              {
+                method: "GET",
+                credentials: "include",
+                headers: {
+                  Accept: "application/json",
+                },
+                cache: "no-store",
+              }
+            );
+
+            if (!usersResponse.ok) {
+              throw new Error("Failed to load users");
+            }
+
+            const usersData = await usersResponse.json();
+
+            if (
+              !usersData?.success ||
+              !Array.isArray(usersData?.data?.users)
+            ) {
+              throw new Error("Invalid users response");
+            }
+
+            setAdminUsers(usersData.data.users);
+          } catch (adminError) {
+            console.error("Failed to load admin users:", adminError);
+            setAdminUsersError(
+              "Unable to load user accounts. Please try again."
+            );
+          } finally {
+            setAdminUsersLoading(false);
+          }
+        }
       } catch (err) {
         console.error("Failed to load settings:", err);
         setError("Unable to load your settings. Please try again.");
@@ -254,6 +312,70 @@ export default function SettingsPage() {
     }
   };
 
+  const handleRoleChange = async (
+    managedUser: ManagedUser,
+    role: string
+  ) => {
+    if (updatingUserId) return;
+
+    setAdminUsersError("");
+    setAdminUsersSuccess("");
+    setUpdatingUserId(managedUser.id);
+
+    try {
+      const response = await fetch(
+        `${API_URL}/api/admin/users/${encodeURIComponent(managedUser.id)}/role`,
+        {
+          method: "PATCH",
+          credentials: "include",
+          headers: {
+            "Content-Type": "application/json",
+            Accept: "application/json",
+          },
+          body: JSON.stringify({ role }),
+        }
+      );
+
+      const data = await response.json().catch(() => null);
+
+      if (!response.ok || !data?.success) {
+        throw new Error(
+          data?.message || "Unable to update user role."
+        );
+      }
+
+      const updatedUser: ManagedUser | undefined = data?.data?.user;
+
+      if (updatedUser) {
+        setAdminUsers((current) =>
+          current.map((item) =>
+            item.id === updatedUser.id ? updatedUser : item
+          )
+        );
+      }
+
+      setAdminUsersSuccess(
+        data?.message || "User role updated successfully."
+      );
+
+      window.setTimeout(() => {
+        setAdminUsersSuccess("");
+      }, 3000);
+    } catch (err) {
+      console.error("Update user role error:", err);
+      setAdminUsersError(
+        err instanceof Error
+          ? err.message
+          : "Unable to update user role."
+      );
+    } finally {
+      setUpdatingUserId(null);
+    }
+  };
+
+  const isAdmin =
+    String(user?.role || "").toLowerCase() === "admin";
+
   if (loading || !settings) {
     return (
       <main className="min-h-screen bg-background text-foreground dark:text-white flex items-center justify-center">
@@ -353,6 +475,144 @@ export default function SettingsPage() {
 
             </div>
           </SettingsCard>
+
+          {/* Admin user management */}
+          {isAdmin && (
+            <SettingsCard
+              icon={<Users className="h-5 w-5" />}
+              title="User Management"
+              description="Review user accounts and manage administrator access."
+            >
+              <div className="space-y-4">
+
+                {adminUsersLoading && (
+                  <p
+                    role="status"
+                    className="text-sm text-foreground/60 dark:text-white/60"
+                  >
+                    Loading user accounts...
+                  </p>
+                )}
+
+                {adminUsersError && (
+                  <div
+                    role="alert"
+                    className="rounded-xl border border-red-400/20 bg-red-400/10 px-4 py-3 text-sm text-red-700 dark:text-red-300"
+                  >
+                    {adminUsersError}
+                  </div>
+                )}
+
+                {adminUsersSuccess && (
+                  <div
+                    role="status"
+                    className="rounded-xl border border-emerald-400/20 bg-emerald-400/10 px-4 py-3 text-sm text-emerald-700 dark:text-emerald-300"
+                  >
+                    {adminUsersSuccess}
+                  </div>
+                )}
+
+                {!adminUsersLoading &&
+                  adminUsers.length === 0 &&
+                  !adminUsersError && (
+                    <p className="text-sm text-foreground/60 dark:text-white/60">
+                      No user accounts found.
+                    </p>
+                  )}
+
+                {adminUsers.length > 0 && (
+                  <ul className="divide-y divide-border dark:divide-white/10">
+                    {adminUsers.map((managedUser) => {
+                      const isSelf =
+                        String(managedUser.id) === String(user?.id);
+
+                      const updating =
+                        updatingUserId === managedUser.id;
+
+                      const roleValue =
+                        String(managedUser.role || "user").toLowerCase() ===
+                        "admin"
+                          ? "admin"
+                          : "user";
+
+                      return (
+                        <li
+                          key={managedUser.id}
+                          className="flex flex-col gap-3 py-4 first:pt-0 last:pb-0 sm:flex-row sm:items-center sm:justify-between"
+                        >
+                          <div className="min-w-0">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <p className="truncate text-sm font-medium text-foreground dark:text-white">
+                                {managedUser.name}
+                              </p>
+
+                              {isSelf && (
+                                <span className="rounded-full border border-border dark:border-white/10 bg-muted dark:bg-white/5 px-2 py-0.5 text-[10px] font-medium uppercase tracking-wide text-foreground/60 dark:text-white/60">
+                                  You
+                                </span>
+                              )}
+                            </div>
+
+                            <p className="truncate text-xs text-foreground/55 dark:text-white/55">
+                              {managedUser.email}
+                            </p>
+                          </div>
+
+                          <div className="flex items-center gap-3">
+                            <label
+                              htmlFor={`role-${managedUser.id}`}
+                              className="sr-only"
+                            >
+                              Role for {managedUser.email}
+                            </label>
+
+                            <select
+                              id={`role-${managedUser.id}`}
+                              value={roleValue}
+                              disabled={isSelf || updating}
+                              onChange={(event) =>
+                                void handleRoleChange(
+                                  managedUser,
+                                  event.target.value
+                                )
+                              }
+                              className="rounded-lg border border-border dark:border-white/10 bg-muted dark:bg-black/30 px-3 py-2 text-sm text-foreground dark:text-white outline-none transition focus:border-violet-400/60 focus:ring-2 focus:ring-violet-400/20 disabled:cursor-not-allowed disabled:opacity-50"
+                            >
+                              <option
+                                value="user"
+                                className="bg-card text-foreground dark:text-white"
+                              >
+                                User
+                              </option>
+                              <option
+                                value="admin"
+                                className="bg-card text-foreground dark:text-white"
+                              >
+                                Admin
+                              </option>
+                            </select>
+
+                            {updating && (
+                              <Loader2
+                                className="h-4 w-4 animate-spin text-violet-500"
+                                aria-hidden="true"
+                              />
+                            )}
+                          </div>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                )}
+
+                <p className="text-xs text-foreground/50 dark:text-white/50">
+                  Role changes take effect immediately and are enforced from
+                  your current database role. You cannot change your own role.
+                </p>
+
+              </div>
+            </SettingsCard>
+          )}
 
           {/* Notifications */}
           <SettingsCard
