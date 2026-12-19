@@ -61,6 +61,7 @@ import { NeonParticlesCanvas } from "@/components/canvas/NeonParticles";
 import ExportMenu from "@/components/dashboard/ExportMenu";
 import CustomerProfileDrawer from "@/components/dashboard/CustomerProfileDrawer";
 import CommandPalette from "@/components/dashboard/CommandPalette";
+import ModelMonitoringModule from "@/components/dashboard/ModelMonitoringModule";
 import { ThemeToggle } from "@/components/theme/theme-toggle";
 
 import ForecastSummaryCards from "@/components/forecast/ForecastSummaryCards";
@@ -96,7 +97,8 @@ type DashboardTab =
   | "clv"
   | "basket"
   | "recommendations"
-  | "forecasting";
+  | "forecasting"
+  | "monitoring";
 
 const DASHBOARD_TABS: DashboardTab[] = [
   "overview",
@@ -106,6 +108,7 @@ const DASHBOARD_TABS: DashboardTab[] = [
   "basket",
   "recommendations",
   "forecasting",
+  "monitoring",
 ];
 
 function isDashboardTab(value: string): value is DashboardTab {
@@ -377,6 +380,7 @@ const sidebarItems: SidebarItem[] = [
   { id: "basket", label: "Market Basket", icon: ShoppingBasket },
   { id: "recommendations", label: "Recommendations", icon: Target },
   { id: "forecasting", label: "Sales Forecasting", icon: BarChart3 },
+  { id: "monitoring", label: "Model Monitoring", icon: Activity },
 ];
 
 export default function DashboardPage() {
@@ -1122,8 +1126,10 @@ export default function DashboardPage() {
     onRun={() => void runRecommendations()}
     onOpenCustomer={(id) => setProfileCustomerId(id)}
   />
-) : (
+) : activeTab === "forecasting" ? (
   <ForecastingModule onSessionExpired={handleSessionExpired} />
+) : (
+  <ModelMonitoringModule onSessionExpired={handleSessionExpired} />
 )}
 
           <CommandPalette
@@ -4453,6 +4459,7 @@ function getPageTitle(tab: DashboardTab): string {
     basket: "Market Basket Analysis",
     recommendations: "Product Recommendations",
     forecasting: "Sales Forecasting",
+    monitoring: "Model Monitoring",
   };
 
   return titles[tab];

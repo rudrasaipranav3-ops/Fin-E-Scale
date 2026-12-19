@@ -28,6 +28,10 @@ const { createSafeFileName } = await import(
   "../src/middleware/upload.middleware.js"
 );
 const {
+  calculateRevenueDrift,
+  MONITORING_THRESHOLDS,
+} = await import("../src/services/model-monitoring.service.js");
+const {
   checkMlReadiness,
   ML_READINESS_ATTEMPT_TIMEOUT_MS,
   ML_READINESS_MAX_ATTEMPTS,
@@ -50,6 +54,10 @@ describe("api metadata", () => {
     assert.equal(
       response.body.endpoints.admin.users,
       "GET /api/admin/users"
+    );
+    assert.equal(
+      response.body.endpoints.monitoring.overview,
+      "GET /api/monitoring/overview"
     );
   });
 
@@ -996,5 +1004,351 @@ describe("RBAC and admin controls", () => {
 
     assert.equal(lastAdmin.status, 1);
     assert.match(lastAdmin.stderr, /last admin/i);
+  });
+});
+
+describe("model monitoring and drift signals", () => {
+  let userCookie;
+  let adminCookie;
+
+  function cookieFrom(response) {
+    const setCookie = response.headers["set-cookie"];
+    const first = Array.isArray(setCookie) ? setCookie[0] : setCookie;
+
+    assert.ok(first, "expected a Set-Cookie header");
+    return first.split(";")[0];
+  }
+
+  async function loginAs(email, password) {
+    const response = await request(app)
+      .post("/api/auth/login")
+      .send({ email, password })
+      .expect(200);
+
+    return cookieFrom(response);
+  }
+
+  before(async () => {
+    await seedE2EData(prisma);
+    userCookie = await loginAs(E2E_USER.email, E2E_USER.password);
+    adminCookie = await loginAs(E2E_ADMIN.email, E2E_ADMIN.password);
+  });
+
+  it("rejects unauthenticated monitoring requests", async () => {
+    const response = await request(app)
+      .get("/api/monitoring/overview")
+      .expect(401);
+
+    assert.equal(response.body.success, false);
+    assert.equal(response.body.authenticated, false);
+  });
+
+  it("returns seeded model health, coverage, and revenue drift for the authenticated user", async () => {
+    const response = await request(app)
+      .get("/api/monitoring/overview")
+      .set("Cookie", userCookie)
+      .expect(200);
+
+    assert.equal(response.body.success, true);
+
+    const overview = response.body.data;
+
+    assert.match(overview.generatedAt, /^\d{4}-\d{2}-\d{2}T/);
+    assert.ok(["healthy", "warning", "critical"].includes(overview.status));
+
+    assert.equal(overview.summary.totalModels, 6);
+    assert.equal(overview.summary.missingModels, 0);
+    assert.equal(
+      overview.summary.healthyModels +
+        overview.summary.warningModels +
+        overview.summary.criticalModels,
+      6
+    );
+    assert.equal(overview.summary.averageCoveragePercent, 87.5);
+    assert.ok(overview.summary.activeSignals >= 2);
+
+    assert.equal(overview.dataset.active.id, "e2e-dataset");
+    assert.equal(overview.dataset.active.name, "E2E Commerce Dataset");
+    assert.equal(overview.dataset.customers, 4);
+    assert.equal(overview.dataset.products, 4);
+    assert.equal(overview.dataset.orders, 6);
+    assert.equal(overview.dataset.completedOrders, 6);
+    assert.equal(
+      overview.dataset.latestOrderAt,
+      "2026-12-03T09:30:00.000Z"
+    );
+
+    assert.deepEqual(
+      overview.models.map((model) => model.key),
+      [
+        "segmentation",
+        "churn",
+        "clv",
+        "recommendations",
+        "marketBasket",
+        "forecasting",
+      ]
+    );
+
+    const models = Object.fromEntries(
+      overview.models.map((model) => [model.key, model])
+    );
+
+    assert.equal(models.segmentation.sampleSize, 4);
+    assert.equal(models.segmentation.coveragePercent, 100);
+    assert.equal(models.segmentation.metrics.clusterCount, 4);
+    assert.equal(models.segmentation.metrics.coveredCustomers, 4);
+    assert.equal(models.segmentation.metrics.averageScore, 0.63);
+
+    assert.equal(models.churn.sampleSize, 4);
+    assert.equal(models.churn.coveragePercent, 100);
+    assert.equal(models.churn.modelVersion, "churn-v1");
+    assert.equal(models.churn.metrics.averageChurnProbability, 0.525);
+    assert.equal(models.churn.metrics.predictedChurnRate, 50);
+    assert.equal(models.churn.metrics.highRiskShare, 50);
+    assert.equal(models.churn.metrics.highRiskCount, 2);
+    assert.equal(models.churn.metrics.mediumRiskCount, 1);
+    assert.equal(models.churn.metrics.lowRiskCount, 1);
+    assert.ok(
+      models.churn.signals.some(
+        (signal) => signal.code === "high_churn_risk_concentration"
+      )
+    );
+
+    assert.equal(models.clv.sampleSize, 4);
+    assert.equal(models.clv.coveragePercent, 100);
+    assert.equal(models.clv.metrics.totalPredictedValue, 4710);
+    assert.equal(models.clv.metrics.averagePredictedValue, 1177.5);
+    assert.equal(models.clv.metrics.averageConfidenceScore, 0.6675);
+
+    assert.equal(models.recommendations.sampleSize, 4);
+    assert.equal(models.recommendations.coveragePercent, 50);
+    assert.equal(models.recommendations.metrics.coveredCustomers, 2);
+    assert.equal(models.recommendations.metrics.averageScore, 0.848);
+    assert.equal(
+      models.recommendations.metrics.primaryAlgorithm,
+      "collaborative_filtering"
+    );
+    assert.ok(
+      models.recommendations.signals.some(
+        (signal) => signal.code === "partial_customer_coverage"
+      )
+    );
+
+    assert.equal(models.marketBasket.sampleSize, 6);
+    assert.equal(models.marketBasket.coveragePercent, null);
+    assert.equal(models.marketBasket.metrics.associationRuleCount, 1);
+    assert.equal(models.marketBasket.metrics.uniqueProductCount, 4);
+    assert.equal(models.marketBasket.metrics.averageConfidence, 0.66);
+    assert.equal(models.marketBasket.metrics.maximumLift, 1.8);
+
+    assert.equal(models.forecasting.sampleSize, 7);
+    assert.equal(models.forecasting.modelVersion, "v4.1");
+    assert.equal(models.forecasting.metrics.horizonDays, 7);
+    assert.equal(models.forecasting.metrics.predictedRevenueTotal, 1661.2);
+    assert.equal(models.forecasting.metrics.evaluationDays, 30);
+    assert.equal(models.forecasting.metrics.wape, 7.9);
+    assert.equal(models.forecasting.metrics.mape, 8.4);
+    assert.equal(models.forecasting.metrics.mae, 18.5);
+    assert.equal(models.forecasting.metrics.rmse, 24.2);
+    assert.equal(
+      models.forecasting.metrics.forecastStartDate,
+      "2027-01-01"
+    );
+    assert.equal(models.forecasting.metrics.forecastEndDate, "2027-01-07");
+    assert.equal(
+      models.forecasting.metrics.algorithm,
+      "sales-forecast-v4.1"
+    );
+    assert.equal(
+      models.forecasting.signals.some((signal) =>
+        ["forecast_accuracy_degraded", "limited_forecast_evaluation"].includes(
+          signal.code
+        )
+      ),
+      false
+    );
+
+    assert.equal(overview.drift.windowDays, 28);
+    assert.equal(overview.drift.status, "critical");
+    assert.equal(overview.drift.direction, "increasing");
+    assert.equal(overview.drift.baseline.startDate, "2026-10-09");
+    assert.equal(overview.drift.baseline.endDate, "2026-11-05");
+    assert.equal(overview.drift.baseline.revenue, 129.49);
+    assert.equal(overview.drift.baseline.orders, 1);
+    assert.equal(overview.drift.recent.startDate, "2026-11-06");
+    assert.equal(overview.drift.recent.endDate, "2026-12-03");
+    assert.equal(overview.drift.recent.revenue, 748.96);
+    assert.equal(overview.drift.recent.orders, 3);
+    assert.equal(overview.drift.revenueChangePercent, 478.4);
+    assert.equal(overview.drift.orderChangePercent, 200);
+
+    assert.equal(
+      JSON.stringify(overview).includes(E2E_USER.email),
+      false
+    );
+  });
+
+  it("detects churn distribution drift against a previous prediction run", async () => {
+    const customers = await prisma.customer.findMany({
+      where: { userId: E2E_USER.id },
+      select: { id: true },
+      orderBy: { id: "asc" },
+    });
+    const historicalIds = customers.map(
+      (_customer, index) => `e2e-churn-history-${index + 1}`
+    );
+
+    await prisma.churnPrediction.createMany({
+      data: customers.map((customer, index) => ({
+        id: historicalIds[index],
+        customerId: customer.id,
+        userId: E2E_USER.id,
+        datasetId: "e2e-dataset",
+        churnProbability: 0.1,
+        riskLevel: "low",
+        predictedChurn: false,
+        modelVersion: "churn-v0",
+        predictionDate: new Date("2026-11-01T09:00:00.000Z"),
+      })),
+    });
+
+    try {
+      const response = await request(app)
+        .get("/api/monitoring/overview")
+        .set("Cookie", userCookie)
+        .expect(200);
+
+      const churn = response.body.data.models.find(
+        (model) => model.key === "churn"
+      );
+
+      assert.equal(
+        churn.metrics.previousRunAt,
+        "2026-11-01T09:00:00.000Z"
+      );
+      assert.equal(churn.metrics.previousAverageChurnProbability, 0.1);
+      assert.equal(churn.metrics.previousHighRiskShare, 0);
+      assert.equal(churn.metrics.averageProbabilityChangePoints, 42.5);
+      assert.equal(churn.metrics.highRiskShareChangePoints, 50);
+      assert.ok(
+        churn.signals.some(
+          (signal) =>
+            signal.code === "churn_distribution_drift" &&
+            signal.severity === "critical"
+        )
+      );
+      assert.equal(churn.status, "critical");
+    } finally {
+      await prisma.churnPrediction.deleteMany({
+        where: { id: { in: historicalIds } },
+      });
+    }
+  });
+
+  it("keeps monitoring data empty and isolated for users without datasets", async () => {
+    const response = await request(app)
+      .get("/api/monitoring/overview")
+      .set("Cookie", adminCookie)
+      .expect(200);
+
+    assert.equal(response.body.success, true);
+
+    const overview = response.body.data;
+
+    assert.equal(overview.status, "no_data");
+    assert.equal(overview.summary.totalModels, 6);
+    assert.equal(overview.summary.missingModels, 6);
+    assert.equal(overview.summary.healthyModels, 0);
+    assert.equal(overview.summary.warningModels, 0);
+    assert.equal(overview.summary.criticalModels, 0);
+    assert.equal(overview.summary.activeSignals, 6);
+    assert.equal(overview.summary.averageCoveragePercent, null);
+    assert.equal(overview.dataset.active, null);
+    assert.equal(overview.dataset.customers, 0);
+    assert.equal(overview.dataset.products, 0);
+    assert.equal(overview.dataset.orders, 0);
+    assert.equal(overview.dataset.completedOrders, 0);
+    assert.equal(overview.dataset.latestOrderAt, null);
+    assert.equal(overview.drift.status, "insufficient_data");
+    assert.equal(overview.drift.baseline, null);
+    assert.equal(overview.drift.recent, null);
+    assert.equal(overview.drift.revenueChangePercent, null);
+    assert.ok(
+      overview.models.every(
+        (model) =>
+          model.status === "missing" &&
+          model.lastRunAt === null &&
+          model.sampleSize === 0 &&
+          model.signals[0]?.code === "model_not_run"
+      )
+    );
+
+    assert.equal(
+      JSON.stringify(overview).includes("E2E Commerce Dataset"),
+      false
+    );
+  });
+
+  it("computes revenue drift against anchored 28-day windows", () => {
+    const thresholds = MONITORING_THRESHOLDS.revenueDriftWindowDays;
+    assert.equal(thresholds, 28);
+
+    const empty = calculateRevenueDrift([]);
+    assert.equal(empty.status, "insufficient_data");
+    assert.equal(empty.direction, "insufficient_data");
+    assert.equal(empty.revenueChangePercent, null);
+
+    const orders = [
+      { orderDate: "2026-02-10T10:00:00.000Z", totalAmount: 100 },
+      { orderDate: "2026-02-20T10:00:00.000Z", totalAmount: 100 },
+      { orderDate: "2026-03-05T10:00:00.000Z", totalAmount: 100 },
+      { orderDate: "2026-03-10T10:00:00.000Z", totalAmount: 150 },
+      { orderDate: "2026-03-20T10:00:00.000Z", totalAmount: 150 },
+    ];
+
+    const spike = calculateRevenueDrift(orders);
+    assert.equal(spike.status, "critical");
+    assert.equal(spike.direction, "increasing");
+    assert.equal(spike.revenueChangePercent, 100);
+    assert.equal(spike.orderChangePercent, 50);
+    assert.deepEqual(spike.baseline, {
+      startDate: "2026-01-24",
+      endDate: "2026-02-20",
+      revenue: 200,
+      orders: 2,
+    });
+    assert.deepEqual(spike.recent, {
+      startDate: "2026-02-21",
+      endDate: "2026-03-20",
+      revenue: 400,
+      orders: 3,
+    });
+    assert.match(spike.message, /spiked 100%/);
+
+    const stable = calculateRevenueDrift([
+      { orderDate: "2026-02-10T10:00:00.000Z", totalAmount: 200 },
+      { orderDate: "2026-03-10T10:00:00.000Z", totalAmount: 210 },
+    ]);
+    assert.equal(stable.status, "healthy");
+    assert.equal(stable.direction, "stable");
+    assert.equal(stable.revenueChangePercent, 5);
+
+    const drop = calculateRevenueDrift([
+      { orderDate: "2026-02-10T10:00:00.000Z", totalAmount: 200 },
+      { orderDate: "2026-03-10T10:00:00.000Z", totalAmount: 100 },
+    ]);
+    assert.equal(drop.status, "warning");
+    assert.equal(drop.direction, "decreasing");
+    assert.equal(drop.revenueChangePercent, -50);
+    assert.match(drop.message, /dropped 50%/);
+
+    const missingBaseline = calculateRevenueDrift([
+      { orderDate: "2026-03-10T10:00:00.000Z", totalAmount: 100 },
+    ]);
+    assert.equal(missingBaseline.status, "insufficient_data");
+    assert.equal(missingBaseline.direction, "increasing");
+    assert.equal(missingBaseline.revenueChangePercent, null);
+    assert.equal(missingBaseline.baseline.orders, 0);
   });
 });

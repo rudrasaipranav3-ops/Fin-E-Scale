@@ -18,6 +18,7 @@ import dashboardRoutes from "./routes/dashboard.routes.js";
 import datasetRoutes from "./routes/dataset.routes.js";
 import settingsRoutes from "./routes/settings.routes.js";
 import adminRoutes from "./routes/admin.routes.js";
+import monitoringRoutes from "./routes/monitoring.routes.js";
 import { apiRateLimiter } from "./middleware/rate-limit.middleware.js";
 
 /* =========================================================
@@ -439,6 +440,18 @@ app.use("/api/notifications", notificationRoutes);
 app.use("/api/settings", settingsRoutes);
 
 /* =========================================================
+   MODEL MONITORING ROUTES
+
+   Base:
+   /api/monitoring
+
+   Read-only, user-scoped model health and drift signals
+   computed from persisted ML outputs and active data.
+========================================================= */
+
+app.use("/api/monitoring", monitoringRoutes);
+
+/* =========================================================
    ADMIN ROUTES
 
    Base:
@@ -501,6 +514,10 @@ app.get("/api", (req, res) => {
         customerDistribution: "GET /api/dashboard/customer-distribution",
 
         activity: "GET /api/dashboard/activity",
+      },
+
+      monitoring: {
+        overview: "GET /api/monitoring/overview",
       },
 
       admin: {

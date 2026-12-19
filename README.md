@@ -150,6 +150,7 @@ It includes:
 - Recommendations
 - Business insights
 - Risk alerts
+- Automated model monitoring and drift signals
 - Notifications
 - Global command palette (Ctrl/⌘ + K)
 - CSV export, print/PDF report, and shareable deep links
@@ -225,7 +226,21 @@ Recommendations can support:
 
 ---
 
-## 8. Productivity and Reporting
+## 8. Automated Model Monitoring
+
+The **Model Monitoring** dashboard tab provides a read-only view of model health and drift signals computed from persisted ML outputs, the active dataset, and recent completed orders. It requires no schema migration and does not retrain models.
+
+- Tracks customer segmentation, churn prediction, CLV, recommendations, market basket, and sales forecasting
+- Reports freshness, sample size, customer coverage, model versions, and module-specific metrics
+- Emits severity-tagged signals for missing runs, stale outputs, low coverage, concentrated churn risk, churn/CLV distribution shift between runs, low CLV confidence, degraded forecast accuracy, limited backtesting, and empty association results
+- Compares the latest 28-day completed-order revenue window with the preceding 28-day window, anchored on the latest completed order so historical datasets remain comparable
+- Exposed by the authenticated, user-scoped `GET /api/monitoring/overview` endpoint and refreshed on demand from the dashboard
+
+Signal thresholds and response details are documented in [`docs/operations/model-monitoring.md`](docs/operations/model-monitoring.md).
+
+---
+
+## 9. Productivity and Reporting
 
 The dashboard includes a set of workflow features that make the analytics usable day to day.
 
@@ -479,6 +494,7 @@ CLV
 Basket Analysis
 Recommendations
 Forecasting
+Model Monitoring
 ```
 
 The notification system is available through the dashboard header notification control.
@@ -713,7 +729,14 @@ The backend exposes API groups for the application's major services.
 /api/analytics
 /api/notifications
 /api/settings
+/api/monitoring
 /api/admin
+```
+
+Model monitoring endpoint (authenticated, scoped to the current user):
+
+```text
+GET /api/monitoring/overview
 ```
 
 Admin endpoints (admin role required):
@@ -1032,7 +1055,7 @@ npm run test:e2e
 
 The public Playwright suite starts its own Next.js server on port 3100, so a running dev server is not required. It uses the installed Chrome channel, which is available locally and on GitHub's Ubuntu runners.
 
-Authenticated full-stack tests cover login and session handling, every dashboard analytics tab, the customer 360 drawer, CSV export, share-link copying, notification retrieval, invalid credentials, logout, and admin user-role management in Settings (including hidden admin controls for standard users):
+Authenticated full-stack tests cover login and session handling, every dashboard analytics tab (including model monitoring health, revenue drift, refresh, and empty state), the customer 360 drawer, CSV export, share-link copying, notification retrieval, invalid credentials, logout, and admin user-role management in Settings (including hidden admin controls for standard users):
 
 ```powershell
 cd frontend
@@ -1120,7 +1143,7 @@ npm run test:lighthouse
 
 ### Backend
 
-Integration tests use Node's built-in test runner and Supertest. They cover API metadata, security headers, CORS, health/readiness, authentication protection, auth input validation, RBAC/admin controls (401/403 behavior, database-authoritative roles, user listing/search/pagination, role updates, self/last-admin protection, bootstrap CLI), and authenticated login → cookie session → `/auth/me` → dashboard summary → customer search/profile → notifications → settings → logout flows:
+Integration tests use Node's built-in test runner and Supertest. They cover API metadata, security headers, CORS, health/readiness, authentication protection, auth input validation, RBAC/admin controls (401/403 behavior, database-authoritative roles, user listing/search/pagination, role updates, self/last-admin protection, bootstrap CLI), model monitoring (401 protection, seeded model health/coverage/metrics, churn drift history, cross-user isolation, anchored revenue-window drift), and authenticated login → cookie session → `/auth/me` → dashboard summary → customer search/profile → notifications → settings → logout flows:
 
 ```powershell
 cd backend
@@ -1395,6 +1418,7 @@ The backend applies:
 - A CORS allow-list covering the production frontend and scoped Vercel preview URLs
 - CSRF defense-in-depth: allowlisted-origin CORS, `Origin`/`Referer` validation for unsafe methods, and `HttpOnly` `SameSite=Lax` session cookies (`Secure` in production)
 - Role-based access control on `/api/admin/*` with database-authoritative admin middleware, safe user projections (no password hashes), self-role change prevention, last-admin protection in a serializable transaction, structured role-change audit logs, and a credential-safe operator CLI for admin bootstrap
+- Read-only, authenticated, user-scoped model monitoring on `GET /api/monitoring/overview` computed from persisted ML outputs and completed-order windows with no cross-user data exposure
 - Rate limits on the whole API and stricter limits on authentication endpoints
 - Structured JSON request and error logs with cookies, authorization headers, and Set-Cookie headers redacted, plus a `release` base field
 - Prisma ORM 7 with the `@prisma/adapter-pg` PostgreSQL driver adapter in `backend/src/lib/prisma-client.js` (bounded pool, explicit connection/idle timeouts); CLI datasource URL comes from `backend/prisma.config.ts`
@@ -1691,14 +1715,14 @@ ML service (`cd ml-service`):
 Potential future enhancements include:
 
 - Larger and more representative forecast evaluation datasets
-- Automated model monitoring
 - Automated model retraining
 - Advanced anomaly detection
 - Real-time sales event processing
 - More granular customer personalization
 - Advanced recommendation strategies
 - Scheduled business reports
-- Role-based enterprise access control
+- Scheduled alert delivery and external monitoring integrations
+- Enterprise SSO and audit-log review UI
 - Cloud-native scaling
 - Additional business intelligence metrics
 
@@ -1731,6 +1755,7 @@ Customer Lifetime Value        ✓
 Market Basket Analysis         ✓
 Recommendations                ✓
 Sales Forecasting V4.1         ✓
+Model Monitoring & Drift       ✓
 Forecast Explainability        ✓
 Business Insights              ✓
 Risk Alerts                    ✓
@@ -1783,6 +1808,8 @@ The V4.1 forecasting pipeline and current dashboard implementation remain frozen
 Phase 8 continues production operations and platform security: the tracked root `.env` was removed from the public repository (credential rotation is still required and documented in `docs/security/secret-management.md`), daily authenticated smoke checks and an automated encrypted logical backup workflow were added (the production backup artifact was decrypted and restore-validated against 17 tables, 32 foreign keys, 11 migrations, and 12,281 rows), Dependabot alerts/security updates plus version updates, CodeQL analysis, and dependency review were enabled, and incident-response, secret-management, performance-baseline, and Phase 8 checklist documentation were added. CodeQL findings were fixed or dismissed with documented CSRF/Origin controls, leaving zero open alerts; safe Dependabot updates and the reviewed `python-dateutil` 4.0.0 bump were applied, unused frontend dependencies were removed, and `@types/node` 26 plus `eslint` 10 were closed with documented runtime/plugin compatibility rationale; a `minimatch` override removed the transitive nodemon advisories. The Prisma 7 upgrade (`prisma`/`@prisma/client`/`@prisma/adapter-pg` `7.10.1`) resolved the previously deferred CLI/config advisory chain, added a driver-adapter client factory, and enabled the backend `npm audit --audit-level=high` CI gate. Manual production smoke (10/10) and uptime (3/3) dispatches pass on the readiness-fix release; a cold `/api/ready` probe after more than an hour idle returned 200 in 7.4 s on 2026-12-19; GitHub's cron scheduler now emits `event=schedule` runs (though dispatch timing is heavily delayed), the first scheduled backup succeeded, and initial scheduled uptime/smoke failures on `/api/ready` were fixed by bounded ML readiness retries plus lazy-loading heavy ML libraries so `/health` cold starts stay fast (tracked in `docs/operations/monitoring.md`). Details are tracked in `docs/security/dependency-triage.md` and `docs/operations/phase-8-checklist.md`.
 
 Phase 9 adds role-based access control and admin controls on the existing `User.role` field: database-authoritative `requireAdmin` middleware, `/api/admin` summary/user-listing/user-lookup/role-update endpoints with pagination, search, role filters, safe projections, self-role change prevention and last-admin protection, a credential-safe `admin:promote`/`admin:demote` bootstrap CLI, structured role-change audit logs, an admin-only User Management card in Settings, backend and full-stack tests, and `docs/security/rbac.md`. Public registration remains standard-user-only. Details and verification evidence are tracked in `docs/operations/phase-9-checklist.md`.
+
+Phase 10 adds automated model monitoring and drift signals without schema changes: authenticated, user-scoped `GET /api/monitoring/overview` computes freshness, coverage, samples, metrics, and severity-tagged signals for segmentation, churn, CLV, recommendations, market basket, and forecasting from existing persisted outputs; optional previous-run churn/CLV comparisons surface distribution drift; an anchored 28-day vs prior 28-day revenue-window comparison surfaces revenue shifts; and a new **Model Monitoring** dashboard tab renders summary health, revenue drift, per-model cards, loading/error/empty states, and manual refresh. Backend integration tests, full-stack monitoring/accessibility coverage, and `docs/operations/model-monitoring.md` were added. Details and verification evidence are tracked in `docs/operations/phase-10-checklist.md`.
 
 ---
 

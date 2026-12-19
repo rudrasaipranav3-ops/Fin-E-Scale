@@ -41,6 +41,7 @@ for (const theme of THEMES) {
   test(`dashboard, command palette, and customer drawer pass axe — ${theme} theme`, async ({
     page,
   }) => {
+    test.setTimeout(60_000);
     await setThemePreference(page, theme);
     await login(page);
     await waitForVisualStability(page);
@@ -94,6 +95,7 @@ for (const theme of THEMES) {
       "Market Basket",
       "Recommendations",
       "Sales Forecasting",
+      "Model Monitoring",
     ];
 
     for (const moduleName of modules) {

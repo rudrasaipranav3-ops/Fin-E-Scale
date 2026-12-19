@@ -23,6 +23,19 @@ production alias at `https://fin-e-scale.vercel.app`.
 | Application errors (backend) | 5xx handler, `uncaughtException`, `unhandledRejection` | Sentry (when DSN is configured), structured logs |
 | Structured logs | Pino JSON logs | Vercel backend log drain |
 | Release identity | `X-Release`, `app-release` meta tag, health/ready JSON, Pino `release` field, Sentry `release` | Any of the above |
+| Model health & drift signals (per user) | `GET /api/monitoring/overview` and the **Model Monitoring** dashboard tab | Dashboard tab; signal definitions in [`model-monitoring.md`](./model-monitoring.md) |
+
+---
+
+## Application Model Monitoring
+
+Phase 10 adds an in-app, read-only model monitoring view for each authenticated
+user. It summarizes persisted ML outputs, freshness, customer coverage, forecast
+quality, churn/CLV run-to-run drift, and an anchored 28-day revenue-window shift.
+It is computed on request from existing database records and does not replace
+Sentry, uptime checks, or smoke tests. See
+[`model-monitoring.md`](./model-monitoring.md) for endpoints, thresholds, and
+signal codes.
 
 ---
 
