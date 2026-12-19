@@ -50,10 +50,20 @@ because scanning the additional module pushed each theme past the 30 s default.
 
 ---
 
-## 10C. Release Verification (Pending)
+## 10C. Release Verification (2026-12-19)
 
-To be completed after pushing the implementation commit and waiting for CI and
-the Vercel production deployment.
+| Check | Result |
+| --- | --- |
+| Commit pushed to `main` | Done — implementation commit `8c08b26` (`feat: add Phase 10 model monitoring and drift signals`); this evidence update is a follow-up docs commit |
+| GitHub Actions CI (`frontend`, `backend`, `full-stack-e2e`, `lighthouse`, `ml`) | Success — run `50461053717`, 5/5 jobs green |
+| CodeQL status | Success — run `50461053758` (`javascript-typescript` and `python`) |
+| Open CodeQL / Dependabot alerts and open PRs | 0 CodeQL alerts, 0 Dependabot alerts, 0 open PRs |
+| Vercel production release | Frontend `X-Release` and `app-release` meta tag `8c08b26767f7454b9b0293cc7ac207c6cfb480a0`; `/api/health` and `/api/ready` JSON `release` match |
+| Production `/api/health` and `/api/ready` | `/api/health` 200 (`status=OK`, PostgreSQL connected); `/api/ready` 200 (`status=READY`, database + ML true); unauthenticated `/api/monitoring/overview` returned `401` with `authenticated: false` |
+| Production manual smoke workflow | Success — run `50461458260` on `8c08b26` |
+| Production manual uptime workflow | Success — run `50461460512` on `8c08b26` |
+| Scheduled workflow recheck | Latest scheduled uptime success `50433247074` on `afb0f04`; no scheduled run yet on `8c08b26` because GitHub cron dispatch remains delayed/sparse; manual dispatches pass |
+| Working tree clean except untouched `recommendation-log.json` | Confirmed before the evidence commit; `recommendation-log.json` remains untracked and untouched |
 
 ---
 
