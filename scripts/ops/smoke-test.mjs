@@ -22,7 +22,7 @@ const HELP = `Usage: node scripts/ops/smoke-test.mjs [options]
 Options:
   --base-url <url>   Deployment to check (default: SMOKE_BASE_URL or
                      https://fin-e-scale.vercel.app)
-  --timeout <ms>     Per-request timeout in milliseconds (default: 15000)
+  --timeout <ms>     Per-request timeout in milliseconds (default: 40000)
   --skip-auth        Skip the optional authenticated flow even when
                      SMOKE_EMAIL and SMOKE_PASSWORD are set
   --json             Print machine-readable JSON instead of a report

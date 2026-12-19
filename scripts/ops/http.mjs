@@ -1,6 +1,6 @@
 import { performance } from "node:perf_hooks";
 
-export const DEFAULT_TIMEOUT_MS = 15_000;
+export const DEFAULT_TIMEOUT_MS = 40_000;
 
 export class RequestFailure extends Error {
   constructor(message, durationMs) {

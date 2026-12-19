@@ -39,9 +39,10 @@ const ML_SERVICE_URL =
 
 /*
  * The ML service is a separate serverless deployment that cold-starts slowly.
- * ML readiness retries within a bounded budget so a cold start does not produce
- * a false NOT_READY result for uptime/smoke monitoring; see
- * lib/ml-readiness.js.
+ * ML readiness retries within a bounded 25 second budget so a cold start does
+ * not produce a false NOT_READY result for uptime/smoke monitoring; see
+ * lib/ml-readiness.js. Keep this below the backend function maxDuration in
+ * vercel.json and the ops-script request timeout.
  */
 
 /* =========================================================

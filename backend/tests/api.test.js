@@ -20,7 +20,12 @@ const { E2E_USER, deleteE2EData, seedE2EData } = await import(
 const { createSafeFileName } = await import(
   "../src/middleware/upload.middleware.js"
 );
-const { checkMlReadiness } = await import("../src/lib/ml-readiness.js");
+const {
+  checkMlReadiness,
+  ML_READINESS_ATTEMPT_TIMEOUT_MS,
+  ML_READINESS_MAX_ATTEMPTS,
+  ML_READINESS_TOTAL_BUDGET_MS,
+} = await import("../src/lib/ml-readiness.js");
 
 after(async () => {
   await deleteE2EData(prisma);
@@ -161,6 +166,12 @@ describe("health and readiness", () => {
 });
 
 describe("ML readiness cold-start handling", () => {
+  it("allows three 10 second attempts within a 25 second budget", () => {
+    assert.equal(ML_READINESS_ATTEMPT_TIMEOUT_MS, 10_000);
+    assert.equal(ML_READINESS_MAX_ATTEMPTS, 3);
+    assert.equal(ML_READINESS_TOTAL_BUDGET_MS, 25_000);
+  });
+
   it("retries after a failed first attempt", async () => {
     let calls = 0;
     const result = await checkMlReadiness({
@@ -211,12 +222,41 @@ describe("ML readiness cold-start handling", () => {
     assert.equal(calls, 2);
   });
 
+  it("succeeds on the third attempt after two cold timeouts", async () => {
+    let calls = 0;
+    const result = await checkMlReadiness({
+      mlServiceUrl: "http://ml.test",
+      attemptTimeoutMs: 20,
+      totalBudgetMs: 500,
+      fetchImpl: async (_url, { signal }) => {
+        calls += 1;
+
+        if (calls < 3) {
+          return new Promise((_resolve, reject) => {
+            signal.addEventListener(
+              "abort",
+              () => reject(new Error("attempt timed out")),
+              { once: true }
+            );
+          });
+        }
+
+        return new Response("{}", { status: 200 });
+      },
+    });
+
+    assert.equal(result.ready, true);
+    assert.equal(result.attempts, 3);
+    assert.equal(calls, 3);
+  });
+
   it("reports not ready after exhausting attempts", async () => {
     let calls = 0;
     const result = await checkMlReadiness({
       mlServiceUrl: "http://ml.test",
       attemptTimeoutMs: 20,
-      totalBudgetMs: 60,
+      maxAttempts: 3,
+      totalBudgetMs: 200,
       fetchImpl: async (_url, { signal }) => {
         calls += 1;
 
@@ -231,8 +271,8 @@ describe("ML readiness cold-start handling", () => {
     });
 
     assert.equal(result.ready, false);
-    assert.equal(result.attempts, 2);
-    assert.equal(calls, 2);
+    assert.equal(result.attempts, 3);
+    assert.equal(calls, 3);
     assert.ok(result.error);
   });
 });

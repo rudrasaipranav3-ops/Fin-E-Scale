@@ -8,6 +8,11 @@
     "backend": {
       "root": "backend/",
       "framework": "express",
+      "functions": {
+        "**/*.js": {
+          "maxDuration": 35
+        }
+      },
       "bindings": [
         {
           "type": "service",

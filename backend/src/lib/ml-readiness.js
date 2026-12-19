@@ -1,14 +1,15 @@
 /*
  * The ML service is a separate serverless deployment with slow cold starts.
- * A single short health request can time out while the instance is still
- * booting, even though the first request triggers the warm-up. Retry within a
- * bounded total budget so readiness reflects availability instead of returning
- * a transient 503 while the ML instance finishes starting.
+ * A health request can time out while the instance is still booting, even
+ * though that first request triggers the warm-up. Production cold starts have
+ * been observed taking roughly 10 seconds, so retry within a bounded total
+ * budget that is longer than a single serverless boot while staying below the
+ * backend function duration and ops-script timeouts.
  */
 
-export const ML_READINESS_ATTEMPT_TIMEOUT_MS = 5_000;
-export const ML_READINESS_MAX_ATTEMPTS = 2;
-export const ML_READINESS_TOTAL_BUDGET_MS = 8_500;
+export const ML_READINESS_ATTEMPT_TIMEOUT_MS = 10_000;
+export const ML_READINESS_MAX_ATTEMPTS = 3;
+export const ML_READINESS_TOTAL_BUDGET_MS = 25_000;
 
 export async function checkMlReadiness({
   mlServiceUrl,
