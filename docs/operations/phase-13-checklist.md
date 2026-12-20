@@ -62,9 +62,19 @@ Fixes made during local verification:
 
 ## 13C. Release Verification (2026-12-20)
 
-Pending implementation commit, push to `main`, CI/CodeQL checks, and
-production deployment verification. This section will be completed in the
-follow-up evidence commit.
+| Check | Result |
+| --- | --- |
+| Commit pushed to `main` | Done — implementation commit `27ac3e4` (`feat: add Phase 13 notification center filters and cleanup`); this evidence update is a follow-up docs commit |
+| GitHub Actions CI (`frontend`, `backend`, `full-stack-e2e`, `lighthouse`, `ml`) | Success — run `50607457431`, 5/5 jobs green (Frontend typecheck/build/lint/test, Backend integration tests, Full-stack authenticated E2E, Lighthouse performance budgets, ML service tests) |
+| CodeQL status | Success — run `50607457526` |
+| Open CodeQL / Dependabot alerts and open PRs | 0 CodeQL alerts, 0 Dependabot alerts, 0 open PRs |
+| Vercel production release | Frontend `X-Release` and `app-release` meta tag `27ac3e4352a3854cad22e6249374cd0e4bcc56d2`; `/api/health` and `/api/ready` JSON `release` match |
+| Production `/api/health` and `/api/ready` | `/api/health` 200 (`status=OK`, PostgreSQL connected, production); `/api/ready` 200 (`status=READY`, database + ML service true) |
+| Production unauthenticated notification protection | `GET /api/notifications`, `GET /api/notifications?limit=0`, and `DELETE /api/notifications/read` returned `401` with `success: false`, `authenticated: false`, and `"Authentication required."` |
+| Production manual smoke workflow | Success — run `50607855518` on `27ac3e4` |
+| Production manual uptime workflow | Success — run `50607858140` on `27ac3e4` |
+| Scheduled workflow recheck | Latest observed scheduled uptime success `50588694218` on `b5ebb50` (2026-12-20T05:59:39Z); manual dispatches on `27ac3e4` pass |
+| Working tree clean except untouched `recommendation-log.json` | Confirmed before the evidence commit; `recommendation-log.json` remains untracked and untouched |
 
 ---
 
