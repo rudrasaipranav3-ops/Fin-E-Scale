@@ -50,9 +50,20 @@ label now starts with `Check alerts`, and both theme scans pass.
 
 ---
 
-## 11C. Release Verification
+## 11C. Release Verification (2026-12-20)
 
-Pending push, GitHub Actions, and production deployment verification.
+| Check | Result |
+| --- | --- |
+| Commit pushed to `main` | Done — implementation commit `40b385e` (`feat: add Phase 11 model health alert sync`); this evidence update is a follow-up docs commit |
+| GitHub Actions CI (`frontend`, `backend`, `full-stack-e2e`, `lighthouse`, `ml`) | Success — run `50592323797`, 5/5 jobs green |
+| CodeQL status | Success — run `50592323754` |
+| Open CodeQL / Dependabot alerts and open PRs | 0 CodeQL alerts, 0 Dependabot alerts, 0 open PRs |
+| Vercel production release | Frontend `X-Release` and `app-release` meta tag `40b385e96f7160523289d3d0677950b2cbc2a491`; `/api/health` and `/api/ready` JSON `release` match |
+| Production `/api/health` and `/api/ready` | `/api/health` 200 (`status=OK`, PostgreSQL connected); `/api/ready` 200 (`status=READY`, database + ML true); unauthenticated `GET /api/monitoring/overview` and `POST /api/monitoring/alerts` both returned `401` with `authenticated: false` |
+| Production manual smoke workflow | Success — run `50592700713` on `40b385e` |
+| Production manual uptime workflow | Success — run `50592702793` on `40b385e` |
+| Scheduled workflow recheck | Scheduled uptime runs remain sparse; latest observed scheduled success `50588694218` on `b5ebb50`; manual dispatches on `40b385e` pass |
+| Working tree clean except untouched `recommendation-log.json` | Confirmed before the evidence commit; `recommendation-log.json` remains untracked and untouched |
 
 ---
 
