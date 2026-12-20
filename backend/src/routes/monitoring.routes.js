@@ -1,7 +1,7 @@
 import express from "express";
 
 import { authenticate } from "../middleware/auth.middleware.js";
-import { getMonitoringOverview } from "../controllers/monitoring.controller.js";
+import { getMonitoringOverview, syncMonitoringAlerts } from "../controllers/monitoring.controller.js";
 
 /* =========================================================
    MODEL MONITORING ROUTER
@@ -18,5 +18,6 @@ const router = express.Router();
 router.use(authenticate);
 
 router.get("/overview", getMonitoringOverview);
+router.post("/alerts", syncMonitoringAlerts);
 
 export default router;

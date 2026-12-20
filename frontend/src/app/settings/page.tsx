@@ -618,13 +618,13 @@ export default function SettingsPage() {
           <SettingsCard
             icon={<Bell className="h-5 w-5" />}
             title="Notifications"
-            description="Choose which SmartSales AI alerts you want to receive."
+            description="Choose which SmartSales AI in-app alerts you want to receive."
           >
             <div className="divide-y divide-border dark:divide-white/10">
 
               <ToggleRow
                 title="Forecast alerts"
-                description="Receive alerts about important sales forecast changes."
+                description="Receive alerts about important sales forecast changes and revenue drift."
                 checked={settings?.forecastAlerts ?? false}
                 onChange={(value) =>
                   setSettings((current) =>
@@ -637,7 +637,7 @@ export default function SettingsPage() {
 
               <ToggleRow
                 title="Risk alerts"
-                description="Receive notifications when business risks are detected."
+                description="Receive notifications for business risks and segmentation, churn, CLV, or market basket model health signals."
                 checked={settings?.riskAlerts ?? false}
                 onChange={(value) =>
                   setSettings((current) =>
@@ -650,7 +650,7 @@ export default function SettingsPage() {
 
               <ToggleRow
                 title="Recommendation alerts"
-                description="Receive actionable business recommendations."
+                description="Receive actionable business recommendations and recommendation model health signals."
                 checked={settings?.recommendationAlerts ?? false}
                 onChange={(value) =>
                   setSettings((current) =>
@@ -663,7 +663,7 @@ export default function SettingsPage() {
 
               <ToggleRow
                 title="Email notifications"
-                description="Allow important SmartSales AI notifications to be sent by email."
+                description="Allow important SmartSales AI notifications to be sent by email when email delivery is enabled."
                 checked={settings?.emailNotifications ?? false}
                 onChange={(value) =>
                   setSettings((current) =>

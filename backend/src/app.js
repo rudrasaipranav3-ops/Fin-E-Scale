@@ -518,6 +518,7 @@ app.get("/api", (req, res) => {
 
       monitoring: {
         overview: "GET /api/monitoring/overview",
+        alerts: "POST /api/monitoring/alerts",
       },
 
       admin: {

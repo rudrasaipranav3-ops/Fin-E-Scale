@@ -79,6 +79,8 @@ because scanning the additional module pushed each theme past the 30 s default.
   UI, admin-initiated account suspension/deletion, and self-service admin
   request workflow.
 - Phase 10 future enhancements: scheduled background monitoring evaluations,
-  notification/webhook delivery for model health signals, admin cross-user
-  monitoring views, configurable per-user thresholds, and automated retraining
-  triggers. Monitoring remains an on-demand read-only view in this phase.
+  admin cross-user monitoring views, configurable per-user thresholds, and
+  automated retraining triggers. On-demand in-app alert sync was delivered in
+  Phase 11 (`phase-11-checklist.md`); scheduled evaluations, email/webhook
+  delivery, admin cross-user views, configurable thresholds, and retraining
+  triggers remain future work.

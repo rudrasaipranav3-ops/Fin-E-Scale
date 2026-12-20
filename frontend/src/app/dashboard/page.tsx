@@ -1129,7 +1129,10 @@ export default function DashboardPage() {
 ) : activeTab === "forecasting" ? (
   <ForecastingModule onSessionExpired={handleSessionExpired} />
 ) : (
-  <ModelMonitoringModule onSessionExpired={handleSessionExpired} />
+  <ModelMonitoringModule
+    onSessionExpired={handleSessionExpired}
+    onAlertsSynced={loadNotifications}
+  />
 )}
 
           <CommandPalette
@@ -2363,7 +2366,9 @@ function NotificationDropdown({
                 ? `${unreadCount} unread · ${notificationCountLabel}`
                 : notifications.length > 0
                   ? `All caught up · ${notificationCountLabel}`
-                  : "Forecast alerts and recommendations appear here"}
+                  : notifications.length === 0
+                    ? "Forecast, model health, and recommendation alerts appear here"
+                    : "Forecast alerts and recommendations appear here"}
             </p>
           </div>
 
@@ -2439,7 +2444,7 @@ function NotificationDropdown({
             </div>
             <p className="mt-4 text-sm font-semibold text-foreground">You&apos;re all caught up</p>
             <p className="mt-1.5 max-w-[250px] text-xs leading-5 text-muted-foreground">
-              There are no notifications right now. New forecast risks and recommendations will appear here.
+              There are no notifications right now. New forecast risks, model health signals, and recommendations will appear here.
             </p>
             <button
               type="button"
@@ -2456,6 +2461,7 @@ function NotificationDropdown({
             {notifications.map((notification) => {
               const busy = actionId === notification.id;
               const priorityClass = getNotificationPriorityClass(notification.priority);
+              const NotificationIcon = getNotificationIcon(notification.type);
 
               return (
                 <div
@@ -2481,7 +2487,10 @@ function NotificationDropdown({
                           : `${priorityClass} border-border dark:border-white/5`
                       }`}
                     >
-                      <Bell className="h-4 w-4" />
+                      <NotificationIcon
+                        className="h-4 w-4"
+                        aria-hidden="true"
+                      />
                     </div>
 
                     <div className="min-w-0 flex-1">
@@ -2571,6 +2580,21 @@ function NotificationDropdown({
       </div>
     </div>
   );
+}
+
+function getNotificationIcon(type: string): LucideIcon {
+  switch (type.toLowerCase()) {
+    case "monitoring":
+      return Activity;
+    case "forecast":
+      return TrendingUp;
+    case "recommendation":
+      return Sparkles;
+    case "risk":
+      return HeartCrack;
+    default:
+      return Bell;
+  }
 }
 
 function getNotificationPriorityClass(priority: string) {

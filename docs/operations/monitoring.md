@@ -24,6 +24,7 @@ production alias at `https://fin-e-scale.vercel.app`.
 | Structured logs | Pino JSON logs | Vercel backend log drain |
 | Release identity | `X-Release`, `app-release` meta tag, health/ready JSON, Pino `release` field, Sentry `release` | Any of the above |
 | Model health & drift signals (per user) | `GET /api/monitoring/overview` and the **Model Monitoring** dashboard tab | Dashboard tab; signal definitions in [`model-monitoring.md`](./model-monitoring.md) |
+| In-app model health alerts (per user) | `POST /api/monitoring/alerts` and the dashboard **Check alerts** control | Dashboard notification bell/dropdown; preference mapping in [`model-monitoring.md`](./model-monitoring.md) |
 
 ---
 
@@ -32,10 +33,13 @@ production alias at `https://fin-e-scale.vercel.app`.
 Phase 10 adds an in-app, read-only model monitoring view for each authenticated
 user. It summarizes persisted ML outputs, freshness, customer coverage, forecast
 quality, churn/CLV run-to-run drift, and an anchored 28-day revenue-window shift.
-It is computed on request from existing database records and does not replace
-Sentry, uptime checks, or smoke tests. See
-[`model-monitoring.md`](./model-monitoring.md) for endpoints, thresholds, and
-signal codes.
+Phase 11 adds an on-demand **Check alerts** action backed by
+`POST /api/monitoring/alerts`, which maps active warning/critical signals to
+deduplicated in-app notifications while respecting each user's alert
+preferences. Neither endpoint replaces Sentry, uptime checks, or smoke tests,
+and neither performs scheduled background evaluation or external delivery. See
+[`model-monitoring.md`](./model-monitoring.md) for endpoints, thresholds,
+signal codes, and preference mapping.
 
 ---
 

@@ -235,8 +235,11 @@ The **Model Monitoring** dashboard tab provides a read-only view of model health
 - Emits severity-tagged signals for missing runs, stale outputs, low coverage, concentrated churn risk, churn/CLV distribution shift between runs, low CLV confidence, degraded forecast accuracy, limited backtesting, and empty association results
 - Compares the latest 28-day completed-order revenue window with the preceding 28-day window, anchored on the latest completed order so historical datasets remain comparable
 - Exposed by the authenticated, user-scoped `GET /api/monitoring/overview` endpoint and refreshed on demand from the dashboard
+- Maps active warning/critical signals (including revenue drift) to deduplicated in-app notifications on `POST /api/monitoring/alerts`, respecting forecast, risk, and recommendation alert preferences
+- Provides a **Check alerts** action in the Model Monitoring tab with inline results, refreshes the dashboard notification bell/dropdown, and shows type-specific notification icons
+- Does not run scheduled evaluations, background jobs, email/webhook delivery, or model retraining
 
-Signal thresholds and response details are documented in [`docs/operations/model-monitoring.md`](docs/operations/model-monitoring.md).
+Signal thresholds, response details, and alert preference mapping are documented in [`docs/operations/model-monitoring.md`](docs/operations/model-monitoring.md).
 
 ---
 
@@ -733,11 +736,16 @@ The backend exposes API groups for the application's major services.
 /api/admin
 ```
 
-Model monitoring endpoint (authenticated, scoped to the current user):
+Model monitoring endpoints (authenticated, scoped to the current user):
 
 ```text
-GET /api/monitoring/overview
+GET  /api/monitoring/overview
+POST /api/monitoring/alerts
 ```
+
+`GET /api/monitoring/overview` is read-only. `POST /api/monitoring/alerts`
+recomputes the overview and creates deduplicated in-app notifications for
+active warning/critical signals while respecting the user's alert preferences.
 
 Admin endpoints (admin role required):
 
@@ -1055,7 +1063,7 @@ npm run test:e2e
 
 The public Playwright suite starts its own Next.js server on port 3100, so a running dev server is not required. It uses the installed Chrome channel, which is available locally and on GitHub's Ubuntu runners.
 
-Authenticated full-stack tests cover login and session handling, every dashboard analytics tab (including model monitoring health, revenue drift, refresh, and empty state), the customer 360 drawer, CSV export, share-link copying, notification retrieval, invalid credentials, logout, and admin user-role management in Settings (including hidden admin controls for standard users):
+Authenticated full-stack tests cover login and session handling, every dashboard analytics tab (including model monitoring health, revenue drift, refresh, alert sync, and empty state), the customer 360 drawer, CSV export, share-link copying, notification retrieval, invalid credentials, logout, and admin user-role management in Settings (including hidden admin controls for standard users):
 
 ```powershell
 cd frontend
@@ -1143,7 +1151,7 @@ npm run test:lighthouse
 
 ### Backend
 
-Integration tests use Node's built-in test runner and Supertest. They cover API metadata, security headers, CORS, health/readiness, authentication protection, auth input validation, RBAC/admin controls (401/403 behavior, database-authoritative roles, user listing/search/pagination, role updates, self/last-admin protection, bootstrap CLI), model monitoring (401 protection, seeded model health/coverage/metrics, churn drift history, cross-user isolation, anchored revenue-window drift), and authenticated login → cookie session → `/auth/me` → dashboard summary → customer search/profile → notifications → settings → logout flows:
+Integration tests use Node's built-in test runner and Supertest. They cover API metadata, security headers, CORS, health/readiness, authentication protection, auth input validation, RBAC/admin controls (401/403 behavior, database-authoritative roles, user listing/search/pagination, role updates, self/last-admin protection, bootstrap CLI), model monitoring (401 protection, seeded model health/coverage/metrics, churn drift history, cross-user isolation, anchored revenue-window drift), monitoring alert sync (deduplication, alert preferences, cross-user isolation), and authenticated login → cookie session → `/auth/me` → dashboard summary → customer search/profile → notifications → settings → logout flows:
 
 ```powershell
 cd backend
@@ -1419,6 +1427,7 @@ The backend applies:
 - CSRF defense-in-depth: allowlisted-origin CORS, `Origin`/`Referer` validation for unsafe methods, and `HttpOnly` `SameSite=Lax` session cookies (`Secure` in production)
 - Role-based access control on `/api/admin/*` with database-authoritative admin middleware, safe user projections (no password hashes), self-role change prevention, last-admin protection in a serializable transaction, structured role-change audit logs, and a credential-safe operator CLI for admin bootstrap
 - Read-only, authenticated, user-scoped model monitoring on `GET /api/monitoring/overview` computed from persisted ML outputs and completed-order windows with no cross-user data exposure
+- Authenticated, user-scoped `POST /api/monitoring/alerts` syncs active model health and revenue drift signals to deduplicated in-app notifications under the user's alert preferences, with no schema migration or external delivery
 - Rate limits on the whole API and stricter limits on authentication endpoints
 - Structured JSON request and error logs with cookies, authorization headers, and Set-Cookie headers redacted, plus a `release` base field
 - Prisma ORM 7 with the `@prisma/adapter-pg` PostgreSQL driver adapter in `backend/src/lib/prisma-client.js` (bounded pool, explicit connection/idle timeouts); CLI datasource URL comes from `backend/prisma.config.ts`
@@ -1756,6 +1765,7 @@ Market Basket Analysis         ✓
 Recommendations                ✓
 Sales Forecasting V4.1         ✓
 Model Monitoring & Drift       ✓
+Model Health Alert Sync        ✓
 Forecast Explainability        ✓
 Business Insights              ✓
 Risk Alerts                    ✓
@@ -1810,6 +1820,8 @@ Phase 8 continues production operations and platform security: the tracked root 
 Phase 9 adds role-based access control and admin controls on the existing `User.role` field: database-authoritative `requireAdmin` middleware, `/api/admin` summary/user-listing/user-lookup/role-update endpoints with pagination, search, role filters, safe projections, self-role change prevention and last-admin protection, a credential-safe `admin:promote`/`admin:demote` bootstrap CLI, structured role-change audit logs, an admin-only User Management card in Settings, backend and full-stack tests, and `docs/security/rbac.md`. Public registration remains standard-user-only. Details and verification evidence are tracked in `docs/operations/phase-9-checklist.md`.
 
 Phase 10 adds automated model monitoring and drift signals without schema changes: authenticated, user-scoped `GET /api/monitoring/overview` computes freshness, coverage, samples, metrics, and severity-tagged signals for segmentation, churn, CLV, recommendations, market basket, and forecasting from existing persisted outputs; optional previous-run churn/CLV comparisons surface distribution drift; an anchored 28-day vs prior 28-day revenue-window comparison surfaces revenue shifts; and a new **Model Monitoring** dashboard tab renders summary health, revenue drift, per-model cards, loading/error/empty states, and manual refresh. Backend integration tests, full-stack monitoring/accessibility coverage, and `docs/operations/model-monitoring.md` were added. Details and verification evidence are tracked in `docs/operations/phase-10-checklist.md`.
+
+Phase 11 adds on-demand model health alert sync without schema changes or external delivery: authenticated, user-scoped `POST /api/monitoring/alerts` maps active warning/critical monitoring signals and revenue drift to deduplicated `monitoring` in-app notifications, respecting the existing forecast, risk, and recommendation alert preferences. The **Model Monitoring** tab adds a **Check alerts** control with inline results, refreshes the dashboard notification bell/dropdown after sync, and the dashboard renders type-specific notification icons and updated settings descriptions. Backend tests, full-stack alert-sync coverage, and documentation were added; details and verification evidence are tracked in `docs/operations/phase-11-checklist.md`.
 
 ---
 

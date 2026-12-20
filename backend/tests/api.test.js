@@ -59,6 +59,10 @@ describe("api metadata", () => {
       response.body.endpoints.monitoring.overview,
       "GET /api/monitoring/overview"
     );
+    assert.equal(
+      response.body.endpoints.monitoring.alerts,
+      "POST /api/monitoring/alerts"
+    );
   });
 
   it("returns a 404 JSON body for unknown routes", async () => {
@@ -1035,12 +1039,19 @@ describe("model monitoring and drift signals", () => {
   });
 
   it("rejects unauthenticated monitoring requests", async () => {
-    const response = await request(app)
+    const overviewResponse = await request(app)
       .get("/api/monitoring/overview")
       .expect(401);
 
-    assert.equal(response.body.success, false);
-    assert.equal(response.body.authenticated, false);
+    assert.equal(overviewResponse.body.success, false);
+    assert.equal(overviewResponse.body.authenticated, false);
+
+    const alertsResponse = await request(app)
+      .post("/api/monitoring/alerts")
+      .expect(401);
+
+    assert.equal(alertsResponse.body.success, false);
+    assert.equal(alertsResponse.body.authenticated, false);
   });
 
   it("returns seeded model health, coverage, and revenue drift for the authenticated user", async () => {
@@ -1242,6 +1253,186 @@ describe("model monitoring and drift signals", () => {
     } finally {
       await prisma.churnPrediction.deleteMany({
         where: { id: { in: historicalIds } },
+      });
+    }
+  });
+
+  it("creates deduplicated in-app notifications for active monitoring signals", async () => {
+    await prisma.notification.deleteMany({
+      where: { userId: E2E_USER.id, type: "monitoring" },
+    });
+
+    const first = await request(app)
+      .post("/api/monitoring/alerts")
+      .set("Cookie", userCookie)
+      .expect(200);
+
+    assert.equal(first.body.success, true);
+
+    const result = first.body.data;
+
+    assert.match(result.generatedAt, /^\d{4}-\d{2}-\d{2}T/);
+    assert.ok(result.evaluatedSignals >= 4);
+    assert.ok(result.createdCount >= 2);
+    assert.equal(result.createdCount, result.created.length);
+    assert.equal(result.skippedCount, 0);
+    assert.equal(result.suppressedCount, 0);
+    assert.ok(
+      result.created.every(
+        (notification) =>
+          notification.type === "monitoring" &&
+          typeof notification.relatedMetric === "string" &&
+          notification.relatedMetric.startsWith("monitoring:") &&
+          ["medium", "high"].includes(notification.priority) &&
+          /^(Warning|Critical): /.test(notification.title)
+      )
+    );
+    assert.ok(
+      result.created.some(
+        (notification) =>
+          notification.relatedMetric.includes("revenue_drift") &&
+          notification.priority === "high"
+      )
+    );
+    assert.ok(
+      result.created.some((notification) =>
+        notification.relatedMetric.includes(":churn:")
+      )
+    );
+
+    const listed = await request(app)
+      .get("/api/notifications?limit=100")
+      .set("Cookie", userCookie)
+      .expect(200);
+
+    const listedIds = new Set(
+      listed.body.data.notifications.map((notification) => notification.id)
+    );
+
+    assert.ok(
+      result.created.every((notification) => listedIds.has(notification.id))
+    );
+    assert.equal(
+      listed.body.data.notifications.filter(
+        (notification) => notification.type === "monitoring"
+      ).length,
+      result.createdCount
+    );
+
+    const second = await request(app)
+      .post("/api/monitoring/alerts")
+      .set("Cookie", userCookie)
+      .expect(200);
+
+    assert.equal(second.body.data.evaluatedSignals, result.evaluatedSignals);
+    assert.equal(second.body.data.createdCount, 0);
+    assert.equal(second.body.data.created.length, 0);
+    assert.equal(
+      second.body.data.skippedCount,
+      second.body.data.evaluatedSignals
+    );
+
+    const storedCount = await prisma.notification.count({
+      where: { userId: E2E_USER.id, type: "monitoring" },
+    });
+
+    assert.equal(storedCount, result.createdCount);
+  });
+
+  it("respects alert preferences and isolates monitoring alerts per user", async () => {
+    await prisma.notification.deleteMany({
+      where: { userId: E2E_USER.id, type: "monitoring" },
+    });
+
+    await prisma.userSettings.update({
+      where: { userId: E2E_USER.id },
+      data: {
+        forecastAlerts: false,
+        riskAlerts: false,
+        recommendationAlerts: false,
+      },
+    });
+
+    try {
+      const suppressed = await request(app)
+        .post("/api/monitoring/alerts")
+        .set("Cookie", userCookie)
+        .expect(200);
+
+      assert.ok(suppressed.body.data.evaluatedSignals >= 4);
+      assert.equal(suppressed.body.data.createdCount, 0);
+      assert.equal(suppressed.body.data.skippedCount, 0);
+      assert.equal(
+        suppressed.body.data.suppressedCount,
+        suppressed.body.data.evaluatedSignals
+      );
+      assert.equal(
+        await prisma.notification.count({
+          where: { userId: E2E_USER.id, type: "monitoring" },
+        }),
+        0
+      );
+
+      await prisma.userSettings.update({
+        where: { userId: E2E_USER.id },
+        data: { recommendationAlerts: true },
+      });
+
+      const recommendationsOnly = await request(app)
+        .post("/api/monitoring/alerts")
+        .set("Cookie", userCookie)
+        .expect(200);
+
+      assert.ok(recommendationsOnly.body.data.createdCount >= 1);
+      assert.ok(recommendationsOnly.body.data.suppressedCount >= 1);
+      assert.ok(
+        recommendationsOnly.body.data.created.every((notification) =>
+          notification.relatedMetric.startsWith("monitoring:recommendations:")
+        )
+      );
+      assert.ok(
+        recommendationsOnly.body.data.suppressed.every(
+          (entry) => entry.preference === "riskAlerts" || entry.preference === "forecastAlerts"
+        )
+      );
+
+      const userAlertCount = await prisma.notification.count({
+        where: { userId: E2E_USER.id, type: "monitoring" },
+      });
+
+      const adminAlerts = await request(app)
+        .post("/api/monitoring/alerts")
+        .set("Cookie", adminCookie)
+        .expect(200);
+
+      assert.equal(adminAlerts.body.data.evaluatedSignals, 0);
+      assert.equal(adminAlerts.body.data.createdCount, 0);
+      assert.equal(adminAlerts.body.data.skippedCount, 0);
+      assert.equal(adminAlerts.body.data.suppressedCount, 0);
+
+      const adminNotifications = await request(app)
+        .get("/api/notifications")
+        .set("Cookie", adminCookie)
+        .expect(200);
+
+      assert.equal(adminNotifications.body.data.notifications.length, 0);
+      assert.equal(
+        await prisma.notification.count({
+          where: { userId: E2E_USER.id, type: "monitoring" },
+        }),
+        userAlertCount
+      );
+    } finally {
+      await prisma.userSettings.update({
+        where: { userId: E2E_USER.id },
+        data: {
+          forecastAlerts: true,
+          riskAlerts: true,
+          recommendationAlerts: true,
+        },
+      });
+      await prisma.notification.deleteMany({
+        where: { userId: E2E_USER.id, type: "monitoring" },
       });
     }
   });

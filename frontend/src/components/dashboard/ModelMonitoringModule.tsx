@@ -5,6 +5,7 @@ import { useCallback, useEffect, useState, type ReactNode } from "react";
 import {
   Activity,
   AlertTriangle,
+  BellRing,
   CheckCircle2,
   CircleAlert,
   Clock,
@@ -108,6 +109,24 @@ type MonitoringResponse = {
   success?: boolean;
   data?: MonitoringOverview;
   message?: string;
+};
+
+type AlertSyncResult = {
+  evaluatedSignals: number;
+  createdCount: number;
+  skippedCount: number;
+  suppressedCount: number;
+};
+
+type AlertSyncResponse = {
+  success?: boolean;
+  data?: AlertSyncResult;
+  message?: string;
+};
+
+type AlertSyncStatus = {
+  tone: "success" | "error";
+  message: string;
 };
 
 type StatusMeta = {
@@ -600,12 +619,16 @@ function DriftStat({
 
 export default function ModelMonitoringModule({
   onSessionExpired,
+  onAlertsSynced,
 }: {
   onSessionExpired: () => void;
+  onAlertsSynced?: () => void | Promise<void>;
 }) {
   const [overview, setOverview] = useState<MonitoringOverview | null>(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
+  const [syncingAlerts, setSyncingAlerts] = useState(false);
+  const [alertStatus, setAlertStatus] = useState<AlertSyncStatus | null>(null);
   const [error, setError] = useState("");
 
   const loadOverview = useCallback(
@@ -672,6 +695,85 @@ export default function ModelMonitoringModule({
     void loadOverview(true);
   }, [loadOverview]);
 
+  const syncAlerts = useCallback(async () => {
+    setSyncingAlerts(true);
+    setAlertStatus(null);
+
+    try {
+      const response = await fetch(`${API_URL}/api/monitoring/alerts`, {
+        method: "POST",
+        credentials: "include",
+        headers: { Accept: "application/json" },
+        cache: "no-store",
+      });
+
+      if (response.status === 401 || response.status === 403) {
+        onSessionExpired();
+        return;
+      }
+
+      const contentType = response.headers.get("content-type");
+      const result = contentType?.includes("application/json")
+        ? await response.json().catch(() => null)
+        : null;
+      const payload = result as AlertSyncResponse | null;
+
+      if (!response.ok || payload?.success === false) {
+        throw new Error(
+          payload?.message ||
+            `Unable to check model alerts (${response.status})`
+        );
+      }
+
+      if (!payload?.data) {
+        throw new Error("Alert sync response was empty.");
+      }
+
+      const data = payload.data;
+      const parts: string[] = [];
+
+      if (data.createdCount > 0) {
+        parts.push(
+          `${formatNumber(data.createdCount)} new alert${
+            data.createdCount === 1 ? "" : "s"
+          } added to notifications`
+        );
+      } else if (data.evaluatedSignals === 0) {
+        parts.push("No active model signals to alert on");
+      } else if (data.skippedCount > 0) {
+        parts.push("Active model alerts are already up to date");
+      } else {
+        parts.push("No new model alerts were created");
+      }
+
+      if (data.suppressedCount > 0) {
+        parts.push(
+          `${formatNumber(data.suppressedCount)} signal${
+            data.suppressedCount === 1 ? "" : "s"
+          } muted by notification settings`
+        );
+      }
+
+      setAlertStatus({
+        tone: "success",
+        message: `${parts.join(" · ")}.`,
+      });
+
+      await onAlertsSynced?.();
+    } catch (syncError) {
+      console.error("Model alert sync error:", syncError);
+      setAlertStatus({
+        tone: "error",
+        message:
+          syncError instanceof Error
+            ? syncError.message
+            : "Unable to check model alerts.",
+      });
+    } finally {
+      setSyncingAlerts(false);
+    }
+  }, [onAlertsSynced, onSessionExpired]);
+
   const isBusy = loading || refreshing;
 
   return (
@@ -701,7 +803,8 @@ export default function ModelMonitoringModule({
               </h2>
               <p className="mt-2 max-w-2xl text-sm leading-6 text-muted-foreground">
                 Read-only diagnostics computed from persisted ML outputs,
-                active dataset coverage, and recent revenue windows.
+                active dataset coverage, and recent revenue windows. Alert
+                checks create in-app notifications only.
               </p>
             </div>
           </div>
@@ -712,6 +815,25 @@ export default function ModelMonitoringModule({
                 Evaluated {formatDateTime(overview.generatedAt)}
               </span>
             ) : null}
+
+            <button
+              type="button"
+              onClick={() => void syncAlerts()}
+              disabled={isBusy || syncingAlerts || !overview}
+              aria-label="Check alerts for model health signals"
+              title="Create in-app notifications from active model health signals"
+              className="inline-flex items-center justify-center gap-2 rounded-xl border border-violet-500/30 bg-violet-500/10 px-4 py-2.5 text-sm font-medium text-violet-700 transition hover:border-violet-500/40 hover:bg-violet-500/15 disabled:cursor-not-allowed disabled:opacity-60 dark:text-violet-200"
+            >
+              {syncingAlerts ? (
+                <Loader2
+                  className="h-4 w-4 animate-spin"
+                  aria-hidden="true"
+                />
+              ) : (
+                <BellRing className="h-4 w-4" aria-hidden="true" />
+              )}
+              {syncingAlerts ? "Checking..." : "Check alerts"}
+            </button>
 
             <button
               type="button"
@@ -758,6 +880,37 @@ export default function ModelMonitoringModule({
           </div>
         ) : null}
       </header>
+
+      {alertStatus ? (
+        <div
+          role={alertStatus.tone === "error" ? "alert" : "status"}
+          className={`flex items-start gap-3 rounded-2xl border p-4 text-sm ${
+            alertStatus.tone === "error"
+              ? "border-red-500/25 bg-red-500/[0.07] text-red-800 dark:text-red-200"
+              : "border-emerald-500/25 bg-emerald-500/[0.07] text-emerald-800 dark:text-emerald-200"
+          }`}
+        >
+          {alertStatus.tone === "error" ? (
+            <AlertTriangle
+              className="mt-0.5 h-4 w-4 shrink-0"
+              aria-hidden="true"
+            />
+          ) : (
+            <CheckCircle2
+              className="mt-0.5 h-4 w-4 shrink-0"
+              aria-hidden="true"
+            />
+          )}
+          <div>
+            <p className="font-semibold">
+              {alertStatus.tone === "error"
+                ? "Alert check failed"
+                : "Model alerts checked"}
+            </p>
+            <p className="mt-0.5 leading-6">{alertStatus.message}</p>
+          </div>
+        </div>
+      ) : null}
 
       {error ? (
         <div

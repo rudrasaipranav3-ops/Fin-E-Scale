@@ -156,6 +156,76 @@ test("supports deep links and refreshes monitoring data", async ({ page }) => {
   ).toBeEnabled();
 });
 
+test("checks model alerts and shows deduplicated monitoring notifications", async ({
+  page,
+}) => {
+  await login(page);
+  await openMonitoring(page);
+
+  const bell = page.getByRole("button", { name: /^Notifications/ });
+
+  await expect(bell).toHaveAttribute("aria-label", /2 unread/);
+
+  const firstSync = page.waitForResponse(
+    (response) =>
+      response.url().endsWith("/api/monitoring/alerts") &&
+      response.request().method() === "POST" &&
+      response.status() === 200
+  );
+
+  await page
+    .getByRole("button", { name: "Check alerts for model health signals" })
+    .click();
+  await firstSync;
+
+  await expect(
+    page
+      .getByRole("status")
+      .filter({ hasText: /\d+ new alerts? added to notifications\./ })
+  ).toBeVisible();
+  await expect(bell).not.toHaveAttribute("aria-label", /, 2 unread/);
+
+  const updatedLabel = await bell.getAttribute("aria-label");
+
+  await bell.click();
+
+  const notifications = page.getByRole("dialog", { name: "Notifications" });
+
+  await expect(notifications).toBeVisible();
+  await expect(
+    notifications.getByText("Critical: Revenue drift detected", {
+      exact: true,
+    })
+  ).toBeVisible();
+  await expect(
+    notifications.getByText(
+      /^(Warning|Critical): Churn Prediction — High churn risk concentration$/
+    )
+  ).toBeVisible();
+
+  await page.keyboard.press("Escape");
+  await expect(notifications).toBeHidden();
+
+  const secondSync = page.waitForResponse(
+    (response) =>
+      response.url().endsWith("/api/monitoring/alerts") &&
+      response.request().method() === "POST" &&
+      response.status() === 200
+  );
+
+  await page
+    .getByRole("button", { name: "Check alerts for model health signals" })
+    .click();
+  await secondSync;
+
+  await expect(
+    page
+      .getByRole("status")
+      .filter({ hasText: "Active model alerts are already up to date." })
+  ).toBeVisible();
+  await expect(bell).toHaveAttribute("aria-label", updatedLabel ?? "");
+});
+
 test("shows an empty monitoring state for accounts without datasets", async ({
   page,
 }) => {
