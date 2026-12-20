@@ -1,5 +1,10 @@
 import prisma from "../lib/prisma.js";
 
+const NOTIFICATION_TYPES = ["risk", "forecast", "recommendation", "monitoring"];
+const NOTIFICATION_STATUSES = ["all", "unread", "read"];
+const NOTIFICATION_PAGE_DEFAULT = 20;
+const NOTIFICATION_PAGE_MAX = 100;
+
 /* =========================================================
    NORMALIZATION
 ========================================================= */
@@ -34,6 +39,119 @@ function normalizeNotification(notification) {
   };
 }
 
+function parseIntegerQuery(value, fallback, { min, max }) {
+  if (value === undefined) {
+    return fallback;
+  }
+
+  if (typeof value !== "string" || !/^\d+$/.test(value)) {
+    return null;
+  }
+
+  const parsed = Number(value);
+
+  if (
+    !Number.isSafeInteger(parsed) ||
+    parsed < min ||
+    (max !== undefined && parsed > max)
+  ) {
+    return null;
+  }
+
+  return parsed;
+}
+
+function invalidNotificationTypeMessage() {
+  return `type must be one of: ${NOTIFICATION_TYPES.join(", ")}.`;
+}
+
+function invalidNotificationStatusMessage() {
+  return `status must be one of: ${NOTIFICATION_STATUSES.join(", ")}.`;
+}
+
+export function parseNotificationListQuery(query = {}) {
+  const limit = parseIntegerQuery(
+    query.limit,
+    NOTIFICATION_PAGE_DEFAULT,
+    {
+      min: 1,
+      max: NOTIFICATION_PAGE_MAX,
+    }
+  );
+
+  if (limit === null) {
+    return {
+      ok: false,
+      message: `limit must be an integer between 1 and ${NOTIFICATION_PAGE_MAX}.`,
+    };
+  }
+
+  const offset = parseIntegerQuery(query.offset, 0, {
+    min: 0,
+  });
+
+  if (offset === null) {
+    return {
+      ok: false,
+      message: "offset must be a non-negative integer.",
+    };
+  }
+
+  let type = null;
+
+  if (query.type !== undefined) {
+    if (typeof query.type !== "string") {
+      return {
+        ok: false,
+        message: invalidNotificationTypeMessage(),
+      };
+    }
+
+    const normalizedType = query.type.trim().toLowerCase();
+
+    if (!NOTIFICATION_TYPES.includes(normalizedType)) {
+      return {
+        ok: false,
+        message: invalidNotificationTypeMessage(),
+      };
+    }
+
+    type = normalizedType;
+  }
+
+  let status = "all";
+
+  if (query.status !== undefined) {
+    if (typeof query.status !== "string") {
+      return {
+        ok: false,
+        message: invalidNotificationStatusMessage(),
+      };
+    }
+
+    const normalizedStatus = query.status.trim().toLowerCase();
+
+    if (!NOTIFICATION_STATUSES.includes(normalizedStatus)) {
+      return {
+        ok: false,
+        message: invalidNotificationStatusMessage(),
+      };
+    }
+
+    status = normalizedStatus;
+  }
+
+  return {
+    ok: true,
+    options: {
+      limit,
+      offset,
+      type,
+      status,
+    },
+  };
+}
+
 /* =========================================================
    GET NOTIFICATIONS
 ========================================================= */
@@ -44,32 +162,79 @@ export async function getNotifications(
 ) {
   const limit = Math.min(
     Math.max(
-      Number(options.limit) || 20,
+      Number(options.limit) || NOTIFICATION_PAGE_DEFAULT,
       1
     ),
-    100
+    NOTIFICATION_PAGE_MAX
   );
 
-  const notifications =
-    await prisma.notification.findMany({
-      where: {
-        userId,
-      },
+  const offset = Math.max(Number(options.offset) || 0, 0);
+  const type =
+    typeof options.type === "string" && options.type
+      ? options.type.toLowerCase()
+      : null;
+  const status =
+    typeof options.status === "string"
+      ? options.status.toLowerCase()
+      : "all";
 
-      orderBy: {
-        createdAt: "desc",
-      },
+  const where = {
+    userId,
+  };
+
+  if (type) {
+    where.type = {
+      equals: type,
+      mode: "insensitive",
+    };
+  }
+
+  if (status === "unread") {
+    where.read = false;
+  } else if (status === "read") {
+    where.read = true;
+  }
+
+  const [
+    notifications,
+    filteredTotal,
+    unreadCount,
+    readCount,
+  ] = await Promise.all([
+    prisma.notification.findMany({
+      where,
+
+      orderBy: [
+        {
+          createdAt: "desc",
+        },
+        {
+          id: "desc",
+        },
+      ],
 
       take: limit,
-    });
+      skip: offset,
+    }),
 
-  const unreadCount =
-    await prisma.notification.count({
+    prisma.notification.count({
+      where,
+    }),
+
+    prisma.notification.count({
       where: {
         userId,
         read: false,
       },
-    });
+    }),
+
+    prisma.notification.count({
+      where: {
+        userId,
+        read: true,
+      },
+    }),
+  ]);
 
   return {
     notifications:
@@ -78,6 +243,20 @@ export async function getNotifications(
       ),
 
     unreadCount,
+
+    counts: {
+      total: unreadCount + readCount,
+      unread: unreadCount,
+      read: readCount,
+    },
+
+    pagination: {
+      total: filteredTotal,
+      limit,
+      offset,
+      hasMore:
+        offset + notifications.length < filteredTotal,
+    },
   };
 }
 
@@ -570,6 +749,27 @@ export async function markAllNotificationsAsRead(
 
   return {
     updatedCount:
+      result.count,
+  };
+}
+
+/* =========================================================
+   DELETE READ NOTIFICATIONS
+========================================================= */
+
+export async function clearReadNotifications(
+  userId
+) {
+  const result =
+    await prisma.notification.deleteMany({
+      where: {
+        userId,
+        read: true,
+      },
+    });
+
+  return {
+    deletedCount:
       result.count,
   };
 }

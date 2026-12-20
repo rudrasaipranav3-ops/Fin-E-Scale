@@ -39,7 +39,11 @@ async function login(
 
 const THEMES: Theme[] = ["dark", "light"];
 
-test.beforeAll(() => {
+test.beforeEach(() => {
+  resetE2EData();
+});
+
+test.afterAll(() => {
   resetE2EData();
 });
 
@@ -58,6 +62,23 @@ for (const theme of THEMES) {
 
     // Overview with KPIs, recent orders, charts, and top products.
     await expectNoSeriousAccessibilityViolations(page);
+
+    // Notification center dialog with filters, seeded items, and footer actions.
+    const bell = page.getByRole("button", { name: /^Notifications/ });
+
+    await bell.click();
+
+    const notifications = page.getByRole("dialog", { name: "Notifications" });
+
+    await expect(notifications).toBeVisible();
+    await expect(
+      notifications.getByText("Forecast ready for review", { exact: true })
+    ).toBeVisible();
+    await waitForVisualStability(page);
+    await expectNoSeriousAccessibilityViolations(page);
+
+    await page.keyboard.press("Escape");
+    await expect(notifications).toBeHidden();
 
     // Command palette dialog.
     await page

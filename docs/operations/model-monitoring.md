@@ -346,9 +346,12 @@ empty "recent" window.
 
 After an alert check, the dashboard reloads notifications so the header bell,
 unread badge, and notification dropdown reflect new monitoring alerts. The
-dropdown renders type-specific icons and describes model health alerts in its
-header and empty-state copy. Settings descriptions note which model signals
-each alert toggle controls.
+dropdown renders type-specific icons, supports server-side filtering and
+pagination (including a **Monitoring** filter), and describes model health
+alerts in its header and empty-state copy. See
+[`notifications.md`](./notifications.md) for the notification-center API and
+behavior. Settings descriptions note which model signals each alert toggle
+controls.
 
 Administrators also see a **Platform Monitoring** card in
 `frontend/src/app/settings/page.tsx` backed by

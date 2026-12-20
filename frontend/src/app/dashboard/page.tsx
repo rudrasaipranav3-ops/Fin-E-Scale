@@ -275,11 +275,44 @@ type Notification = {
   updatedAt: string;
 };
 
+type NotificationFilter =
+  | "all"
+  | "unread"
+  | "risk"
+  | "forecast"
+  | "recommendation"
+  | "monitoring";
+
+const NOTIFICATION_FILTERS: Array<{
+  value: NotificationFilter;
+  label: string;
+}> = [
+  { value: "all", label: "All" },
+  { value: "unread", label: "Unread" },
+  { value: "risk", label: "Risk" },
+  { value: "forecast", label: "Forecast" },
+  { value: "recommendation", label: "Recommendations" },
+  { value: "monitoring", label: "Monitoring" },
+];
+
+const NOTIFICATION_PAGE_SIZE = 20;
+
 type NotificationsResponse = {
   success?: boolean;
   data?: {
     notifications?: Notification[];
     unreadCount?: number;
+    counts?: {
+      total?: number;
+      unread?: number;
+      read?: number;
+    };
+    pagination?: {
+      total?: number;
+      limit?: number;
+      offset?: number;
+      hasMore?: boolean;
+    };
   };
   message?: string;
 };
@@ -427,12 +460,18 @@ export default function DashboardPage() {
     useState<ProductPerformanceSummary | null>(null);
 
   const [notifications, setNotifications] = useState<Notification[]>([]);
+  const [notificationFilter, setNotificationFilter] = useState<NotificationFilter>("all");
+  const [notificationListTotal, setNotificationListTotal] = useState(0);
+  const [notificationHasMore, setNotificationHasMore] = useState(false);
   const [unreadNotificationCount, setUnreadNotificationCount] = useState(0);
+  const [readNotificationCount, setReadNotificationCount] = useState(0);
   const [notificationsOpen, setNotificationsOpen] = useState(false);
   const [loadingNotifications, setLoadingNotifications] = useState(false);
+  const [loadingMoreNotifications, setLoadingMoreNotifications] = useState(false);
   const [notificationActionId, setNotificationActionId] = useState<string | null>(null);
   const [notificationError, setNotificationError] = useState("");
   const notificationsPanelRef = useRef<HTMLDivElement>(null);
+  const notificationRequestIdRef = useRef(0);
 
   /*
    * Keep the address bar in sync with the visible section so
@@ -511,40 +550,172 @@ export default function DashboardPage() {
     router.refresh();
   }, [router]);
 
-  const loadNotifications = useCallback(async () => {
-    try {
-      setLoadingNotifications(true);
-      setNotificationError("");
+  const fetchNotifications = useCallback(
+    async ({
+      filter,
+      offset,
+      append,
+      clear = false,
+    }: {
+      filter: NotificationFilter;
+      offset: number;
+      append: boolean;
+      clear?: boolean;
+    }) => {
+      const requestId = ++notificationRequestIdRef.current;
+      const params = new URLSearchParams({
+        limit: String(NOTIFICATION_PAGE_SIZE),
+        offset: String(offset),
+      });
 
-      const response = await fetch(`${API_URL}/api/notifications?limit=20`, createGetRequest());
-
-      if (isAuthenticationFailure(response)) {
-        handleSessionExpired();
-        return;
+      if (filter === "unread") {
+        params.set("status", "unread");
+      } else if (filter !== "all") {
+        params.set("type", filter);
       }
 
-      const result = await readJsonResponse<NotificationsResponse>(response);
-      assertSuccessfulResponse(response, result?.message, "notifications");
+      try {
+        setNotificationError("");
 
-      const items = Array.isArray(result?.data?.notifications) ? result.data.notifications : [];
-      setNotifications(items);
-      setUnreadNotificationCount(
-        typeof result?.data?.unreadCount === "number"
-          ? result.data.unreadCount
-          : items.filter((item) => !item.read).length
-      );
-    } catch (error) {
-      console.error("Notification loading error:", error);
-      setNotificationError(
-        error instanceof Error ? error.message : "Unable to load notifications."
-      );
-    } finally {
-      setLoadingNotifications(false);
+        if (append) {
+          setLoadingMoreNotifications(true);
+        } else {
+          setLoadingNotifications(true);
+
+          if (clear) {
+            setNotifications([]);
+            setNotificationListTotal(0);
+            setNotificationHasMore(false);
+          }
+        }
+
+        const response = await fetch(
+          `${API_URL}/api/notifications?${params.toString()}`,
+          createGetRequest()
+        );
+
+        if (requestId !== notificationRequestIdRef.current) {
+          return;
+        }
+
+        if (isAuthenticationFailure(response)) {
+          handleSessionExpired();
+          return;
+        }
+
+        const result = await readJsonResponse<NotificationsResponse>(response);
+
+        if (requestId !== notificationRequestIdRef.current) {
+          return;
+        }
+
+        assertSuccessfulResponse(response, result?.message, "notifications");
+
+        const items = Array.isArray(result?.data?.notifications)
+          ? result.data.notifications
+          : [];
+        const counts = result?.data?.counts;
+        const pagination = result?.data?.pagination;
+        const unreadCount =
+          typeof result?.data?.unreadCount === "number"
+            ? result.data.unreadCount
+            : typeof counts?.unread === "number"
+              ? counts.unread
+              : items.filter((item) => !item.read).length;
+        const readCount =
+          typeof counts?.read === "number"
+            ? counts.read
+            : items.filter((item) => item.read).length;
+
+        setNotifications((current) => {
+          if (!append) {
+            return items;
+          }
+
+          const existingIds = new Set(current.map((item) => item.id));
+          return [
+            ...current,
+            ...items.filter((item) => !existingIds.has(item.id)),
+          ];
+        });
+        setUnreadNotificationCount(unreadCount);
+        setReadNotificationCount(readCount);
+        setNotificationListTotal((currentTotal) =>
+          typeof pagination?.total === "number"
+            ? pagination.total
+            : append
+              ? currentTotal + items.length
+              : items.length
+        );
+        setNotificationHasMore(
+          typeof pagination?.hasMore === "boolean"
+            ? pagination.hasMore
+            : false
+        );
+      } catch (error) {
+        if (requestId !== notificationRequestIdRef.current) {
+          return;
+        }
+
+        console.error("Notification loading error:", error);
+        setNotificationError(
+          error instanceof Error
+            ? error.message
+            : "Unable to load notifications."
+        );
+      } finally {
+        if (requestId === notificationRequestIdRef.current) {
+          setLoadingNotifications(false);
+          setLoadingMoreNotifications(false);
+        }
+      }
+    },
+    [handleSessionExpired]
+  );
+
+  const refreshNotifications = useCallback(() => {
+    void fetchNotifications({
+      filter: notificationFilter,
+      offset: 0,
+      append: false,
+    });
+  }, [fetchNotifications, notificationFilter]);
+
+  const loadMoreNotifications = useCallback(() => {
+    if (
+      loadingNotifications ||
+      loadingMoreNotifications ||
+      !notificationHasMore
+    ) {
+      return;
     }
-  }, [handleSessionExpired]);
+
+    void fetchNotifications({
+      filter: notificationFilter,
+      offset: notifications.length,
+      append: true,
+    });
+  }, [
+    fetchNotifications,
+    loadingMoreNotifications,
+    loadingNotifications,
+    notificationFilter,
+    notificationHasMore,
+    notifications.length,
+  ]);
+
+  const handleNotificationFilterChange = useCallback(
+    (filter: NotificationFilter) => {
+      setNotificationFilter(filter);
+    },
+    []
+  );
 
   const markNotificationRead = useCallback(async (id: string) => {
     try {
+      const wasUnread = notifications.some(
+        (item) => item.id === id && !item.read
+      );
       setNotificationActionId(id);
       const response = await fetch(`${API_URL}/api/notifications/${encodeURIComponent(id)}/read`, {
         method: "PATCH",
@@ -564,18 +735,29 @@ export default function DashboardPage() {
       }>(response);
       assertSuccessfulResponse(response, result?.message, "notification");
 
-      setNotifications((current) =>
-        current.map((item) =>
-          item.id === id ? { ...item, ...(result?.data ?? {}), read: true } : item
-        )
-      );
-      setUnreadNotificationCount((count) => Math.max(0, count - 1));
+      if (notificationFilter === "unread") {
+        setNotifications((current) =>
+          current.filter((item) => item.id !== id)
+        );
+        setNotificationListTotal((total) => Math.max(0, total - 1));
+      } else {
+        setNotifications((current) =>
+          current.map((item) =>
+            item.id === id ? { ...item, ...(result?.data ?? {}), read: true } : item
+          )
+        );
+      }
+
+      if (wasUnread) {
+        setUnreadNotificationCount((count) => Math.max(0, count - 1));
+        setReadNotificationCount((count) => count + 1);
+      }
     } catch (error) {
       console.error("Mark notification read error:", error);
     } finally {
       setNotificationActionId(null);
     }
-  }, [handleSessionExpired]);
+  }, [handleSessionExpired, notificationFilter, notifications]);
 
   const markAllNotificationsRead = useCallback(async () => {
     if (unreadNotificationCount === 0) return;
@@ -600,14 +782,24 @@ export default function DashboardPage() {
       }>(response);
       assertSuccessfulResponse(response, result?.message, "notifications");
 
-      setNotifications((current) => current.map((item) => ({ ...item, read: true })));
+      if (notificationFilter === "unread") {
+        setNotifications([]);
+        setNotificationListTotal(0);
+        setNotificationHasMore(false);
+      } else {
+        setNotifications((current) =>
+          current.map((item) => ({ ...item, read: true }))
+        );
+      }
+
+      setReadNotificationCount((count) => count + unreadNotificationCount);
       setUnreadNotificationCount(0);
     } catch (error) {
       console.error("Mark all notifications read error:", error);
     } finally {
       setNotificationActionId(null);
     }
-  }, [handleSessionExpired, unreadNotificationCount]);
+  }, [handleSessionExpired, notificationFilter, unreadNotificationCount]);
 
   const deleteNotification = useCallback(async (id: string) => {
     try {
@@ -632,8 +824,11 @@ export default function DashboardPage() {
 
       const deleted = notifications.find((item) => item.id === id);
       setNotifications((current) => current.filter((item) => item.id !== id));
+      setNotificationListTotal((total) => Math.max(0, total - 1));
       if (deleted && !deleted.read) {
         setUnreadNotificationCount((count) => Math.max(0, count - 1));
+      } else if (deleted?.read) {
+        setReadNotificationCount((count) => Math.max(0, count - 1));
       }
     } catch (error) {
       console.error("Delete notification error:", error);
@@ -642,12 +837,62 @@ export default function DashboardPage() {
     }
   }, [handleSessionExpired, notifications]);
 
+  const clearReadNotifications = useCallback(async () => {
+    if (readNotificationCount === 0) return;
+
+    try {
+      setNotificationActionId("clear-read");
+      const response = await fetch(`${API_URL}/api/notifications/read`, {
+        method: "DELETE",
+        credentials: "include",
+        headers: { Accept: "application/json" },
+      });
+
+      if (isAuthenticationFailure(response)) {
+        handleSessionExpired();
+        return;
+      }
+
+      const result = await readJsonResponse<{
+        success?: boolean;
+        data?: { deletedCount?: number };
+        message?: string;
+      }>(response);
+      assertSuccessfulResponse(response, result?.message, "notifications");
+
+      await fetchNotifications({
+        filter: notificationFilter,
+        offset: 0,
+        append: false,
+      });
+    } catch (error) {
+      console.error("Clear read notifications error:", error);
+      setNotificationError(
+        error instanceof Error
+          ? error.message
+          : "Unable to clear read notifications."
+      );
+    } finally {
+      setNotificationActionId(null);
+    }
+  }, [
+    fetchNotifications,
+    handleSessionExpired,
+    notificationFilter,
+    readNotificationCount,
+  ]);
+
   useEffect(() => {
     if (user) {
-      // eslint-disable-next-line react-hooks/set-state-in-effect -- Fetch-on-mount: the loader owns its loading state.
-      void loadNotifications();
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- Fetch on mount or filter change: the loader owns its loading state.
+      void fetchNotifications({
+        filter: notificationFilter,
+        offset: 0,
+        append: false,
+        clear: true,
+      });
     }
-  }, [user, loadNotifications]);
+  }, [user, notificationFilter, fetchNotifications]);
 
   useEffect(() => {
     if (!notificationsOpen) return;
@@ -1071,10 +1316,18 @@ export default function DashboardPage() {
                 <NotificationDropdown
                   notifications={notifications}
                   unreadCount={unreadNotificationCount}
+                  readCount={readNotificationCount}
+                  filter={notificationFilter}
+                  listTotal={notificationListTotal}
+                  hasMore={notificationHasMore}
                   loading={loadingNotifications}
+                  loadingMore={loadingMoreNotifications}
                   error={notificationError}
                   actionId={notificationActionId}
-                  onRefresh={() => void loadNotifications()}
+                  onRefresh={refreshNotifications}
+                  onFilterChange={handleNotificationFilterChange}
+                  onLoadMore={loadMoreNotifications}
+                  onClearRead={() => void clearReadNotifications()}
                   onMarkRead={(id) => void markNotificationRead(id)}
                   onMarkAllRead={() => void markAllNotificationsRead()}
                   onDelete={(id) => void deleteNotification(id)}
@@ -1131,7 +1384,7 @@ export default function DashboardPage() {
 ) : (
   <ModelMonitoringModule
     onSessionExpired={handleSessionExpired}
-    onAlertsSynced={loadNotifications}
+    onAlertsSynced={refreshNotifications}
   />
 )}
 
@@ -2321,28 +2574,49 @@ function KpiCard({
 function NotificationDropdown({
   notifications,
   unreadCount,
+  readCount,
+  filter,
+  listTotal,
+  hasMore,
   loading,
+  loadingMore,
   error,
   actionId,
   onRefresh,
+  onFilterChange,
+  onLoadMore,
+  onClearRead,
   onMarkRead,
   onMarkAllRead,
   onDelete,
 }: {
   notifications: Notification[];
   unreadCount: number;
+  readCount: number;
+  filter: NotificationFilter;
+  listTotal: number;
+  hasMore: boolean;
   loading: boolean;
+  loadingMore: boolean;
   error: string;
   actionId: string | null;
   onRefresh: () => void;
+  onFilterChange: (filter: NotificationFilter) => void;
+  onLoadMore: () => void;
+  onClearRead: () => void;
   onMarkRead: (id: string) => void;
   onMarkAllRead: () => void;
   onDelete: (id: string) => void;
 }) {
   const notificationCountLabel =
-    notifications.length === 1
-      ? "1 notification"
-      : `${notifications.length} notifications`;
+    listTotal === 1 ? "1 notification" : `${listTotal} notifications`;
+  const activeFilterLabel =
+    NOTIFICATION_FILTERS.find((option) => option.value === filter)?.label ??
+    "All";
+  const filteredSummary =
+    filter === "all"
+      ? notificationCountLabel
+      : `${listTotal} matching`;
 
   return (
     <div
@@ -2363,12 +2637,12 @@ function NotificationDropdown({
             </div>
             <p className="mt-1 text-[11px] text-muted-foreground sm:text-xs">
               {unreadCount > 0
-                ? `${unreadCount} unread · ${notificationCountLabel}`
-                : notifications.length > 0
-                  ? `All caught up · ${notificationCountLabel}`
-                  : notifications.length === 0
+                ? `${unreadCount} unread · ${filteredSummary}`
+                : listTotal > 0
+                  ? `All caught up · ${filteredSummary}`
+                  : filter === "all"
                     ? "Forecast, model health, and recommendation alerts appear here"
-                    : "Forecast alerts and recommendations appear here"}
+                    : "No notifications match this filter"}
             </p>
           </div>
 
@@ -2376,7 +2650,7 @@ function NotificationDropdown({
             <button
               type="button"
               onClick={onRefresh}
-              disabled={loading || actionId !== null}
+              disabled={loading || loadingMore || actionId !== null}
               className="rounded-lg p-2 text-muted-foreground transition hover:bg-muted dark:hover:bg-white/5 hover:text-foreground dark:hover:text-white disabled:cursor-not-allowed disabled:opacity-40"
               title="Refresh notifications"
               aria-label="Refresh notifications"
@@ -2387,13 +2661,41 @@ function NotificationDropdown({
               <button
                 type="button"
                 onClick={onMarkAllRead}
-                disabled={actionId === "all" || loading}
+                disabled={actionId !== null || loading || loadingMore}
                 className="rounded-lg border border-violet-500/10 bg-violet-500/[0.04] px-2.5 py-1.5 text-[11px] font-medium text-violet-600 dark:text-violet-300 transition hover:border-violet-500/20 hover:bg-violet-500/10 hover:text-violet-600 dark:hover:text-violet-200 disabled:cursor-not-allowed disabled:opacity-50"
               >
                 {actionId === "all" ? "Updating..." : "Mark all read"}
               </button>
             )}
           </div>
+        </div>
+      </div>
+
+      <div className="shrink-0 border-b border-border dark:border-white/10 px-3 py-2.5">
+        <div
+          role="group"
+          aria-label="Filter notifications"
+          className="flex gap-1.5 overflow-x-auto pb-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+        >
+          {NOTIFICATION_FILTERS.map((option) => {
+            const active = option.value === filter;
+
+            return (
+              <button
+                key={option.value}
+                type="button"
+                onClick={() => onFilterChange(option.value)}
+                aria-pressed={active}
+                className={`shrink-0 rounded-full border px-2.5 py-1 text-[11px] font-medium transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500/60 ${
+                  active
+                    ? "border-violet-500/40 bg-violet-500/20 text-foreground dark:text-white"
+                    : "border-border dark:border-white/10 bg-transparent text-muted-foreground hover:border-violet-500/25 hover:bg-violet-500/[0.06] hover:text-foreground dark:hover:text-white"
+                }`}
+              >
+                {option.label}
+              </button>
+            );
+          })}
         </div>
       </div>
 
@@ -2438,24 +2740,52 @@ function NotificationDropdown({
             ))}
           </div>
         ) : notifications.length === 0 ? (
-          <div className="flex min-h-[300px] flex-col items-center justify-center px-6 py-12 text-center">
-            <div className="flex h-14 w-14 items-center justify-center rounded-2xl border border-violet-500/10 bg-violet-500/[0.06]">
-              <Bell className="h-6 w-6 text-violet-600/70 dark:text-violet-400/70" />
+          filter === "all" ? (
+            <div className="flex min-h-[300px] flex-col items-center justify-center px-6 py-12 text-center">
+              <div className="flex h-14 w-14 items-center justify-center rounded-2xl border border-violet-500/10 bg-violet-500/[0.06]">
+                <Bell className="h-6 w-6 text-violet-600/70 dark:text-violet-400/70" />
+              </div>
+              <p className="mt-4 text-sm font-semibold text-foreground">You&apos;re all caught up</p>
+              <p className="mt-1.5 max-w-[250px] text-xs leading-5 text-muted-foreground">
+                There are no notifications right now. New forecast risks, model health signals, and recommendations will appear here.
+              </p>
+              <button
+                type="button"
+                onClick={onRefresh}
+                disabled={loading}
+                className="mt-4 inline-flex items-center gap-1.5 rounded-lg border border-border dark:border-white/10 bg-muted dark:bg-white/[0.03] px-3 py-2 text-[11px] font-medium text-muted-foreground sm:text-xs transition hover:border-violet-500/20 hover:bg-violet-500/[0.06] hover:text-foreground disabled:opacity-50"
+              >
+                <RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} />
+                Check again
+              </button>
             </div>
-            <p className="mt-4 text-sm font-semibold text-foreground">You&apos;re all caught up</p>
-            <p className="mt-1.5 max-w-[250px] text-xs leading-5 text-muted-foreground">
-              There are no notifications right now. New forecast risks, model health signals, and recommendations will appear here.
-            </p>
-            <button
-              type="button"
-              onClick={onRefresh}
-              disabled={loading}
-              className="mt-4 inline-flex items-center gap-1.5 rounded-lg border border-border dark:border-white/10 bg-muted dark:bg-white/[0.03] px-3 py-2 text-[11px] font-medium text-muted-foreground sm:text-xs transition hover:border-violet-500/20 hover:bg-violet-500/[0.06] hover:text-foreground disabled:opacity-50"
-            >
-              <RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} />
-              Check again
-            </button>
-          </div>
+          ) : (
+            <div className="flex min-h-[260px] flex-col items-center justify-center px-6 py-10 text-center">
+              <div className="flex h-14 w-14 items-center justify-center rounded-2xl border border-violet-500/10 bg-violet-500/[0.06]">
+                {filter === "unread" ? (
+                  <Check className="h-6 w-6 text-violet-600/70 dark:text-violet-400/70" />
+                ) : (
+                  <Bell className="h-6 w-6 text-violet-600/70 dark:text-violet-400/70" />
+                )}
+              </div>
+              <p className="mt-4 text-sm font-semibold text-foreground">
+                {filter === "unread" ? "You're all caught up" : "No matching notifications"}
+              </p>
+              <p className="mt-1.5 max-w-[260px] text-xs leading-5 text-muted-foreground">
+                {filter === "unread"
+                  ? "There are no unread notifications. Show all notifications to review earlier alerts."
+                  : `No ${activeFilterLabel.toLowerCase()} notifications match this filter. Try another filter or show everything.`}
+              </p>
+              <button
+                type="button"
+                onClick={() => onFilterChange("all")}
+                disabled={loading}
+                className="mt-4 inline-flex items-center gap-1.5 rounded-lg border border-border dark:border-white/10 bg-muted dark:bg-white/[0.03] px-3 py-2 text-[11px] font-medium text-muted-foreground sm:text-xs transition hover:border-violet-500/20 hover:bg-violet-500/[0.06] hover:text-foreground disabled:opacity-50"
+              >
+                Show all
+              </button>
+            </div>
+          )
         ) : (
           <div className="space-y-1">
             {notifications.map((notification) => {
@@ -2526,7 +2856,7 @@ function NotificationDropdown({
                         {!notification.read && (
                           <span
                             className="mt-1 h-2 w-2 shrink-0 rounded-full bg-violet-400 shadow-sm shadow-violet-400/50"
-                            aria-label="Unread"
+                            aria-hidden="true"
                           />
                         )}
                       </div>
@@ -2578,6 +2908,41 @@ function NotificationDropdown({
           </div>
         )}
       </div>
+
+      {notifications.length > 0 && (
+        <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-border dark:border-white/10 px-4 py-2.5">
+          <span className="text-[11px] text-muted-foreground">
+            Showing {notifications.length} of {listTotal}
+          </span>
+          <div className="flex items-center gap-1.5">
+            {filter !== "unread" && readCount > 0 && (
+              <button
+                type="button"
+                onClick={onClearRead}
+                disabled={actionId !== null || loading || loadingMore}
+                className="rounded-lg border border-border dark:border-white/10 px-2.5 py-1.5 text-[11px] font-medium text-muted-foreground transition hover:border-red-500/25 hover:bg-red-500/[0.06] hover:text-red-700 dark:hover:text-red-300 disabled:cursor-not-allowed disabled:opacity-50"
+                title="Delete all read notifications"
+              >
+                {actionId === "clear-read" ? "Clearing..." : "Clear read"}
+              </button>
+            )}
+            {hasMore && (
+              <button
+                type="button"
+                onClick={onLoadMore}
+                disabled={loadingMore || loading || actionId !== null}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-violet-500/20 bg-violet-500/[0.06] px-2.5 py-1.5 text-[11px] font-medium text-violet-600 dark:text-violet-300 transition hover:border-violet-500/30 hover:bg-violet-500/10 disabled:cursor-not-allowed disabled:opacity-50"
+                title="Load more notifications"
+              >
+                {loadingMore && (
+                  <Loader2 className="h-3 w-3 animate-spin" aria-hidden="true" />
+                )}
+                {loadingMore ? "Loading..." : "Load more"}
+              </button>
+            )}
+          </div>
+        </div>
+      )}
     </div>
   );
 }

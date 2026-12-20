@@ -2,9 +2,11 @@ import express from "express";
 
 import {
   getNotifications,
+  parseNotificationListQuery,
   createNotification,
   markNotificationAsRead,
   markAllNotificationsAsRead,
+  clearReadNotifications,
   deleteNotification,
 } from "../controllers/notification.controller.js";
 
@@ -29,13 +31,22 @@ router.get(
   "/",
   async (req, res, next) => {
     try {
+      const parsedQuery =
+        parseNotificationListQuery(
+          req.query
+        );
+
+      if (!parsedQuery.ok) {
+        return res.status(400).json({
+          success: false,
+          message: parsedQuery.message,
+        });
+      }
+
       const result =
         await getNotifications(
           req.user.id,
-          {
-            limit:
-              req.query.limit,
-          }
+          parsedQuery.options
         );
 
       return res.status(200).json({
@@ -129,6 +140,33 @@ router.patch(
       return res.status(200).json({
         success: true,
         data: notification,
+      });
+    } catch (error) {
+      next(error);
+    }
+  }
+);
+
+/* =========================================================
+   DELETE READ NOTIFICATIONS
+   DELETE /api/notifications/read
+
+   Defined before /:id so "read" is not treated as a
+   notification identifier.
+========================================================= */
+
+router.delete(
+  "/read",
+  async (req, res, next) => {
+    try {
+      const result =
+        await clearReadNotifications(
+          req.user.id
+        );
+
+      return res.status(200).json({
+        success: true,
+        data: result,
       });
     } catch (error) {
       next(error);

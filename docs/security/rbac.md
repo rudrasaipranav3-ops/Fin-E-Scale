@@ -41,6 +41,32 @@ Rules enforced by the backend:
 
 ---
 
+## Notification Center Scoping
+
+All `/api/notifications` routes require `authenticate` and scope every read or
+write to `req.user.id`. The `admin` role does not bypass this scoping.
+
+- `GET /api/notifications` validates `limit` (`1`–`100`), `offset`
+  (`>= 0`), `type` (`risk`, `forecast`, `recommendation`, `monitoring`), and
+  `status` (`all`, `unread`, `read`) before querying and returns safe `400`
+  messages for invalid values. Filters only narrow the caller's own rows; they
+  never broaden access across users.
+- `PATCH /api/notifications/:id/read` and `DELETE /api/notifications/:id`
+  verify ownership with `{ id, userId }` and return `404` for missing or foreign
+  notifications.
+- `PATCH /api/notifications/read-all` updates only `{ userId, read: false }`.
+- `DELETE /api/notifications/read` removes only `{ userId, read: true }` rows
+  and is registered before `/api/notifications/:id`. Unread rows and all other
+  users' notifications are unchanged.
+- `GET /api/notifications` returns `unreadCount`, global `counts`
+  (`total`/`unread`/`read`), and filtered `pagination` (`total`/`limit`/
+  `offset`/`hasMore`); counts are derived from the caller's rows only.
+
+Details are documented in
+[`../operations/notifications.md`](../operations/notifications.md).
+
+---
+
 ## Middleware
 
 - `backend/src/middleware/auth.middleware.js` — verifies the `auth_token`
@@ -169,9 +195,15 @@ Behavior and safety properties:
   role updates, disabled self-role selector, aggregate platform monitoring
   metrics and refresh with no account detail, and that standard users do not
   see admin controls.
-- `frontend/e2e-fullstack/accessibility.spec.ts` scans the admin Settings page
-  with the Platform Monitoring card in both themes; the Settings page passes
-  label association for preference selects and contrast checks.
+- `frontend/e2e-fullstack/notifications.spec.ts` verifies notification-center
+  filtering, pagination, mark-read, and bulk clear-read flows against the
+  seeded standard account; `backend/tests/api.test.js` also verifies that
+  clearing read notifications leaves unread rows and another user's
+  notification untouched.
+- `frontend/e2e-fullstack/accessibility.spec.ts` scans the open notification
+  dialog on the standard dashboard and the admin Settings page with the
+  Platform Monitoring card in both themes; the Settings page passes label
+  association for preference selects and contrast checks.
 
 ---
 

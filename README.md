@@ -603,14 +603,26 @@ The notification system converts important analytical events into user-facing no
 
 ## Supported Operations
 
-- Retrieve notifications
-- Display unread count
+- Retrieve notifications with server-side type and read-status filtering
+- Paginate notifications with validated `limit` and `offset` parameters
+- Display global unread, read, total, and filtered pagination counts
 - Mark an individual notification as read
 - Mark all notifications as read
-- Delete notifications
+- Clear all read notifications while preserving unread ones
+- Delete individual notifications
 - Refresh notifications
 - Display notification priority
 - Associate notifications with dates and metrics
+
+The dashboard notification dialog exposes filter chips (**All**, **Unread**,
+**Risk**, **Forecast**, **Recommendations**, **Monitoring**), **Load more**
+pagination, **Mark all read**, and **Clear read** actions. Every notification
+route is authenticated and scoped to the signed-in user; query validation
+rejects invalid pagination or filter values with safe `400` responses rather
+than relying on masked production error messages.
+
+API and workflow details live in
+[`docs/operations/notifications.md`](docs/operations/notifications.md).
 
 ## Notification Sources
 
@@ -620,6 +632,7 @@ Notifications can be generated from forecast intelligence including:
 - Actionable recommendations
 - Forecast conditions
 - Forecast explainability signals
+- Model health and revenue drift monitoring alerts
 
 ## Concurrency-Safe Deduplication
 
@@ -742,6 +755,26 @@ The backend exposes API groups for the application's major services.
 /api/monitoring
 /api/admin
 ```
+
+Notification endpoints (authenticated, scoped to the current user):
+
+```text
+GET    /api/notifications?limit=&offset=&type=&status=
+POST   /api/notifications
+PATCH  /api/notifications/read-all
+PATCH  /api/notifications/:id/read
+DELETE /api/notifications/read
+DELETE /api/notifications/:id
+```
+
+`GET /api/notifications` accepts `limit` (`1`–`100`, default `20`), `offset`
+(non-negative integer, default `0`), `type` (`risk`, `forecast`,
+`recommendation`, `monitoring`), and `status` (`all`, `unread`, `read`). It
+keeps the existing `notifications` and `unreadCount` fields and adds global
+`counts` (`total`, `unread`, `read`) plus filtered `pagination` (`total`,
+`limit`, `offset`, `hasMore`). `DELETE /api/notifications/read` removes only
+the caller's read notifications and returns `deletedCount`; unread records and
+other users' notifications are untouched.
 
 Model monitoring endpoints (authenticated, scoped to the current user):
 
@@ -1076,14 +1109,14 @@ npm run test:e2e
 
 The public Playwright suite starts its own Next.js server on port 3100, so a running dev server is not required. It uses the installed Chrome channel, which is available locally and on GitHub's Ubuntu runners.
 
-Authenticated full-stack tests cover login and session handling, every dashboard analytics tab (including model monitoring health, revenue drift, refresh, alert sync, and empty state), the customer 360 drawer, CSV export, share-link copying, notification retrieval, invalid credentials, logout, and admin user-role management and aggregate platform monitoring in Settings (including hidden admin controls for standard users):
+Authenticated full-stack tests cover login and session handling, every dashboard analytics tab (including model monitoring health, revenue drift, refresh, alert sync, and empty state), the customer 360 drawer, CSV export, share-link copying, notification center filtering, pagination, mark-read/clear-read flows, invalid credentials, logout, and admin user-role management and aggregate platform monitoring in Settings (including hidden admin controls for standard users):
 
 ```powershell
 cd frontend
 npm run test:e2e:fullstack
 ```
 
-The full-stack config starts the Express API, a deterministic ML stub, and the frontend on port 3100. Before the API starts it runs `backend/scripts/seed-e2e.js`, which idempotently creates the standard `e2e@fin-e-scale.test` account with its settings, dataset, customers, products, orders, segments, churn/CLV predictions, recommendations, market-basket analysis, forecasts, and notifications, plus a deterministic `e2e-admin@fin-e-scale.test` admin account (with settings only) for RBAC tests. The suite lives in `frontend/e2e-fullstack/` so `npm run test:e2e` stays database-free.
+The full-stack config starts the Express API, a deterministic ML stub, and the frontend on port 3100. Before the API starts it runs `backend/scripts/seed-e2e.js`, which idempotently creates the standard `e2e@fin-e-scale.test` account with its settings, dataset, customers, products, orders, segments, churn/CLV predictions, recommendations, market-basket analysis, forecasts, and notifications, plus a deterministic `e2e-admin@fin-e-scale.test` admin account (with settings only) for RBAC tests. The suite lives in `frontend/e2e-fullstack/` so `npm run test:e2e` stays database-free. Notification-center coverage in `frontend/e2e-fullstack/notifications.spec.ts` verifies seeded items, type/read-status filter requests, mark-read and mark-all-read counts, **Clear read** cleanup, and offset-based **Load more** pagination.
 
 ### Frontend Quality Gates
 
@@ -1094,7 +1127,7 @@ The frontend suites include accessibility, keyboard-only navigation, visual regr
 The shared helper `frontend/e2e/support/axe.ts` seeds the light or dark theme before paint, waits for fonts, network idle, and entrance animations, and runs axe-core through Playwright. Only `critical` and `serious` violations fail the build; moderate/minor findings remain available in the full axe report.
 
 - `frontend/e2e/accessibility.spec.ts` scans the public landing page, login page, signup mode, and explore page in both themes.
-- `frontend/e2e-fullstack/accessibility.spec.ts` signs in and scans the dashboard overview, command palette, customer 360 drawer, and every analytics module in both themes, plus the admin Settings page with the Platform Monitoring card.
+- `frontend/e2e-fullstack/accessibility.spec.ts` signs in and scans the dashboard overview, notification center dialog (filters and footer actions), command palette, customer 360 drawer, and every analytics module in both themes, plus the admin Settings page with the Platform Monitoring card.
 
 App fixes behind these checks include theme-aware contrast tokens, explicit accessible names for icon-only controls and selects, semantic search-button labels, keyboard-focusable scrollable tables and drawer content, `aria-current` on the active palette option and dashboard section, and focus trapping/restoration for the command palette and customer drawer.
 
@@ -1164,7 +1197,7 @@ npm run test:lighthouse
 
 ### Backend
 
-Integration tests use Node's built-in test runner and Supertest. They cover API metadata, security headers, CORS, health/readiness, authentication protection, auth input validation, RBAC/admin controls (401/403 behavior, database-authoritative roles, user listing/search/pagination, role updates, self/last-admin protection, bootstrap CLI, and aggregate platform monitoring without account records), model monitoring (401 protection, seeded model health/coverage/metrics, churn drift history, cross-user isolation, anchored revenue-window drift), monitoring alert sync (deduplication, alert preferences, cross-user isolation), and authenticated login → cookie session → `/auth/me` → dashboard summary → customer search/profile → notifications → settings → logout flows:
+Integration tests use Node's built-in test runner and Supertest. They cover API metadata, security headers, CORS, health/readiness, authentication protection, auth input validation, RBAC/admin controls (401/403 behavior, database-authoritative roles, user listing/search/pagination, role updates, self/last-admin protection, bootstrap CLI, and aggregate platform monitoring without account records), model monitoring (401 protection, seeded model health/coverage/metrics, churn drift history, cross-user isolation, anchored revenue-window drift), monitoring alert sync (deduplication, alert preferences, cross-user isolation), notification center behavior (metadata, `401` protection, type/read-status filtering, offset pagination, global counts, invalid query `400` responses, bulk clear-read, and cross-user isolation), and authenticated login → cookie session → `/auth/me` → dashboard summary → customer search/profile → notifications → settings → logout flows:
 
 ```powershell
 cd backend
@@ -1340,8 +1373,13 @@ Notification functionality was validated for:
 
 - Retrieval
 - Unread count
+- Server-side type and read-status filtering
+- Offset pagination with `hasMore` and filtered totals
+- Global `counts` metadata (`total`, `unread`, `read`)
+- Invalid query validation with safe `400` responses
 - Marking notifications as read
 - Marking all as read
+- Clearing read notifications without touching unread or other users' rows
 - Deletion
 - Forecast-triggered generation
 - Deduplication
@@ -1442,6 +1480,7 @@ The backend applies:
 - Read-only, authenticated, user-scoped model monitoring on `GET /api/monitoring/overview` computed from persisted ML outputs and completed-order windows with no cross-user data exposure
 - Authenticated, user-scoped `POST /api/monitoring/alerts` syncs active model health and revenue drift signals to deduplicated in-app notifications under the user's alert preferences, with no schema migration or external delivery
 - Admin-only `GET /api/admin/monitoring/overview` returns aggregate account/model/signal/revenue-drift/monitoring-notification counts across all accounts with no PII, per-account rows, or side effects
+- Authenticated, user-scoped notification routes validate list filters (`limit`, `offset`, `type`, `status`) before querying, return safe `400` responses for invalid values, preserve ownership checks on per-notification mutations, and restrict `DELETE /api/notifications/read` to the caller's read records
 - Rate limits on the whole API and stricter limits on authentication endpoints
 - Structured JSON request and error logs with cookies, authorization headers, and Set-Cookie headers redacted, plus a `release` base field
 - Prisma ORM 7 with the `@prisma/adapter-pg` PostgreSQL driver adapter in `backend/src/lib/prisma-client.js` (bounded pool, explicit connection/idle timeouts); CLI datasource URL comes from `backend/prisma.config.ts`
@@ -1785,6 +1824,7 @@ Forecast Explainability        ✓
 Business Insights              ✓
 Risk Alerts                    ✓
 Notifications                  ✓
+Notification Center Filters    ✓
 Notification Deduplication     ✓
 PostgreSQL Integration         ✓
 Prisma ORM 7 Upgrade           ✓
@@ -1839,6 +1879,8 @@ Phase 10 adds automated model monitoring and drift signals without schema change
 Phase 11 adds on-demand model health alert sync without schema changes or external delivery: authenticated, user-scoped `POST /api/monitoring/alerts` maps active warning/critical monitoring signals and revenue drift to deduplicated `monitoring` in-app notifications, respecting the existing forecast, risk, and recommendation alert preferences. The **Model Monitoring** tab adds a **Check alerts** control with inline results, refreshes the dashboard notification bell/dropdown after sync, and the dashboard renders type-specific notification icons and updated settings descriptions. Backend tests, full-stack alert-sync coverage, and documentation were added; details and verification evidence are tracked in `docs/operations/phase-11-checklist.md`.
 
 Phase 12 adds an admin-only, read-only aggregate platform monitoring view without schema changes: `GET /api/admin/monitoring/overview` recomputes each account's monitoring overview with the existing service and returns only aggregate counts for accounts, models, active signals, revenue drift, and monitoring notifications, with no per-account or customer records. The Settings page adds a **Platform Monitoring** card with manual refresh for admins, and the Settings page was also brought into axe coverage (label-associated preference selects and accessible contrast tokens). Backend tests, full-stack admin/accessibility coverage, and documentation were added; details and verification evidence are tracked in `docs/operations/phase-12-checklist.md`.
+
+Phase 13 adds server-side notification-center filtering, pagination, and bulk read cleanup without schema changes: `GET /api/notifications` validates `limit` (`1`–`100`), `offset`, `type`, and `status`, preserves `notifications`/`unreadCount`, and adds global `counts` plus filtered `pagination`; `DELETE /api/notifications/read` removes only the caller's read notifications. The dashboard notification dialog adds filter chips, **Load more**, **Clear read**, dynamic summaries, and request-staleness protection, and both-theme axe coverage now scans the dialog. Backend tests, full-stack notification/accessibility coverage, `docs/operations/notifications.md`, and `docs/security/rbac.md` updates were added; details and verification evidence are tracked in `docs/operations/phase-13-checklist.md`.
 
 ---
 

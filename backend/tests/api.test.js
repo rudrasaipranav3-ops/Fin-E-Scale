@@ -64,6 +64,14 @@ describe("api metadata", () => {
       "POST /api/monitoring/alerts"
     );
     assert.equal(
+      response.body.endpoints.notifications.list,
+      "GET /api/notifications"
+    );
+    assert.equal(
+      response.body.endpoints.notifications.clearRead,
+      "DELETE /api/notifications/read"
+    );
+    assert.equal(
       response.body.endpoints.admin.monitoringOverview,
       "GET /api/admin/monitoring/overview"
     );
@@ -316,6 +324,7 @@ describe("authentication protection", () => {
 
   it("rejects protected notifications without a session", async () => {
     await request(app).get("/api/notifications").expect(401);
+    await request(app).delete("/api/notifications/read").expect(401);
   });
 
   it("rejects an invalid auth token", async () => {
@@ -548,6 +557,181 @@ describe("authenticated API flows", () => {
       .expect(200);
 
     assert.equal(afterMark.body.data.unreadCount, 1);
+  });
+
+  it("filters, paginates, and clears read notifications", async () => {
+    assert.ok(sessionCookie, "login must run first");
+
+    const prefix = `notification-filter-${Date.now()}`;
+    const createdIds = [];
+    let adminNotificationId = null;
+
+    try {
+      const baseline = await request(app)
+        .get("/api/notifications?limit=100")
+        .set("Cookie", sessionCookie)
+        .expect(200);
+
+      const baselineCounts = baseline.body.data.counts;
+      assert.equal(baselineCounts.total, baselineCounts.unread + baselineCounts.read);
+
+      const fixtures = [
+        { type: "forecast", read: false, title: `${prefix}-forecast-1`, day: 1 },
+        { type: "forecast", read: false, title: `${prefix}-forecast-2`, day: 2 },
+        { type: "forecast", read: true, title: `${prefix}-forecast-3`, day: 3 },
+        { type: "risk", read: false, title: `${prefix}-risk-1`, day: 4 },
+        { type: "risk", read: true, title: `${prefix}-risk-2`, day: 5 },
+      ];
+
+      for (const fixture of fixtures) {
+        const row = await prisma.notification.create({
+          data: {
+            userId: E2E_USER.id,
+            type: fixture.type,
+            priority: "medium",
+            title: fixture.title,
+            message: `${fixture.title} message`,
+            read: fixture.read,
+            createdAt: new Date(Date.UTC(2099, 0, fixture.day)),
+          },
+        });
+        createdIds.push(row.id);
+      }
+
+      const adminNotification = await prisma.notification.create({
+        data: {
+          userId: E2E_ADMIN.id,
+          type: "forecast",
+          priority: "low",
+          title: `${prefix}-admin-read`,
+          message: "Admin fixture notification",
+          read: true,
+        },
+      });
+      adminNotificationId = adminNotification.id;
+
+      const all = await request(app)
+        .get("/api/notifications")
+        .set("Cookie", sessionCookie)
+        .expect(200);
+
+      assert.equal(all.body.success, true);
+      assert.equal(all.body.data.counts.total, baselineCounts.total + 5);
+      assert.equal(all.body.data.counts.unread, baselineCounts.unread + 3);
+      assert.equal(all.body.data.counts.read, baselineCounts.read + 2);
+      assert.equal(all.body.data.unreadCount, baselineCounts.unread + 3);
+      assert.equal(all.body.data.pagination.total, baselineCounts.total + 5);
+      assert.equal(all.body.data.pagination.limit, 20);
+      assert.equal(all.body.data.pagination.offset, 0);
+      assert.equal(all.body.data.pagination.hasMore, false);
+
+      const firstPage = await request(app)
+        .get("/api/notifications?type=forecast&status=unread&limit=1&offset=0")
+        .set("Cookie", sessionCookie)
+        .expect(200);
+
+      assert.equal(firstPage.body.data.notifications.length, 1);
+      assert.equal(firstPage.body.data.notifications[0].title, `${prefix}-forecast-2`);
+      assert.equal(firstPage.body.data.pagination.total, 2);
+      assert.equal(firstPage.body.data.pagination.hasMore, true);
+      assert.equal(firstPage.body.data.pagination.limit, 1);
+      assert.equal(firstPage.body.data.pagination.offset, 0);
+      assert.equal(firstPage.body.data.counts.total, baselineCounts.total + 5);
+      assert.equal(firstPage.body.data.unreadCount, baselineCounts.unread + 3);
+
+      const secondPage = await request(app)
+        .get("/api/notifications?type=forecast&status=unread&limit=1&offset=1")
+        .set("Cookie", sessionCookie)
+        .expect(200);
+
+      assert.equal(secondPage.body.data.notifications.length, 1);
+      assert.equal(secondPage.body.data.notifications[0].title, `${prefix}-forecast-1`);
+      assert.equal(secondPage.body.data.pagination.total, 2);
+      assert.equal(secondPage.body.data.pagination.hasMore, false);
+
+      const readRisk = await request(app)
+        .get("/api/notifications?type=RISK&status=read&limit=100")
+        .set("Cookie", sessionCookie)
+        .expect(200);
+
+      assert.equal(readRisk.body.data.pagination.total, 1);
+      assert.equal(readRisk.body.data.notifications[0].title, `${prefix}-risk-2`);
+      assert.ok(
+        readRisk.body.data.notifications.every(
+          (notification) => notification.type === "risk" && notification.read
+        )
+      );
+
+      const invalidQueries = [
+        ["limit=0", /limit must be an integer between 1 and 100/i],
+        ["limit=101", /limit must be an integer between 1 and 100/i],
+        ["limit=abc", /limit must be an integer between 1 and 100/i],
+        ["offset=-1", /offset must be a non-negative integer/i],
+        ["offset=1.5", /offset must be a non-negative integer/i],
+        ["type=unknown", /type must be one of/i],
+        ["status=archived", /status must be one of/i],
+        ["type=risk&type=forecast", /type must be one of/i],
+      ];
+
+      for (const [query, pattern] of invalidQueries) {
+        const invalid = await request(app)
+          .get(`/api/notifications?${query}`)
+          .set("Cookie", sessionCookie)
+          .expect(400);
+
+        assert.equal(invalid.body.success, false);
+        assert.match(invalid.body.message, pattern);
+      }
+
+      const cleared = await request(app)
+        .delete("/api/notifications/read")
+        .set("Cookie", sessionCookie)
+        .expect(200);
+
+      assert.equal(cleared.body.success, true);
+      assert.equal(
+        cleared.body.data.deletedCount,
+        baselineCounts.read + 2
+      );
+      assert.equal(
+        await prisma.notification.count({
+          where: { userId: E2E_USER.id, read: true },
+        }),
+        0
+      );
+      assert.equal(
+        await prisma.notification.count({
+          where: { userId: E2E_USER.id, read: false },
+        }),
+        baselineCounts.unread + 3
+      );
+      assert.ok(
+        await prisma.notification.findUnique({
+          where: { id: adminNotificationId },
+        }),
+        "clear read must not delete another user's notifications"
+      );
+
+      const afterClear = await request(app)
+        .get("/api/notifications?limit=100")
+        .set("Cookie", sessionCookie)
+        .expect(200);
+
+      assert.equal(afterClear.body.data.counts.read, 0);
+      assert.equal(afterClear.body.data.counts.unread, baselineCounts.unread + 3);
+    } finally {
+      if (createdIds.length > 0) {
+        await prisma.notification.deleteMany({
+          where: { id: { in: createdIds } },
+        });
+      }
+
+      if (adminNotificationId) {
+        await prisma.notification.deleteMany({
+          where: { id: adminNotificationId },
+        });
+      }
+    }
   });
 
   it("loads and persists user settings", async () => {

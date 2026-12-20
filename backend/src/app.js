@@ -521,6 +521,15 @@ app.get("/api", (req, res) => {
         alerts: "POST /api/monitoring/alerts",
       },
 
+      notifications: {
+        list: "GET /api/notifications",
+        create: "POST /api/notifications",
+        markAllRead: "PATCH /api/notifications/read-all",
+        markRead: "PATCH /api/notifications/:id/read",
+        clearRead: "DELETE /api/notifications/read",
+        delete: "DELETE /api/notifications/:id",
+      },
+
       admin: {
         summary: "GET /api/admin/summary",
 
