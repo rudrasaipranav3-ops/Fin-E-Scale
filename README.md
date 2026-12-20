@@ -237,6 +237,7 @@ The **Model Monitoring** dashboard tab provides a read-only view of model health
 - Exposed by the authenticated, user-scoped `GET /api/monitoring/overview` endpoint and refreshed on demand from the dashboard
 - Maps active warning/critical signals (including revenue drift) to deduplicated in-app notifications on `POST /api/monitoring/alerts`, respecting forecast, risk, and recommendation alert preferences
 - Provides a **Check alerts** action in the Model Monitoring tab with inline results, refreshes the dashboard notification bell/dropdown, and shows type-specific notification icons
+- Gives administrators an aggregate-only **Platform Monitoring** card in Settings and `GET /api/admin/monitoring/overview` with account/model/signal/drift/alert counts across accounts, never per-account or customer records
 - Does not run scheduled evaluations, background jobs, email/webhook delivery, or model retraining
 
 Signal thresholds, response details, and alert preference mapping are documented in [`docs/operations/model-monitoring.md`](docs/operations/model-monitoring.md).
@@ -674,6 +675,11 @@ operational runbook.
 - Admin user management supports paginated/searchable user listing, safe
   single-user lookup, aggregate summary counts, and role updates with no
   credential or password-hash exposure.
+- The admin-only `GET /api/admin/monitoring/overview` and **Platform
+  Monitoring** Settings card reduce each account's computed monitoring
+  overview to aggregate counts (accounts, models, active signals, revenue
+  drift, and monitoring notifications), with no user, dataset, customer, or
+  signal-message records returning to the client.
 - Self-role changes are blocked, last-admin demotion is refused inside a
   serializable transaction, and successful role changes emit structured audit
   logs without secrets.
@@ -686,7 +692,8 @@ npm run admin:promote -- --email operator@example.com
 npm run admin:demote -- --email operator@example.com
 ```
 
-- Admin accounts see a **User Management** card in Settings
+- Admin accounts see a **User Management** card and an aggregate **Platform
+  Monitoring** card in Settings
   (`frontend/src/app/settings/page.tsx`); standard users do not, and the API
   enforces authorization independently.
 
@@ -751,10 +758,16 @@ Admin endpoints (admin role required):
 
 ```text
 GET   /api/admin/summary
+GET   /api/admin/monitoring/overview
 GET   /api/admin/users
 GET   /api/admin/users/:id
 PATCH /api/admin/users/:id/role
 ```
+
+`GET /api/admin/monitoring/overview` recomputes each account's monitoring
+overview on request and returns only aggregate counts — no user identifiers,
+emails, dataset/customer records, or signal messages — and never creates
+alerts or runs models.
 
 ## Health Endpoint
 
@@ -1063,7 +1076,7 @@ npm run test:e2e
 
 The public Playwright suite starts its own Next.js server on port 3100, so a running dev server is not required. It uses the installed Chrome channel, which is available locally and on GitHub's Ubuntu runners.
 
-Authenticated full-stack tests cover login and session handling, every dashboard analytics tab (including model monitoring health, revenue drift, refresh, alert sync, and empty state), the customer 360 drawer, CSV export, share-link copying, notification retrieval, invalid credentials, logout, and admin user-role management in Settings (including hidden admin controls for standard users):
+Authenticated full-stack tests cover login and session handling, every dashboard analytics tab (including model monitoring health, revenue drift, refresh, alert sync, and empty state), the customer 360 drawer, CSV export, share-link copying, notification retrieval, invalid credentials, logout, and admin user-role management and aggregate platform monitoring in Settings (including hidden admin controls for standard users):
 
 ```powershell
 cd frontend
@@ -1081,7 +1094,7 @@ The frontend suites include accessibility, keyboard-only navigation, visual regr
 The shared helper `frontend/e2e/support/axe.ts` seeds the light or dark theme before paint, waits for fonts, network idle, and entrance animations, and runs axe-core through Playwright. Only `critical` and `serious` violations fail the build; moderate/minor findings remain available in the full axe report.
 
 - `frontend/e2e/accessibility.spec.ts` scans the public landing page, login page, signup mode, and explore page in both themes.
-- `frontend/e2e-fullstack/accessibility.spec.ts` signs in and scans the dashboard overview, command palette, customer 360 drawer, and every analytics module in both themes.
+- `frontend/e2e-fullstack/accessibility.spec.ts` signs in and scans the dashboard overview, command palette, customer 360 drawer, and every analytics module in both themes, plus the admin Settings page with the Platform Monitoring card.
 
 App fixes behind these checks include theme-aware contrast tokens, explicit accessible names for icon-only controls and selects, semantic search-button labels, keyboard-focusable scrollable tables and drawer content, `aria-current` on the active palette option and dashboard section, and focus trapping/restoration for the command palette and customer drawer.
 
@@ -1151,7 +1164,7 @@ npm run test:lighthouse
 
 ### Backend
 
-Integration tests use Node's built-in test runner and Supertest. They cover API metadata, security headers, CORS, health/readiness, authentication protection, auth input validation, RBAC/admin controls (401/403 behavior, database-authoritative roles, user listing/search/pagination, role updates, self/last-admin protection, bootstrap CLI), model monitoring (401 protection, seeded model health/coverage/metrics, churn drift history, cross-user isolation, anchored revenue-window drift), monitoring alert sync (deduplication, alert preferences, cross-user isolation), and authenticated login → cookie session → `/auth/me` → dashboard summary → customer search/profile → notifications → settings → logout flows:
+Integration tests use Node's built-in test runner and Supertest. They cover API metadata, security headers, CORS, health/readiness, authentication protection, auth input validation, RBAC/admin controls (401/403 behavior, database-authoritative roles, user listing/search/pagination, role updates, self/last-admin protection, bootstrap CLI, and aggregate platform monitoring without account records), model monitoring (401 protection, seeded model health/coverage/metrics, churn drift history, cross-user isolation, anchored revenue-window drift), monitoring alert sync (deduplication, alert preferences, cross-user isolation), and authenticated login → cookie session → `/auth/me` → dashboard summary → customer search/profile → notifications → settings → logout flows:
 
 ```powershell
 cd backend
@@ -1428,6 +1441,7 @@ The backend applies:
 - Role-based access control on `/api/admin/*` with database-authoritative admin middleware, safe user projections (no password hashes), self-role change prevention, last-admin protection in a serializable transaction, structured role-change audit logs, and a credential-safe operator CLI for admin bootstrap
 - Read-only, authenticated, user-scoped model monitoring on `GET /api/monitoring/overview` computed from persisted ML outputs and completed-order windows with no cross-user data exposure
 - Authenticated, user-scoped `POST /api/monitoring/alerts` syncs active model health and revenue drift signals to deduplicated in-app notifications under the user's alert preferences, with no schema migration or external delivery
+- Admin-only `GET /api/admin/monitoring/overview` returns aggregate account/model/signal/revenue-drift/monitoring-notification counts across all accounts with no PII, per-account rows, or side effects
 - Rate limits on the whole API and stricter limits on authentication endpoints
 - Structured JSON request and error logs with cookies, authorization headers, and Set-Cookie headers redacted, plus a `release` base field
 - Prisma ORM 7 with the `@prisma/adapter-pg` PostgreSQL driver adapter in `backend/src/lib/prisma-client.js` (bounded pool, explicit connection/idle timeouts); CLI datasource URL comes from `backend/prisma.config.ts`
@@ -1766,6 +1780,7 @@ Recommendations                ✓
 Sales Forecasting V4.1         ✓
 Model Monitoring & Drift       ✓
 Model Health Alert Sync        ✓
+Admin Platform Monitoring      ✓
 Forecast Explainability        ✓
 Business Insights              ✓
 Risk Alerts                    ✓
@@ -1822,6 +1837,8 @@ Phase 9 adds role-based access control and admin controls on the existing `User.
 Phase 10 adds automated model monitoring and drift signals without schema changes: authenticated, user-scoped `GET /api/monitoring/overview` computes freshness, coverage, samples, metrics, and severity-tagged signals for segmentation, churn, CLV, recommendations, market basket, and forecasting from existing persisted outputs; optional previous-run churn/CLV comparisons surface distribution drift; an anchored 28-day vs prior 28-day revenue-window comparison surfaces revenue shifts; and a new **Model Monitoring** dashboard tab renders summary health, revenue drift, per-model cards, loading/error/empty states, and manual refresh. Backend integration tests, full-stack monitoring/accessibility coverage, and `docs/operations/model-monitoring.md` were added. Details and verification evidence are tracked in `docs/operations/phase-10-checklist.md`.
 
 Phase 11 adds on-demand model health alert sync without schema changes or external delivery: authenticated, user-scoped `POST /api/monitoring/alerts` maps active warning/critical monitoring signals and revenue drift to deduplicated `monitoring` in-app notifications, respecting the existing forecast, risk, and recommendation alert preferences. The **Model Monitoring** tab adds a **Check alerts** control with inline results, refreshes the dashboard notification bell/dropdown after sync, and the dashboard renders type-specific notification icons and updated settings descriptions. Backend tests, full-stack alert-sync coverage, and documentation were added; details and verification evidence are tracked in `docs/operations/phase-11-checklist.md`.
+
+Phase 12 adds an admin-only, read-only aggregate platform monitoring view without schema changes: `GET /api/admin/monitoring/overview` recomputes each account's monitoring overview with the existing service and returns only aggregate counts for accounts, models, active signals, revenue drift, and monitoring notifications, with no per-account or customer records. The Settings page adds a **Platform Monitoring** card with manual refresh for admins, and the Settings page was also brought into axe coverage (label-associated preference selects and accessible contrast tokens). Backend tests, full-stack admin/accessibility coverage, and documentation were added; details and verification evidence are tracked in `docs/operations/phase-12-checklist.md`.
 
 ---
 

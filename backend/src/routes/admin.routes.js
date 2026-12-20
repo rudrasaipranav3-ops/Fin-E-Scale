@@ -4,6 +4,7 @@ import { authenticate } from "../middleware/auth.middleware.js";
 import { requireAdmin } from "../middleware/rbac.middleware.js";
 
 import {
+  getAdminMonitoringOverview,
   getAdminSummary,
   getUser,
   listUsers,
@@ -26,6 +27,8 @@ router.use(authenticate);
 router.use(requireAdmin);
 
 router.get("/summary", getAdminSummary);
+
+router.get("/monitoring/overview", getAdminMonitoringOverview);
 
 router.get("/users", listUsers);
 

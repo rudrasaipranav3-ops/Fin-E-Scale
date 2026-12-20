@@ -11,6 +11,7 @@ import {
   sanitizeManagedUser,
   updateUserRole as applyUserRoleUpdate,
 } from "../services/user-role.service.js";
+import { buildAdminMonitoringOverview } from "../services/admin-monitoring.service.js";
 
 /* =========================================================
    QUERY PARSING HELPERS
@@ -402,6 +403,40 @@ export async function getAdminSummary(req, res) {
     return res.status(500).json({
       success: false,
       message: "Unable to load admin summary.",
+    });
+  }
+}
+
+/* =========================================================
+   ADMIN PLATFORM MONITORING OVERVIEW
+
+   GET /api/admin/monitoring/overview
+
+   Aggregate-only model health, drift, and monitoring
+   notification counts across accounts. No per-user or
+   customer records are returned.
+========================================================= */
+
+export async function getAdminMonitoringOverview(req, res) {
+  try {
+    const overview = await buildAdminMonitoringOverview();
+
+    return res.status(200).json({
+      success: true,
+      data: overview,
+    });
+  } catch (error) {
+    logger.error(
+      {
+        err: error,
+        requestId: req.id,
+      },
+      "Admin monitoring overview error"
+    );
+
+    return res.status(500).json({
+      success: false,
+      message: "Unable to load platform monitoring overview.",
     });
   }
 }

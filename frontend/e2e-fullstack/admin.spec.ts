@@ -74,6 +74,61 @@ test("admin can manage user roles from settings", async ({ page }) => {
   await expect(userRole).toHaveValue("user");
 });
 
+test("admin can view aggregate platform monitoring without account detail", async ({
+  page,
+}) => {
+  await login(page, ADMIN_EMAIL, ADMIN_PASSWORD);
+
+  await page.goto("/settings");
+
+  const heading = page.getByRole("heading", {
+    level: 2,
+    name: "Platform Monitoring",
+  });
+
+  await expect(heading).toBeVisible();
+
+  const card = heading.locator("xpath=ancestor::section[1]");
+  const accounts = card.locator('[data-metric="Platform Accounts"]');
+  const models = card.locator('[data-metric="Platform Models"]');
+  const signals = card.locator('[data-metric="Platform Active Signals"]');
+  const alerts = card.locator('[data-metric="Platform Monitoring Alerts"]');
+
+  await expect(accounts).toBeVisible({ timeout: 20_000 });
+
+  const accountTotal = Number((await accounts.textContent())?.trim());
+
+  expect(accountTotal).toBeGreaterThanOrEqual(2);
+  await expect(models).toHaveText(/^\d+$/);
+  await expect(signals).toHaveText(/^\d+$/);
+  await expect(alerts).toHaveText(/^\d+$/);
+  await expect(
+    card.getByText("Revenue drift across accounts", { exact: true })
+  ).toBeVisible();
+
+  const cardText = await card.innerText();
+
+  expect(cardText).not.toContain(ADMIN_EMAIL);
+  expect(cardText).not.toContain(USER_EMAIL);
+  expect(cardText).not.toContain("E2E Analyst");
+  expect(cardText).not.toContain("Alice Johnson");
+  expect(cardText).not.toContain("E2E Commerce Dataset");
+
+  const refreshResponse = page.waitForResponse(
+    (response) =>
+      response.url().endsWith("/api/admin/monitoring/overview") &&
+      response.request().method() === "GET" &&
+      response.status() === 200
+  );
+
+  await card
+    .getByRole("button", { name: "Refresh platform monitoring" })
+    .click();
+  await refreshResponse;
+
+  await expect(accounts).toBeVisible();
+});
+
 test("standard users do not see admin controls", async ({ page }) => {
   await login(page, USER_EMAIL, USER_PASSWORD);
 
@@ -84,5 +139,8 @@ test("standard users do not see admin controls", async ({ page }) => {
   ).toBeVisible();
   await expect(
     page.getByRole("heading", { name: "User Management" })
+  ).toHaveCount(0);
+  await expect(
+    page.getByRole("heading", { name: "Platform Monitoring" })
   ).toHaveCount(0);
 });

@@ -63,6 +63,10 @@ describe("api metadata", () => {
       response.body.endpoints.monitoring.alerts,
       "POST /api/monitoring/alerts"
     );
+    assert.equal(
+      response.body.endpoints.admin.monitoringOverview,
+      "GET /api/admin/monitoring/overview"
+    );
   });
 
   it("returns a 404 JSON body for unknown routes", async () => {
@@ -656,6 +660,13 @@ describe("RBAC and admin controls", () => {
 
     await request(app).get("/api/admin/summary").expect(401);
 
+    const monitoring = await request(app)
+      .get("/api/admin/monitoring/overview")
+      .expect(401);
+
+    assert.equal(monitoring.body.success, false);
+    assert.equal(monitoring.body.authenticated, false);
+
     const update = await request(app)
       .patch(`/api/admin/users/${E2E_USER.id}/role`)
       .send({ role: "admin" })
@@ -708,6 +719,14 @@ describe("RBAC and admin controls", () => {
       .get("/api/admin/summary")
       .set("Cookie", userCookie)
       .expect(403);
+
+    const monitoring = await request(app)
+      .get("/api/admin/monitoring/overview")
+      .set("Cookie", userCookie)
+      .expect(403);
+
+    assert.equal(monitoring.body.success, false);
+    assert.equal(monitoring.body.message, "Admin access required.");
 
     const escalation = await request(app)
       .patch(`/api/admin/users/${E2E_USER.id}/role`)
@@ -861,6 +880,112 @@ describe("RBAC and admin controls", () => {
     assert.ok(response.body.data.records.datasets >= 1);
     assert.ok(response.body.data.records.customers >= 4);
     assert.ok(response.body.data.records.orders >= 6);
+  });
+
+  it("returns aggregate platform monitoring without exposing account records", async () => {
+    const notificationsBefore = await prisma.notification.count({
+      where: { type: "monitoring" },
+    });
+
+    const response = await request(app)
+      .get("/api/admin/monitoring/overview")
+      .set("Cookie", adminCookie)
+      .expect(200);
+
+    assert.equal(response.body.success, true);
+
+    const data = response.body.data;
+
+    assert.deepEqual(Object.keys(data).sort(), [
+      "accounts",
+      "generatedAt",
+      "models",
+      "notifications",
+      "revenueDrift",
+      "signals",
+    ]);
+    assert.match(data.generatedAt, /^\d{4}-\d{2}-\d{2}T/);
+
+    assert.ok(data.accounts.total >= 2);
+    assert.equal(
+      data.accounts.healthy +
+        data.accounts.warning +
+        data.accounts.critical +
+        data.accounts.noData,
+      data.accounts.total
+    );
+    assert.ok(data.accounts.noData >= 1);
+    assert.ok(
+      data.accounts.healthy +
+        data.accounts.warning +
+        data.accounts.critical >=
+        1
+    );
+
+    assert.equal(data.models.total, data.accounts.total * 6);
+    assert.equal(
+      data.models.healthy +
+        data.models.warning +
+        data.models.critical +
+        data.models.missing,
+      data.models.total
+    );
+    assert.ok(
+      data.models.healthy +
+        data.models.warning +
+        data.models.critical >=
+        1
+    );
+    assert.ok(data.models.missing >= 6);
+
+    assert.equal(
+      data.signals.warning + data.signals.critical,
+      data.signals.active
+    );
+    assert.ok(data.signals.active >= 2);
+
+    assert.equal(
+      data.revenueDrift.healthy +
+        data.revenueDrift.warning +
+        data.revenueDrift.critical +
+        data.revenueDrift.insufficientData,
+      data.accounts.total
+    );
+    assert.ok(data.revenueDrift.critical >= 1);
+    assert.ok(data.revenueDrift.insufficientData >= 1);
+
+    assert.equal(Number.isInteger(data.notifications.total), true);
+    assert.equal(Number.isInteger(data.notifications.unread), true);
+    assert.ok(data.notifications.total >= 0);
+    assert.ok(data.notifications.unread <= data.notifications.total);
+
+    const serialized = JSON.stringify(response.body);
+
+    for (const sensitiveValue of [
+      E2E_USER.id,
+      E2E_USER.name,
+      E2E_USER.email,
+      E2E_USER.password,
+      E2E_ADMIN.id,
+      E2E_ADMIN.name,
+      E2E_ADMIN.email,
+      "e2e-dataset",
+      "E2E Commerce Dataset",
+      "Alice Johnson",
+    ]) {
+      assert.equal(
+        serialized.includes(sensitiveValue),
+        false,
+        `response must not expose ${sensitiveValue}`
+      );
+    }
+
+    assert.equal(
+      await prisma.notification.count({
+        where: { type: "monitoring" },
+      }),
+      notificationsBefore
+    );
   });
 
   it("validates role updates and blocks self changes", async () => {

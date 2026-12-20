@@ -18,7 +18,7 @@ Related documents:
 | Role | Intended use | Capabilities |
 | --- | --- | --- |
 | `user` | Default for every self-registered account | Own datasets, dashboard, analytics, notifications, settings, and account security |
-| `admin` | Trusted operator account | Everything a `user` can do, plus `/api/admin/*` user listing, user inspection, role management, and platform summary counts |
+| `admin` | Trusted operator account | Everything a `user` can do, plus `/api/admin/*` user listing, user inspection, role management, platform summary counts, and aggregate-only platform monitoring counts |
 
 Rules enforced by the backend:
 
@@ -66,6 +66,7 @@ CSRF origin checks.
 | Method | Path | Purpose |
 | --- | --- | --- |
 | `GET` | `/api/admin/summary` | Aggregate user and record counts (no PII) |
+| `GET` | `/api/admin/monitoring/overview` | Aggregate-only account, model, active-signal, revenue-drift, and monitoring-notification counts across accounts (no PII, per-account rows, or side effects) |
 | `GET` | `/api/admin/users` | Paginated, searchable, role-filterable user list |
 | `GET` | `/api/admin/users/:id` | Single user profile (safe fields only) |
 | `PATCH` | `/api/admin/users/:id/role` | Update a user's role with `{ "role": "user" \| "admin" }` |
@@ -107,6 +108,12 @@ when the authenticated user's role is `admin`. Admins can review user
 name/email and change roles from the settings page; the admin's own role
 selector is disabled. Standard users do not see the card, and the API still
 enforces authorization if a non-admin calls the endpoint directly.
+
+Admins also see a read-only **Platform Monitoring** card backed by
+`GET /api/admin/monitoring/overview`. It displays aggregate account, model,
+active-signal, revenue-drift, and monitoring-notification counts with a manual
+Refresh control. It never returns names, emails, dataset/customer records, raw
+signal messages, or per-account rows, and standard users do not see the card.
 
 ---
 
@@ -152,13 +159,19 @@ Behavior and safety properties:
   - blocked privilege escalation through registration and role PATCH
   - forged JWT `role: "admin"` claim ignored in favor of the database role
   - safe user listing/search/filter/pagination and single-user lookup
-  - admin summary counts
+  - admin summary and aggregate platform monitoring counts (response keys
+    limited to aggregate counts; no user IDs, names, emails, dataset/customer
+    values, or notification mutations)
   - invalid role/query validation, self-change denial, last-admin guard
     (service and CLI), and immediate promotion/demotion/revocation semantics
   - bootstrap CLI promote/demote flow
-- `frontend/e2e-fullstack/admin.spec.ts` verifies the admin settings card,
-  role updates, disabled self-role selector, and that standard users do not see
-  admin controls.
+- `frontend/e2e-fullstack/admin.spec.ts` verifies the admin settings cards,
+  role updates, disabled self-role selector, aggregate platform monitoring
+  metrics and refresh with no account detail, and that standard users do not
+  see admin controls.
+- `frontend/e2e-fullstack/accessibility.spec.ts` scans the admin Settings page
+  with the Platform Monitoring card in both themes; the Settings page passes
+  label association for preference selects and contrast checks.
 
 ---
 
@@ -170,5 +183,8 @@ Behavior and safety properties:
 - There is no self-service admin request flow, audit-log UI, or user deletion
   endpoint. Use the CLI and structured application logs for bootstrap and audit
   review.
+- Aggregate platform monitoring is counts-only; per-account cross-user
+  monitoring drill-down, scheduled evaluations, and configurable thresholds
+  remain future work.
 - Account verification/suspension is unchanged; `isVerified` remains the
   existing authentication gate.

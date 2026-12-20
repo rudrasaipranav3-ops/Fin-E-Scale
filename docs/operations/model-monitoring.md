@@ -6,12 +6,14 @@ completed orders. Phase 10 adds no database schema migration, no external
 credentials, and no background scheduler. Phase 11 adds an authenticated,
 on-demand alert sync that turns active monitoring signals into deduplicated
 in-app notifications, also with no schema migration, scheduler, or external
-delivery.
+delivery. Phase 12 adds an admin-only, read-only aggregate view across accounts
+that returns counts only and no per-user or customer records.
 
 Related documents:
 
 - [`phase-10-checklist.md`](./phase-10-checklist.md) — monitoring implementation and verification record
 - [`phase-11-checklist.md`](./phase-11-checklist.md) — alert sync implementation and verification record
+- [`phase-12-checklist.md`](./phase-12-checklist.md) — admin aggregate platform monitoring record
 - [`monitoring.md`](./monitoring.md) — production observability (Sentry, readiness, uptime, smoke)
 - [`../security/rbac.md`](../security/rbac.md) — role policy and admin endpoint scoping
 
@@ -147,6 +149,82 @@ No email, webhook, or other external delivery occurs.
 
 ---
 
+## Admin Aggregate Platform Monitoring
+
+Administrators have a separate read-only endpoint that summarizes monitoring
+health across all accounts without exposing account-level detail:
+
+```http
+GET /api/admin/monitoring/overview
+```
+
+Implementation:
+
+- `backend/src/routes/admin.routes.js` — requires `authenticate` and `requireAdmin`
+- `backend/src/controllers/admin.controller.js` — `getAdminMonitoringOverview` returns `{ success: true, data }` or a safe `500`
+- `backend/src/services/admin-monitoring.service.js` — `buildAdminMonitoringOverview` loads user IDs, recomputes each account's overview with `buildModelMonitoringOverview` in small batches, and reduces the results immediately to counts
+
+Access rules:
+
+- Unauthenticated requests receive `401`; authenticated non-admin users receive `403` with `"Admin access required."`.
+- No user identifiers, names, emails, dataset/customer records, raw signal
+  messages, or per-account rows leave the service.
+
+Response shape:
+
+```json
+{
+  "success": true,
+  "data": {
+    "generatedAt": "2026-12-20T00:00:00.000Z",
+    "accounts": {
+      "total": 2,
+      "healthy": 0,
+      "warning": 1,
+      "critical": 0,
+      "noData": 1
+    },
+    "models": {
+      "total": 12,
+      "healthy": 1,
+      "warning": 4,
+      "critical": 1,
+      "missing": 6
+    },
+    "signals": {
+      "active": 5,
+      "warning": 4,
+      "critical": 1
+    },
+    "revenueDrift": {
+      "healthy": 0,
+      "warning": 0,
+      "critical": 1,
+      "insufficientData": 1
+    },
+    "notifications": {
+      "total": 0,
+      "unread": 0
+    }
+  }
+}
+```
+
+- `accounts` classifies each account overview as `healthy`, `warning`,
+  `critical`, or `noData`; counts always sum to `accounts.total`.
+- `models` counts every tracked model across accounts, including `missing` models
+  whose `model_not_run` warning is reflected in `signals`.
+- `signals` counts active warning/critical model signals only; `info` signals are
+  excluded.
+- `revenueDrift` classifies each account's revenue-window comparison, including
+  `insufficientData` accounts.
+- `notifications` counts existing `monitoring` notifications and unread ones
+  across all accounts.
+- The endpoint is read-only: it never creates alerts, notifications, datasets,
+  model outputs, or audit records.
+
+---
+
 ## Tracked Models
 
 Each model reports `key`, `label`, `status` (`healthy`, `warning`, `critical`,
@@ -272,6 +350,14 @@ dropdown renders type-specific icons and describes model health alerts in its
 header and empty-state copy. Settings descriptions note which model signals
 each alert toggle controls.
 
+Administrators also see a **Platform Monitoring** card in
+`frontend/src/app/settings/page.tsx` backed by
+`GET /api/admin/monitoring/overview`. It shows the aggregate account, model,
+active-signal, revenue-drift, and monitoring-alert counts with a manual
+**Refresh** control. Standard users do not receive the card, and the endpoint
+returns only aggregate counts; it never exposes account names, emails, dataset
+records, customer data, or signal messages.
+
 Expired sessions (`401`/`403`) delegate to the dashboard session handler. The
 overview, refresh, and model outputs remain read-only and never trigger model
 runs; only the explicit alert check inserts `Notification` rows.
@@ -283,9 +369,13 @@ runs; only the explicit alert check inserts `Notification` rows.
 - Monitoring overviews are computed on request and remain read-only.
 - Alert evaluation is explicit in-app sync (`POST /api/monitoring/alerts`);
   there is no scheduled evaluation job, automatic trigger, email/webhook
-  delivery, admin cross-user view, per-user threshold override, or automated
-  retraining. Those remain future work.
+  delivery, per-account cross-user monitoring detail, per-user threshold
+  override, or automated retraining. Administrators only receive aggregate
+  counts through `GET /api/admin/monitoring/overview`; per-account cross-user
+  drill-down remains future work.
 - Alert sync never trains or retrains models; it recomputes monitoring signals
   and persists deduplicated in-app notifications only.
+- Admin aggregate monitoring never writes monitoring data; it recomputes
+  overviews in memory and returns counts only.
 - Platform health (Sentry, readiness probes, uptime, smoke checks) remains
   documented separately in [`monitoring.md`](./monitoring.md).

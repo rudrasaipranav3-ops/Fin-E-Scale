@@ -1,9 +1,10 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useId, useState } from "react";
 import { useRouter } from "next/navigation";
 import { ThemeToggle } from "@/components/theme/theme-toggle";
 import {
+  Activity,
   User,
   Bell,
   LayoutDashboard,
@@ -14,6 +15,7 @@ import {
   Lock,
   Users,
   Loader2,
+  RefreshCw,
 } from "lucide-react";
 
 type AuthUser = {
@@ -42,6 +44,39 @@ type ManagedUser = {
   isVerified: boolean;
   createdAt: string;
   updatedAt?: string;
+};
+
+type AdminMonitoringOverview = {
+  generatedAt: string;
+  accounts: {
+    total: number;
+    healthy: number;
+    warning: number;
+    critical: number;
+    noData: number;
+  };
+  models: {
+    total: number;
+    healthy: number;
+    warning: number;
+    critical: number;
+    missing: number;
+  };
+  signals: {
+    active: number;
+    warning: number;
+    critical: number;
+  };
+  revenueDrift: {
+    healthy: number;
+    warning: number;
+    critical: number;
+    insufficientData: number;
+  };
+  notifications: {
+    total: number;
+    unread: number;
+  };
 };
 
 export default function SettingsPage() {
@@ -76,6 +111,52 @@ export default function SettingsPage() {
   const [adminUsersError, setAdminUsersError] = useState("");
   const [adminUsersSuccess, setAdminUsersSuccess] = useState("");
   const [updatingUserId, setUpdatingUserId] = useState<string | null>(null);
+
+  const [adminMonitoring, setAdminMonitoring] =
+    useState<AdminMonitoringOverview | null>(null);
+  const [adminMonitoringLoading, setAdminMonitoringLoading] = useState(false);
+  const [adminMonitoringError, setAdminMonitoringError] = useState("");
+
+  const loadAdminMonitoring = useCallback(async () => {
+    setAdminMonitoringLoading(true);
+    setAdminMonitoringError("");
+
+    try {
+      const response = await fetch(
+        `${API_URL}/api/admin/monitoring/overview`,
+        {
+          method: "GET",
+          credentials: "include",
+          headers: {
+            Accept: "application/json",
+          },
+          cache: "no-store",
+        }
+      );
+
+      if (!response.ok) {
+        throw new Error("Failed to load platform monitoring");
+      }
+
+      const data = await response.json();
+
+      if (!data?.success || !data?.data) {
+        throw new Error("Invalid platform monitoring response");
+      }
+
+      setAdminMonitoring(data.data);
+    } catch (monitoringError) {
+      console.error(
+        "Failed to load platform monitoring:",
+        monitoringError
+      );
+      setAdminMonitoringError(
+        "Unable to load platform monitoring. Please try again."
+      );
+    } finally {
+      setAdminMonitoringLoading(false);
+    }
+  }, [API_URL]);
 
   useEffect(() => {
     const loadSettings = async () => {
@@ -132,6 +213,7 @@ export default function SettingsPage() {
 
         if (String(userData.user.role || "").toLowerCase() === "admin") {
           setAdminUsersLoading(true);
+          void loadAdminMonitoring();
 
           try {
             const usersResponse = await fetch(
@@ -178,7 +260,7 @@ export default function SettingsPage() {
     };
 
     loadSettings();
-  }, [API_URL, router]);
+  }, [API_URL, loadAdminMonitoring, router]);
 
   const handleSave = async () => {
     if (!settings || saving) return;
@@ -392,7 +474,7 @@ export default function SettingsPage() {
 
         {/* Header */}
         <div className="mb-8">
-          <div className="flex items-center gap-2 text-sm text-foreground/50 dark:text-white/50 mb-3">
+          <div className="flex items-center gap-2 text-sm text-foreground/60 dark:text-white/60 mb-3">
             <span>Account</span>
             <ChevronRight className="h-4 w-4" />
             <span className="text-foreground/80 dark:text-white/80">Settings</span>
@@ -553,7 +635,7 @@ export default function SettingsPage() {
                               )}
                             </div>
 
-                            <p className="truncate text-xs text-foreground/55 dark:text-white/55">
+                            <p className="truncate text-xs text-foreground/60 dark:text-white/60">
                               {managedUser.email}
                             </p>
                           </div>
@@ -605,13 +687,23 @@ export default function SettingsPage() {
                   </ul>
                 )}
 
-                <p className="text-xs text-foreground/50 dark:text-white/50">
+                <p className="text-xs text-foreground/60 dark:text-white/60">
                   Role changes take effect immediately and are enforced from
                   your current database role. You cannot change your own role.
                 </p>
 
               </div>
             </SettingsCard>
+          )}
+
+          {/* Admin platform monitoring */}
+          {isAdmin && (
+            <PlatformMonitoringCard
+              overview={adminMonitoring}
+              loading={adminMonitoringLoading}
+              error={adminMonitoringError}
+              onRefresh={() => void loadAdminMonitoring()}
+            />
           )}
 
           {/* Notifications */}
@@ -773,7 +865,7 @@ export default function SettingsPage() {
                     <p className="text-sm font-medium text-foreground dark:text-white">
                       Password
                     </p>
-                    <p className="mt-1 text-xs sm:text-sm text-foreground/55 dark:text-white/55">
+                    <p className="mt-1 text-xs sm:text-sm text-foreground/60 dark:text-white/60">
                       Change your account password.
                     </p>
                   </div>
@@ -800,7 +892,7 @@ export default function SettingsPage() {
                     Account email
                   </p>
 
-                  <p className="mt-1 text-xs sm:text-sm text-foreground/55 dark:text-white/55">
+                  <p className="mt-1 text-xs sm:text-sm text-foreground/60 dark:text-white/60">
                     Your account email is currently used for authentication
                     and password recovery.
                   </p>
@@ -850,7 +942,7 @@ export default function SettingsPage() {
                 Change Password
               </h2>
 
-              <p className="mt-1 text-sm text-foreground/55 dark:text-white/55">
+              <p className="mt-1 text-sm text-foreground/60 dark:text-white/60">
                 Enter your current password and choose a new password.
               </p>
             </div>
@@ -1000,7 +1092,7 @@ function SettingsCard({
               {title}
             </h2>
 
-            <p className="mt-1 text-xs sm:text-sm text-foreground/55 dark:text-white/55">
+            <p className="mt-1 text-xs sm:text-sm text-foreground/60 dark:text-white/60">
               {description}
             </p>
           </div>
@@ -1014,6 +1106,165 @@ function SettingsCard({
   );
 }
 
+function PlatformMonitoringCard({
+  overview,
+  loading,
+  error,
+  onRefresh,
+}: {
+  overview: AdminMonitoringOverview | null;
+  loading: boolean;
+  error: string;
+  onRefresh: () => void;
+}) {
+  const modelsWithResults = overview
+    ? Math.max(0, overview.models.total - overview.models.missing)
+    : 0;
+
+  return (
+    <SettingsCard
+      icon={<Activity className="h-5 w-5" />}
+      title="Platform Monitoring"
+      description="Aggregated model health across all accounts. Only counts are shown — no per-user records, customer data, or raw monitoring signals."
+    >
+      <div className="space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <p className="text-xs text-foreground/60 dark:text-white/60">
+            {overview
+              ? `Aggregated ${new Date(overview.generatedAt).toLocaleString()}`
+              : "Aggregated on request across registered accounts."}
+          </p>
+
+          <button
+            type="button"
+            onClick={onRefresh}
+            disabled={loading}
+            aria-label="Refresh platform monitoring"
+            className="inline-flex items-center gap-2 rounded-lg border border-border dark:border-white/10 bg-muted dark:bg-white/5 px-3 py-2 text-xs font-medium text-foreground/80 transition hover:border-violet-500/30 hover:bg-violet-500/10 hover:text-foreground dark:hover:text-white disabled:cursor-not-allowed disabled:opacity-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-400"
+          >
+            <RefreshCw
+              className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`}
+              aria-hidden="true"
+            />
+            Refresh
+          </button>
+        </div>
+
+        {loading && !overview && (
+          <p
+            role="status"
+            className="text-sm text-foreground/60 dark:text-white/60"
+          >
+            Loading platform monitoring...
+          </p>
+        )}
+
+        {error && (
+          <div
+            role="alert"
+            className="rounded-xl border border-red-400/20 bg-red-400/10 px-4 py-3 text-sm text-red-700 dark:text-red-300"
+          >
+            <p className="font-medium">Couldn&apos;t load platform monitoring</p>
+            <p className="mt-1 text-xs">{error}</p>
+          </div>
+        )}
+
+        {overview && (
+          <>
+            <dl className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+              <div className="rounded-xl border border-border dark:border-white/10 bg-background/60 dark:bg-black/20 p-4">
+                <dt className="text-xs font-medium uppercase tracking-wide text-foreground/60 dark:text-white/60">
+                  Accounts
+                </dt>
+                <dd
+                  data-metric="Platform Accounts"
+                  className="mt-2 text-2xl font-semibold tracking-tight text-foreground dark:text-white"
+                >
+                  {overview.accounts.total}
+                </dd>
+                <dd className="mt-1 text-[11px] leading-4 text-foreground/60 dark:text-white/60">
+                  {overview.accounts.healthy} healthy ·{" "}
+                  {overview.accounts.warning} warning ·{" "}
+                  {overview.accounts.critical} critical ·{" "}
+                  {overview.accounts.noData} no data
+                </dd>
+              </div>
+
+              <div className="rounded-xl border border-border dark:border-white/10 bg-background/60 dark:bg-black/20 p-4">
+                <dt className="text-xs font-medium uppercase tracking-wide text-foreground/60 dark:text-white/60">
+                  Models with results
+                </dt>
+                <dd
+                  data-metric="Platform Models"
+                  className="mt-2 text-2xl font-semibold tracking-tight text-foreground dark:text-white"
+                >
+                  {modelsWithResults}
+                </dd>
+                <dd className="mt-1 text-[11px] leading-4 text-foreground/60 dark:text-white/60">
+                  {overview.models.healthy} healthy ·{" "}
+                  {overview.models.warning} warning ·{" "}
+                  {overview.models.critical} critical ·{" "}
+                  {overview.models.missing} not run
+                </dd>
+              </div>
+
+              <div className="rounded-xl border border-border dark:border-white/10 bg-background/60 dark:bg-black/20 p-4">
+                <dt className="text-xs font-medium uppercase tracking-wide text-foreground/60 dark:text-white/60">
+                  Active signals
+                </dt>
+                <dd
+                  data-metric="Platform Active Signals"
+                  className="mt-2 text-2xl font-semibold tracking-tight text-foreground dark:text-white"
+                >
+                  {overview.signals.active}
+                </dd>
+                <dd className="mt-1 text-[11px] leading-4 text-foreground/60 dark:text-white/60">
+                  {overview.signals.warning} warning ·{" "}
+                  {overview.signals.critical} critical
+                </dd>
+              </div>
+
+              <div className="rounded-xl border border-border dark:border-white/10 bg-background/60 dark:bg-black/20 p-4">
+                <dt className="text-xs font-medium uppercase tracking-wide text-foreground/60 dark:text-white/60">
+                  Monitoring alerts
+                </dt>
+                <dd
+                  data-metric="Platform Monitoring Alerts"
+                  className="mt-2 text-2xl font-semibold tracking-tight text-foreground dark:text-white"
+                >
+                  {overview.notifications.total}
+                </dd>
+                <dd className="mt-1 text-[11px] leading-4 text-foreground/60 dark:text-white/60">
+                  {overview.notifications.unread} unread
+                </dd>
+              </div>
+            </dl>
+
+            <div className="rounded-xl border border-border dark:border-white/10 bg-background/60 dark:bg-black/20 p-4">
+              <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+                <p className="text-xs font-medium uppercase tracking-wide text-foreground/60 dark:text-white/60">
+                  Revenue drift across accounts
+                </p>
+                <p className="text-xs text-foreground/65 dark:text-white/65">
+                  {overview.revenueDrift.healthy} healthy ·{" "}
+                  {overview.revenueDrift.warning} warning ·{" "}
+                  {overview.revenueDrift.critical} critical ·{" "}
+                  {overview.revenueDrift.insufficientData} insufficient data
+                </p>
+              </div>
+            </div>
+
+            <p className="text-xs text-foreground/60 dark:text-white/60">
+              Read-only aggregate. Refreshing this card never creates alerts,
+              starts model runs, or returns account-level records.
+            </p>
+          </>
+        )}
+      </div>
+    </SettingsCard>
+  );
+}
+
 function InfoField({
   label,
   value,
@@ -1023,7 +1274,7 @@ function InfoField({
 }) {
   return (
     <div>
-      <label className="mb-2 block text-xs font-medium uppercase tracking-wide text-foreground/45 dark:text-white/45">
+      <label className="mb-2 block text-xs font-medium uppercase tracking-wide text-foreground/60 dark:text-white/60">
         {label}
       </label>
 
@@ -1052,7 +1303,7 @@ function ToggleRow({
           {title}
         </p>
 
-        <p className="mt-1 text-xs sm:text-sm text-foreground/50 dark:text-white/50">
+        <p className="mt-1 text-xs sm:text-sm text-foreground/60 dark:text-white/60">
           {description}
         </p>
       </div>
@@ -1090,17 +1341,23 @@ function SelectField({
   onChange: (value: string) => void;
   options: { value: string; label: string }[];
 }) {
+  const selectId = useId();
+
   return (
     <div>
-      <label className="mb-1 block text-sm font-medium text-foreground dark:text-white">
+      <label
+        htmlFor={selectId}
+        className="mb-1 block text-sm font-medium text-foreground dark:text-white"
+      >
         {label}
       </label>
 
-      <p className="mb-2 text-xs sm:text-sm text-foreground/50 dark:text-white/50">
+      <p className="mb-2 text-xs sm:text-sm text-foreground/60 dark:text-white/60">
         {description}
       </p>
 
       <select
+        id={selectId}
         value={value}
         onChange={(event) => onChange(event.target.value)}
         className="w-full rounded-xl border border-border dark:border-white/10 bg-muted dark:bg-black/30 px-4 py-3 text-sm text-foreground dark:text-white outline-none transition focus:border-violet-400/60 focus:ring-2 focus:ring-violet-400/20"

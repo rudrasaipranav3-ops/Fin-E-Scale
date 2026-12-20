@@ -10,16 +10,22 @@ import { resetE2EData } from "./support/seed";
 
 const EMAIL = "e2e@fin-e-scale.test";
 const PASSWORD = "E2ePassword!2345";
+const ADMIN_EMAIL = "e2e-admin@fin-e-scale.test";
+const ADMIN_PASSWORD = "E2eAdminPassword!2345";
 
-async function login(page: Page) {
+async function login(
+  page: Page,
+  email = EMAIL,
+  password = PASSWORD
+) {
   await page.goto("/auth");
 
   await expect(
     page.getByRole("heading", { name: "Welcome back" })
   ).toBeVisible();
 
-  await page.locator('input[type="email"]').fill(EMAIL);
-  await page.locator('input[type="password"]').fill(PASSWORD);
+  await page.locator('input[type="email"]').fill(email);
+  await page.locator('input[type="password"]').fill(password);
   await page
     .locator("form")
     .getByRole("button", { name: "Login", exact: true })
@@ -111,5 +117,29 @@ for (const theme of THEMES) {
       await waitForVisualStability(page);
       await expectNoSeriousAccessibilityViolations(page);
     }
+  });
+}
+
+for (const theme of THEMES) {
+  test(`admin platform monitoring settings pass axe — ${theme} theme`, async ({
+    page,
+  }) => {
+    test.setTimeout(60_000);
+    await setThemePreference(page, theme);
+    await login(page, ADMIN_EMAIL, ADMIN_PASSWORD);
+    await page.goto("/settings");
+
+    await expect(
+      page.getByRole("heading", { level: 1, name: "Settings", exact: true })
+    ).toBeVisible();
+    await expect(
+      page.getByRole("heading", { level: 2, name: "Platform Monitoring" })
+    ).toBeVisible({ timeout: 20_000 });
+    await expect(
+      page.locator('[data-metric="Platform Accounts"]')
+    ).toBeVisible({ timeout: 20_000 });
+
+    await waitForVisualStability(page);
+    await expectNoSeriousAccessibilityViolations(page);
   });
 }

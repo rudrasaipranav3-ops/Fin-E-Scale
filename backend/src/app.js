@@ -529,6 +529,8 @@ app.get("/api", (req, res) => {
         user: "GET /api/admin/users/:id",
 
         updateUserRole: "PATCH /api/admin/users/:id/role",
+
+        monitoringOverview: "GET /api/admin/monitoring/overview",
       },
     },
   });
