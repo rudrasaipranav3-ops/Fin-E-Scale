@@ -50,10 +50,20 @@ preference `<select>` controls without accessible names; tokens were raised to
 
 ---
 
-## 12C. Release Verification
+## 12C. Release Verification (2026-12-20)
 
-Pending implementation commit, CI, production deployment verification, and
-manual smoke/uptime dispatches.
+| Check | Result |
+| --- | --- |
+| Commit pushed to `main` | Done — implementation commit `6dc281d` (`feat: add Phase 12 admin platform monitoring aggregate`); this evidence update is a follow-up docs commit |
+| GitHub Actions CI (`frontend`, `backend`, `full-stack-e2e`, `lighthouse`, `ml`) | Success — run `50595659038`, 5/5 jobs green (Frontend typecheck/build/lint/test, Backend integration tests, Full-stack authenticated E2E, Lighthouse performance budgets, ML service tests) |
+| CodeQL status | Success — run `50595659232` |
+| Open CodeQL / Dependabot alerts and open PRs | 0 CodeQL alerts, 0 Dependabot alerts, 0 open PRs |
+| Vercel production release | Frontend `X-Release` and `app-release` meta tag `6dc281daf4455ba0d2336d3c002b0f3516b6ae97`; `/api/health` and `/api/ready` JSON `release` match |
+| Production `/api/health` and `/api/ready` | `/api/health` 200 (`status=OK`, PostgreSQL connected); `/api/ready` 200 (`status=READY`, database + ML true); unauthenticated `GET /api/admin/monitoring/overview` returned `401` with `success: false`, `authenticated: false`, and `"Authentication required."` |
+| Production manual smoke workflow | Success — run `50596569603` on `6dc281d` |
+| Production manual uptime workflow | Success — run `50596571445` on `6dc281d` |
+| Scheduled workflow recheck | Scheduled uptime runs remain sparse; latest observed scheduled success `50588694218` on `b5ebb50` (2026-12-20T05:59:39Z); manual dispatches on `6dc281d` pass |
+| Working tree clean except untouched `recommendation-log.json` | Confirmed before the evidence commit; `recommendation-log.json` remains untracked and untouched |
 
 ---
 
