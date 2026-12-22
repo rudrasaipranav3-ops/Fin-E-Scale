@@ -53,17 +53,17 @@ Related documents:
 
 | Check | Result |
 | --- | --- |
-| Commit pushed to `main` | Pending |
-| GitHub Actions CI (`frontend`, `backend`, `full-stack-e2e`, `lighthouse`, `ml`) | Pending |
-| CodeQL status | Pending |
-| Open CodeQL / Dependabot alerts and open PRs | Pending |
-| Vercel production release | Pending |
-| Production `/api/health` and `/api/ready` | Pending |
-| Production unauthenticated notification protection | Pending |
-| Production manual smoke workflow | Pending |
-| Production manual uptime workflow | Pending |
-| Scheduled workflow recheck | Pending |
-| Working tree clean except untouched `recommendation-log.json` | Pending |
+| Commit pushed to `main` | Done — implementation commit `e2daedef2a13846748a62aa35e75b4174a5359eb` (`feat: add Phase 15 notification priority/date filters and preference enforcement`), which is the verified production release; this evidence update is a follow-up docs commit |
+| GitHub Actions CI (`frontend`, `backend`, `full-stack-e2e`, `lighthouse`, `ml`) | Success on `e2daede` — run `50984751550`, 5/5 jobs green (Frontend typecheck/build/lint/test, Backend integration tests, Full-stack authenticated E2E, Lighthouse performance budgets, ML service tests) |
+| CodeQL status | Success — run `50984751552` on `e2daede` |
+| Open CodeQL / Dependabot alerts and open PRs | 0 open CodeQL alerts, 0 open Dependabot alerts; 2 open Dependabot major PRs deferred (#17 `motion` 12 -> 15 and #18 `typescript` 5.9 -> 7.1); prior dependency PRs #14, #16, and #19 were reviewed and merged on `main` before Phase 15 |
+| Vercel production release | Frontend `X-Release` and `app-release` meta tag `e2daedef2a13846748a62aa35e75b4174a5359eb`; `/api/health` and `/api/ready` JSON `release` match |
+| Production `/api/health` and `/api/ready` | `/api/health` 200 (`status=OK`, PostgreSQL connected, production); `/api/ready` 200 (`status=READY`, database + ML service true) |
+| Production unauthenticated notification protection | `GET /api/notifications`, `?priority=high`, `?from=2026-12-01&to=2026-12-31`, `?priority=urgent`, `?from=2026-02-30`, `?from=2026-12-31&to=2026-12-01`, and `DELETE /api/notifications/read` all returned `401` with `success: false`, `authenticated: false`, and `"Authentication required."` |
+| Production manual smoke workflow | Success — run `50985647107` on `e2daede` |
+| Production manual uptime workflow | Success — run `50985650712` on `e2daede` |
+| Scheduled workflow recheck | Latest observed scheduled uptime success `50958023005` (2026-12-22T02:53:03Z) and scheduled smoke success `50820677575` (2026-12-21T14:19:37Z) on prior release `6255203`; manual dispatches on `e2daede` pass |
+| Working tree clean except untouched `recommendation-log.json` | Confirmed before the evidence commit; `recommendation-log.json` remains untracked and untouched |
 
 ---
 
