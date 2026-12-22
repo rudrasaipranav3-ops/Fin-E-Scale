@@ -2,8 +2,20 @@ import prisma from "../lib/prisma.js";
 
 const NOTIFICATION_TYPES = ["risk", "forecast", "recommendation", "monitoring"];
 const NOTIFICATION_STATUSES = ["all", "unread", "read"];
+const NOTIFICATION_SORTS = ["newest", "oldest"];
 const NOTIFICATION_PAGE_DEFAULT = 20;
 const NOTIFICATION_PAGE_MAX = 100;
+const NOTIFICATION_SEARCH_MAX = 100;
+const NOTIFICATION_CURSOR_PATTERN = /^[A-Za-z0-9_-]{1,100}$/;
+
+export class NotificationQueryError extends Error {
+  constructor(message) {
+    super(message);
+
+    this.name = "NotificationQueryError";
+    this.statusCode = 400;
+  }
+}
 
 /* =========================================================
    NORMALIZATION
@@ -67,6 +79,14 @@ function invalidNotificationTypeMessage() {
 
 function invalidNotificationStatusMessage() {
   return `status must be one of: ${NOTIFICATION_STATUSES.join(", ")}.`;
+}
+
+function invalidNotificationSortMessage() {
+  return `sort must be one of: ${NOTIFICATION_SORTS.join(", ")}.`;
+}
+
+function invalidNotificationCursorMessage() {
+  return "cursor must be a valid notification id.";
 }
 
 export function parseNotificationListQuery(query = {}) {
@@ -141,6 +161,75 @@ export function parseNotificationListQuery(query = {}) {
     status = normalizedStatus;
   }
 
+  let search = null;
+
+  if (query.q !== undefined) {
+    if (typeof query.q !== "string") {
+      return {
+        ok: false,
+        message: "q must be a single search string.",
+      };
+    }
+
+    const normalizedSearch = query.q.trim();
+
+    if (normalizedSearch.length > NOTIFICATION_SEARCH_MAX) {
+      return {
+        ok: false,
+        message: `q must be at most ${NOTIFICATION_SEARCH_MAX} characters.`,
+      };
+    }
+
+    if (normalizedSearch.length > 0) {
+      search = normalizedSearch;
+    }
+  }
+
+  let sort = "newest";
+
+  if (query.sort !== undefined) {
+    if (typeof query.sort !== "string") {
+      return {
+        ok: false,
+        message: invalidNotificationSortMessage(),
+      };
+    }
+
+    const normalizedSort = query.sort.trim().toLowerCase();
+
+    if (!NOTIFICATION_SORTS.includes(normalizedSort)) {
+      return {
+        ok: false,
+        message: invalidNotificationSortMessage(),
+      };
+    }
+
+    sort = normalizedSort;
+  }
+
+  let cursor = null;
+
+  if (query.cursor !== undefined) {
+    if (
+      typeof query.cursor !== "string" ||
+      !NOTIFICATION_CURSOR_PATTERN.test(query.cursor.trim())
+    ) {
+      return {
+        ok: false,
+        message: invalidNotificationCursorMessage(),
+      };
+    }
+
+    cursor = query.cursor.trim();
+  }
+
+  if (cursor !== null && query.offset !== undefined) {
+    return {
+      ok: false,
+      message: "cursor cannot be combined with offset.",
+    };
+  }
+
   return {
     ok: true,
     options: {
@@ -148,6 +237,9 @@ export function parseNotificationListQuery(query = {}) {
       offset,
       type,
       status,
+      search,
+      sort,
+      cursor,
     },
   };
 }
@@ -177,6 +269,15 @@ export async function getNotifications(
     typeof options.status === "string"
       ? options.status.toLowerCase()
       : "all";
+  const search =
+    typeof options.search === "string" && options.search.trim()
+      ? options.search.trim()
+      : null;
+  const sort = options.sort === "oldest" ? "oldest" : "newest";
+  const cursor =
+    typeof options.cursor === "string" && options.cursor.trim()
+      ? options.cursor.trim()
+      : null;
 
   const where = {
     userId,
@@ -195,26 +296,125 @@ export async function getNotifications(
     where.read = true;
   }
 
+  if (search) {
+    where.OR = [
+      {
+        title: {
+          contains: search,
+          mode: "insensitive",
+        },
+      },
+      {
+        message: {
+          contains: search,
+          mode: "insensitive",
+        },
+      },
+      {
+        relatedMetric: {
+          contains: search,
+          mode: "insensitive",
+        },
+      },
+    ];
+  }
+
+  const orderBy =
+    sort === "oldest"
+      ? [
+          {
+            createdAt: "asc",
+          },
+          {
+            id: "asc",
+          },
+        ]
+      : [
+          {
+            createdAt: "desc",
+          },
+          {
+            id: "desc",
+          },
+        ];
+
+  let cursorNotification = null;
+
+  if (cursor) {
+    cursorNotification = await prisma.notification.findFirst({
+      where: {
+        id: cursor,
+        userId,
+      },
+      select: {
+        id: true,
+        createdAt: true,
+      },
+    });
+
+    if (!cursorNotification) {
+      throw new NotificationQueryError(
+        "cursor is not valid for this notification list."
+      );
+    }
+  }
+
+  const pageWhere = cursorNotification
+    ? {
+        AND: [
+          where,
+          {
+            OR:
+              sort === "oldest"
+                ? [
+                    {
+                      createdAt: {
+                        gt: cursorNotification.createdAt,
+                      },
+                    },
+                    {
+                      createdAt: cursorNotification.createdAt,
+                      id: {
+                        gt: cursorNotification.id,
+                      },
+                    },
+                  ]
+                : [
+                    {
+                      createdAt: {
+                        lt: cursorNotification.createdAt,
+                      },
+                    },
+                    {
+                      createdAt: cursorNotification.createdAt,
+                      id: {
+                        lt: cursorNotification.id,
+                      },
+                    },
+                  ],
+          },
+        ],
+      }
+    : where;
+
   const [
-    notifications,
+    fetchedNotifications,
     filteredTotal,
     unreadCount,
     readCount,
   ] = await Promise.all([
     prisma.notification.findMany({
-      where,
+      where: pageWhere,
+      orderBy,
 
-      orderBy: [
-        {
-          createdAt: "desc",
-        },
-        {
-          id: "desc",
-        },
-      ],
-
-      take: limit,
-      skip: offset,
+      ...(cursorNotification
+        ? {
+            take: limit + 1,
+          }
+        : {
+            take: limit,
+            skip: offset,
+          }),
     }),
 
     prisma.notification.count({
@@ -236,6 +436,17 @@ export async function getNotifications(
     }),
   ]);
 
+  const hasMore = cursorNotification
+    ? fetchedNotifications.length > limit
+    : offset + fetchedNotifications.length < filteredTotal;
+  const notifications = cursorNotification
+    ? fetchedNotifications.slice(0, limit)
+    : fetchedNotifications;
+  const nextCursor =
+    hasMore && notifications.length > 0
+      ? notifications[notifications.length - 1].id
+      : null;
+
   return {
     notifications:
       notifications.map(
@@ -253,9 +464,10 @@ export async function getNotifications(
     pagination: {
       total: filteredTotal,
       limit,
-      offset,
-      hasMore:
-        offset + notifications.length < filteredTotal,
+      offset: cursorNotification ? null : offset,
+      hasMore,
+      mode: cursorNotification ? "cursor" : "offset",
+      nextCursor,
     },
   };
 }

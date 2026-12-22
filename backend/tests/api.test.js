@@ -734,6 +734,281 @@ describe("authenticated API flows", () => {
     }
   });
 
+  it("searches, sorts, and cursor-paginates notifications", async () => {
+    assert.ok(sessionCookie, "login must run first");
+
+    const prefix = `notification-query-${Date.now()}`;
+    const messageToken = `message-token-${Date.now()}`;
+    const metricToken = `metric-token-${Date.now()}`;
+    const createdIds = [];
+    let foreignNotificationId = null;
+
+    const queryNotifications = (params) =>
+      request(app)
+        .get(`/api/notifications?${new URLSearchParams(params).toString()}`)
+        .set("Cookie", sessionCookie);
+
+    try {
+      const fixtures = [
+        {
+          type: "forecast",
+          read: false,
+          title: `${prefix}-item-1`,
+          message: `${prefix} first body`,
+          relatedMetric: "forecastHorizon",
+          day: 1,
+        },
+        {
+          type: "forecast",
+          read: true,
+          title: `${prefix}-item-2`,
+          message: `${prefix} ${messageToken}`,
+          relatedMetric: "forecastHorizon",
+          day: 2,
+        },
+        {
+          type: "risk",
+          read: false,
+          title: `${prefix}-item-3`,
+          message: "risk body",
+          relatedMetric: metricToken,
+          day: 3,
+        },
+        {
+          type: "risk",
+          read: true,
+          title: `${prefix}-item-4`,
+          message: "risk read body",
+          relatedMetric: "churnRate",
+          day: 4,
+        },
+        {
+          type: "recommendation",
+          read: false,
+          title: `${prefix}-item-5`,
+          message: "recommendation body",
+          relatedMetric: null,
+          day: 5,
+        },
+      ];
+
+      for (const fixture of fixtures) {
+        const row = await prisma.notification.create({
+          data: {
+            userId: E2E_USER.id,
+            type: fixture.type,
+            priority: "medium",
+            title: fixture.title,
+            message: fixture.message,
+            read: fixture.read,
+            relatedMetric: fixture.relatedMetric,
+            createdAt: new Date(Date.UTC(2097, 0, fixture.day)),
+          },
+        });
+        createdIds.push(row.id);
+      }
+
+      const foreign = await prisma.notification.create({
+        data: {
+          userId: E2E_ADMIN.id,
+          type: "forecast",
+          priority: "low",
+          title: `${prefix}-foreign`,
+          message: "Foreign notification for cursor isolation",
+          read: false,
+          createdAt: new Date(Date.UTC(2097, 0, 6)),
+        },
+      });
+      foreignNotificationId = foreign.id;
+
+      const allBySearch = await queryNotifications({
+        q: prefix.toUpperCase(),
+        limit: "100",
+      }).expect(200);
+
+      assert.equal(allBySearch.body.success, true);
+      assert.equal(allBySearch.body.data.pagination.total, 5);
+      assert.equal(allBySearch.body.data.notifications.length, 5);
+      assert.deepEqual(
+        allBySearch.body.data.notifications.map((item) => item.title),
+        [5, 4, 3, 2, 1].map((index) => `${prefix}-item-${index}`)
+      );
+      assert.equal(allBySearch.body.data.pagination.mode, "offset");
+      assert.equal(allBySearch.body.data.pagination.offset, 0);
+      assert.equal(allBySearch.body.data.pagination.hasMore, false);
+      assert.equal(allBySearch.body.data.pagination.nextCursor, null);
+
+      const messageSearch = await queryNotifications({
+        q: messageToken,
+      }).expect(200);
+      assert.equal(messageSearch.body.data.pagination.total, 1);
+      assert.equal(
+        messageSearch.body.data.notifications[0].title,
+        `${prefix}-item-2`
+      );
+
+      const metricSearch = await queryNotifications({
+        q: metricToken,
+      }).expect(200);
+      assert.equal(metricSearch.body.data.pagination.total, 1);
+      assert.equal(
+        metricSearch.body.data.notifications[0].title,
+        `${prefix}-item-3`
+      );
+
+      const oldest = await queryNotifications({
+        q: prefix,
+        sort: "oldest",
+        limit: "100",
+      }).expect(200);
+      assert.deepEqual(
+        oldest.body.data.notifications.map((item) => item.title),
+        [1, 2, 3, 4, 5].map((index) => `${prefix}-item-${index}`)
+      );
+
+      const filtered = await queryNotifications({
+        q: prefix,
+        type: "risk",
+        status: "unread",
+        limit: "100",
+      }).expect(200);
+      assert.equal(filtered.body.data.pagination.total, 1);
+      assert.equal(
+        filtered.body.data.notifications[0].title,
+        `${prefix}-item-3`
+      );
+
+      const newestPageOne = await queryNotifications({
+        q: prefix,
+        limit: "2",
+      }).expect(200);
+      assert.deepEqual(
+        newestPageOne.body.data.notifications.map((item) => item.title),
+        [`${prefix}-item-5`, `${prefix}-item-4`]
+      );
+      assert.equal(newestPageOne.body.data.pagination.total, 5);
+      assert.equal(newestPageOne.body.data.pagination.limit, 2);
+      assert.equal(newestPageOne.body.data.pagination.offset, 0);
+      assert.equal(newestPageOne.body.data.pagination.mode, "offset");
+      assert.equal(newestPageOne.body.data.pagination.hasMore, true);
+      const newestCursorOne = newestPageOne.body.data.pagination.nextCursor;
+      assert.equal(
+        newestCursorOne,
+        newestPageOne.body.data.notifications[1].id
+      );
+
+      const newestPageTwo = await queryNotifications({
+        q: prefix,
+        limit: "2",
+        cursor: newestCursorOne,
+      }).expect(200);
+      assert.deepEqual(
+        newestPageTwo.body.data.notifications.map((item) => item.title),
+        [`${prefix}-item-3`, `${prefix}-item-2`]
+      );
+      assert.equal(newestPageTwo.body.data.pagination.total, 5);
+      assert.equal(newestPageTwo.body.data.pagination.offset, null);
+      assert.equal(newestPageTwo.body.data.pagination.mode, "cursor");
+      assert.equal(newestPageTwo.body.data.pagination.hasMore, true);
+      const newestCursorTwo = newestPageTwo.body.data.pagination.nextCursor;
+      assert.equal(
+        newestCursorTwo,
+        newestPageTwo.body.data.notifications[1].id
+      );
+
+      const newestPageThree = await queryNotifications({
+        q: prefix,
+        limit: "2",
+        cursor: newestCursorTwo,
+      }).expect(200);
+      assert.deepEqual(
+        newestPageThree.body.data.notifications.map((item) => item.title),
+        [`${prefix}-item-1`]
+      );
+      assert.equal(newestPageThree.body.data.pagination.total, 5);
+      assert.equal(newestPageThree.body.data.pagination.offset, null);
+      assert.equal(newestPageThree.body.data.pagination.mode, "cursor");
+      assert.equal(newestPageThree.body.data.pagination.hasMore, false);
+      assert.equal(newestPageThree.body.data.pagination.nextCursor, null);
+
+      const oldestPageOne = await queryNotifications({
+        q: prefix,
+        sort: "oldest",
+        limit: "2",
+      }).expect(200);
+      assert.deepEqual(
+        oldestPageOne.body.data.notifications.map((item) => item.title),
+        [`${prefix}-item-1`, `${prefix}-item-2`]
+      );
+
+      const oldestPageTwo = await queryNotifications({
+        q: prefix,
+        sort: "oldest",
+        limit: "2",
+        cursor: oldestPageOne.body.data.pagination.nextCursor,
+      }).expect(200);
+      assert.deepEqual(
+        oldestPageTwo.body.data.notifications.map((item) => item.title),
+        [`${prefix}-item-3`, `${prefix}-item-4`]
+      );
+
+      const oldestPageThree = await queryNotifications({
+        q: prefix,
+        sort: "oldest",
+        limit: "2",
+        cursor: oldestPageTwo.body.data.pagination.nextCursor,
+      }).expect(200);
+      assert.deepEqual(
+        oldestPageThree.body.data.notifications.map((item) => item.title),
+        [`${prefix}-item-5`]
+      );
+      assert.equal(oldestPageThree.body.data.pagination.hasMore, false);
+      assert.equal(oldestPageThree.body.data.pagination.nextCursor, null);
+
+      const invalidQueries = [
+        ["q=a&q=b", /q must be a single search string/i],
+        [`q=${"a".repeat(101)}`, /q must be at most 100 characters/i],
+        ["sort=priority", /sort must be one of: newest, oldest/i],
+        ["sort=newest&sort=oldest", /sort must be one of: newest, oldest/i],
+        ["cursor=", /cursor must be a valid notification id/i],
+        ["cursor=bad%20id", /cursor must be a valid notification id/i],
+        [`cursor=${"a".repeat(101)}`, /cursor must be a valid notification id/i],
+        [
+          "cursor=missing-cursor-id",
+          /cursor is not valid for this notification list/i,
+        ],
+        [
+          `cursor=${createdIds[4]}&offset=0`,
+          /cursor cannot be combined with offset/i,
+        ],
+        [
+          `cursor=${foreignNotificationId}`,
+          /cursor is not valid for this notification list/i,
+        ],
+      ];
+
+      for (const [query, pattern] of invalidQueries) {
+        const invalid = await request(app)
+          .get(`/api/notifications?${query}`)
+          .set("Cookie", sessionCookie)
+          .expect(400);
+
+        assert.equal(invalid.body.success, false);
+        assert.match(invalid.body.message, pattern);
+      }
+    } finally {
+      const ids = foreignNotificationId
+        ? [...createdIds, foreignNotificationId]
+        : createdIds;
+
+      if (ids.length > 0) {
+        await prisma.notification.deleteMany({
+          where: { id: { in: ids } },
+        });
+      }
+    }
+  });
+
   it("loads and persists user settings", async () => {
     assert.ok(sessionCookie, "login must run first");
 

@@ -74,6 +74,12 @@ for (const theme of THEMES) {
     await expect(
       notifications.getByText("Forecast ready for review", { exact: true })
     ).toBeVisible();
+    await expect(
+      notifications.getByRole("searchbox", { name: "Search notifications" })
+    ).toBeVisible();
+    await expect(
+      notifications.getByRole("combobox", { name: "Sort notifications" })
+    ).toBeVisible();
     await waitForVisualStability(page);
     await expectNoSeriousAccessibilityViolations(page);
 

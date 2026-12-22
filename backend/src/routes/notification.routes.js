@@ -2,6 +2,7 @@ import express from "express";
 
 import {
   getNotifications,
+  NotificationQueryError,
   parseNotificationListQuery,
   createNotification,
   markNotificationAsRead,
@@ -54,6 +55,13 @@ router.get(
         data: result,
       });
     } catch (error) {
+      if (error instanceof NotificationQueryError) {
+        return res.status(400).json({
+          success: false,
+          message: error.message,
+        });
+      }
+
       next(error);
     }
   }

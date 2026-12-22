@@ -283,6 +283,8 @@ type NotificationFilter =
   | "recommendation"
   | "monitoring";
 
+type NotificationSort = "newest" | "oldest";
+
 const NOTIFICATION_FILTERS: Array<{
   value: NotificationFilter;
   label: string;
@@ -293,6 +295,14 @@ const NOTIFICATION_FILTERS: Array<{
   { value: "forecast", label: "Forecast" },
   { value: "recommendation", label: "Recommendations" },
   { value: "monitoring", label: "Monitoring" },
+];
+
+const NOTIFICATION_SORTS: Array<{
+  value: NotificationSort;
+  label: string;
+}> = [
+  { value: "newest", label: "Newest first" },
+  { value: "oldest", label: "Oldest first" },
 ];
 
 const NOTIFICATION_PAGE_SIZE = 20;
@@ -310,8 +320,10 @@ type NotificationsResponse = {
     pagination?: {
       total?: number;
       limit?: number;
-      offset?: number;
+      offset?: number | null;
       hasMore?: boolean;
+      mode?: "offset" | "cursor";
+      nextCursor?: string | null;
     };
   };
   message?: string;
@@ -461,6 +473,10 @@ export default function DashboardPage() {
 
   const [notifications, setNotifications] = useState<Notification[]>([]);
   const [notificationFilter, setNotificationFilter] = useState<NotificationFilter>("all");
+  const [notificationSort, setNotificationSort] = useState<NotificationSort>("newest");
+  const [notificationSearchInput, setNotificationSearchInput] = useState("");
+  const [notificationSearch, setNotificationSearch] = useState("");
+  const [notificationNextCursor, setNotificationNextCursor] = useState<string | null>(null);
   const [notificationListTotal, setNotificationListTotal] = useState(0);
   const [notificationHasMore, setNotificationHasMore] = useState(false);
   const [unreadNotificationCount, setUnreadNotificationCount] = useState(0);
@@ -472,6 +488,7 @@ export default function DashboardPage() {
   const [notificationError, setNotificationError] = useState("");
   const notificationsPanelRef = useRef<HTMLDivElement>(null);
   const notificationRequestIdRef = useRef(0);
+  const notificationSearchTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   /*
    * Keep the address bar in sync with the visible section so
@@ -553,11 +570,17 @@ export default function DashboardPage() {
   const fetchNotifications = useCallback(
     async ({
       filter,
+      search,
+      sort,
+      cursor,
       offset,
       append,
       clear = false,
     }: {
       filter: NotificationFilter;
+      search: string;
+      sort: NotificationSort;
+      cursor: string | null;
       offset: number;
       append: boolean;
       clear?: boolean;
@@ -565,13 +588,26 @@ export default function DashboardPage() {
       const requestId = ++notificationRequestIdRef.current;
       const params = new URLSearchParams({
         limit: String(NOTIFICATION_PAGE_SIZE),
-        offset: String(offset),
       });
+
+      if (cursor) {
+        params.set("cursor", cursor);
+      } else {
+        params.set("offset", String(offset));
+      }
 
       if (filter === "unread") {
         params.set("status", "unread");
       } else if (filter !== "all") {
         params.set("type", filter);
+      }
+
+      if (search) {
+        params.set("q", search);
+      }
+
+      if (sort !== "newest") {
+        params.set("sort", sort);
       }
 
       try {
@@ -581,6 +617,7 @@ export default function DashboardPage() {
           setLoadingMoreNotifications(true);
         } else {
           setLoadingNotifications(true);
+          setNotificationNextCursor(null);
 
           if (clear) {
             setNotifications([]);
@@ -616,6 +653,16 @@ export default function DashboardPage() {
           : [];
         const counts = result?.data?.counts;
         const pagination = result?.data?.pagination;
+        const hasMore =
+          typeof pagination?.hasMore === "boolean"
+            ? pagination.hasMore
+            : false;
+        const nextCursor =
+          typeof pagination?.nextCursor === "string"
+            ? pagination.nextCursor
+            : hasMore && items.length > 0
+              ? items[items.length - 1].id
+              : null;
         const unreadCount =
           typeof result?.data?.unreadCount === "number"
             ? result.data.unreadCount
@@ -647,11 +694,8 @@ export default function DashboardPage() {
               ? currentTotal + items.length
               : items.length
         );
-        setNotificationHasMore(
-          typeof pagination?.hasMore === "boolean"
-            ? pagination.hasMore
-            : false
-        );
+        setNotificationHasMore(hasMore);
+        setNotificationNextCursor(nextCursor);
       } catch (error) {
         if (requestId !== notificationRequestIdRef.current) {
           return;
@@ -676,10 +720,18 @@ export default function DashboardPage() {
   const refreshNotifications = useCallback(() => {
     void fetchNotifications({
       filter: notificationFilter,
+      search: notificationSearch,
+      sort: notificationSort,
+      cursor: null,
       offset: 0,
       append: false,
     });
-  }, [fetchNotifications, notificationFilter]);
+  }, [
+    fetchNotifications,
+    notificationFilter,
+    notificationSearch,
+    notificationSort,
+  ]);
 
   const loadMoreNotifications = useCallback(() => {
     if (
@@ -692,6 +744,9 @@ export default function DashboardPage() {
 
     void fetchNotifications({
       filter: notificationFilter,
+      search: notificationSearch,
+      sort: notificationSort,
+      cursor: notificationNextCursor,
       offset: notifications.length,
       append: true,
     });
@@ -700,6 +755,9 @@ export default function DashboardPage() {
     loadingMoreNotifications,
     loadingNotifications,
     notificationFilter,
+    notificationNextCursor,
+    notificationSearch,
+    notificationSort,
     notificationHasMore,
     notifications.length,
   ]);
@@ -710,6 +768,52 @@ export default function DashboardPage() {
     },
     []
   );
+
+  const handleNotificationSortChange = useCallback(
+    (sort: NotificationSort) => {
+      setNotificationSort(sort);
+    },
+    []
+  );
+
+  const handleNotificationSearchChange = useCallback((value: string) => {
+    setNotificationSearchInput(value);
+
+    if (notificationSearchTimerRef.current) {
+      clearTimeout(notificationSearchTimerRef.current);
+      notificationSearchTimerRef.current = null;
+    }
+
+    const normalized = value.trim();
+
+    if (!normalized) {
+      setNotificationSearch("");
+      return;
+    }
+
+    notificationSearchTimerRef.current = setTimeout(() => {
+      notificationSearchTimerRef.current = null;
+      setNotificationSearch(normalized);
+    }, 300);
+  }, []);
+
+  const handleNotificationSearchClear = useCallback(() => {
+    if (notificationSearchTimerRef.current) {
+      clearTimeout(notificationSearchTimerRef.current);
+      notificationSearchTimerRef.current = null;
+    }
+
+    setNotificationSearchInput("");
+    setNotificationSearch("");
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (notificationSearchTimerRef.current) {
+        clearTimeout(notificationSearchTimerRef.current);
+      }
+    };
+  }, []);
 
   const markNotificationRead = useCallback(async (id: string) => {
     try {
@@ -786,6 +890,7 @@ export default function DashboardPage() {
         setNotifications([]);
         setNotificationListTotal(0);
         setNotificationHasMore(false);
+        setNotificationNextCursor(null);
       } else {
         setNotifications((current) =>
           current.map((item) => ({ ...item, read: true }))
@@ -823,7 +928,13 @@ export default function DashboardPage() {
       assertSuccessfulResponse(response, result?.message, "notification");
 
       const deleted = notifications.find((item) => item.id === id);
-      setNotifications((current) => current.filter((item) => item.id !== id));
+      const remaining = notifications.filter((item) => item.id !== id);
+      setNotifications(remaining);
+      if (notificationNextCursor === id) {
+        setNotificationNextCursor(
+          remaining.length > 0 ? remaining[remaining.length - 1].id : null
+        );
+      }
       setNotificationListTotal((total) => Math.max(0, total - 1));
       if (deleted && !deleted.read) {
         setUnreadNotificationCount((count) => Math.max(0, count - 1));
@@ -835,7 +946,7 @@ export default function DashboardPage() {
     } finally {
       setNotificationActionId(null);
     }
-  }, [handleSessionExpired, notifications]);
+  }, [handleSessionExpired, notificationNextCursor, notifications]);
 
   const clearReadNotifications = useCallback(async () => {
     if (readNotificationCount === 0) return;
@@ -862,6 +973,9 @@ export default function DashboardPage() {
 
       await fetchNotifications({
         filter: notificationFilter,
+        search: notificationSearch,
+        sort: notificationSort,
+        cursor: null,
         offset: 0,
         append: false,
       });
@@ -879,20 +993,31 @@ export default function DashboardPage() {
     fetchNotifications,
     handleSessionExpired,
     notificationFilter,
+    notificationSearch,
+    notificationSort,
     readNotificationCount,
   ]);
 
   useEffect(() => {
     if (user) {
-      // eslint-disable-next-line react-hooks/set-state-in-effect -- Fetch on mount or filter change: the loader owns its loading state.
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- Fetch on mount/filter/search/sort change: the loader owns its loading state.
       void fetchNotifications({
         filter: notificationFilter,
+        search: notificationSearch,
+        sort: notificationSort,
+        cursor: null,
         offset: 0,
         append: false,
         clear: true,
       });
     }
-  }, [user, notificationFilter, fetchNotifications]);
+  }, [
+    user,
+    notificationFilter,
+    notificationSearch,
+    notificationSort,
+    fetchNotifications,
+  ]);
 
   useEffect(() => {
     if (!notificationsOpen) return;
@@ -1318,6 +1443,9 @@ export default function DashboardPage() {
                   unreadCount={unreadNotificationCount}
                   readCount={readNotificationCount}
                   filter={notificationFilter}
+                  search={notificationSearch}
+                  searchInput={notificationSearchInput}
+                  sort={notificationSort}
                   listTotal={notificationListTotal}
                   hasMore={notificationHasMore}
                   loading={loadingNotifications}
@@ -1326,6 +1454,9 @@ export default function DashboardPage() {
                   actionId={notificationActionId}
                   onRefresh={refreshNotifications}
                   onFilterChange={handleNotificationFilterChange}
+                  onSearchChange={handleNotificationSearchChange}
+                  onSearchClear={handleNotificationSearchClear}
+                  onSortChange={handleNotificationSortChange}
                   onLoadMore={loadMoreNotifications}
                   onClearRead={() => void clearReadNotifications()}
                   onMarkRead={(id) => void markNotificationRead(id)}
@@ -2576,6 +2707,9 @@ function NotificationDropdown({
   unreadCount,
   readCount,
   filter,
+  search,
+  searchInput,
+  sort,
   listTotal,
   hasMore,
   loading,
@@ -2584,6 +2718,9 @@ function NotificationDropdown({
   actionId,
   onRefresh,
   onFilterChange,
+  onSearchChange,
+  onSearchClear,
+  onSortChange,
   onLoadMore,
   onClearRead,
   onMarkRead,
@@ -2594,6 +2731,9 @@ function NotificationDropdown({
   unreadCount: number;
   readCount: number;
   filter: NotificationFilter;
+  search: string;
+  searchInput: string;
+  sort: NotificationSort;
   listTotal: number;
   hasMore: boolean;
   loading: boolean;
@@ -2602,19 +2742,25 @@ function NotificationDropdown({
   actionId: string | null;
   onRefresh: () => void;
   onFilterChange: (filter: NotificationFilter) => void;
+  onSearchChange: (value: string) => void;
+  onSearchClear: () => void;
+  onSortChange: (sort: NotificationSort) => void;
   onLoadMore: () => void;
   onClearRead: () => void;
   onMarkRead: (id: string) => void;
   onMarkAllRead: () => void;
   onDelete: (id: string) => void;
 }) {
+  const searchInputId = useId();
+  const sortSelectId = useId();
+  const hasSearch = search.trim().length > 0;
   const notificationCountLabel =
     listTotal === 1 ? "1 notification" : `${listTotal} notifications`;
   const activeFilterLabel =
     NOTIFICATION_FILTERS.find((option) => option.value === filter)?.label ??
     "All";
   const filteredSummary =
-    filter === "all"
+    filter === "all" && !hasSearch
       ? notificationCountLabel
       : `${listTotal} matching`;
 
@@ -2640,9 +2786,11 @@ function NotificationDropdown({
                 ? `${unreadCount} unread · ${filteredSummary}`
                 : listTotal > 0
                   ? `All caught up · ${filteredSummary}`
-                  : filter === "all"
-                    ? "Forecast, model health, and recommendation alerts appear here"
-                    : "No notifications match this filter"}
+                  : hasSearch
+                    ? "No notifications match your search"
+                    : filter === "all"
+                      ? "Forecast, model health, and recommendation alerts appear here"
+                      : "No notifications match this filter"}
             </p>
           </div>
 
@@ -2671,7 +2819,7 @@ function NotificationDropdown({
         </div>
       </div>
 
-      <div className="shrink-0 border-b border-border dark:border-white/10 px-3 py-2.5">
+      <div className="shrink-0 space-y-2 border-b border-border dark:border-white/10 px-3 py-2.5">
         <div
           role="group"
           aria-label="Filter notifications"
@@ -2696,6 +2844,61 @@ function NotificationDropdown({
               </button>
             );
           })}
+        </div>
+
+        <div className="flex items-center gap-2">
+          <div className="relative min-w-0 flex-1">
+            <label htmlFor={searchInputId} className="sr-only">
+              Search notifications
+            </label>
+            <Search
+              className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground"
+              aria-hidden="true"
+            />
+            <input
+              id={searchInputId}
+              type="search"
+              value={searchInput}
+              onChange={(event) => onSearchChange(event.target.value)}
+              placeholder="Search notifications"
+              autoComplete="off"
+              className="w-full rounded-lg border border-border dark:border-white/10 bg-muted/60 dark:bg-white/[0.03] py-1.5 pl-8 pr-8 text-xs text-foreground placeholder:text-muted-foreground outline-none transition focus:border-violet-500/40 focus:ring-2 focus:ring-violet-500/20 [&::-webkit-search-cancel-button]:hidden"
+            />
+            {searchInput && (
+              <button
+                type="button"
+                onClick={onSearchClear}
+                className="absolute right-1.5 top-1/2 -translate-y-1/2 rounded-md p-1 text-muted-foreground transition hover:bg-muted dark:hover:bg-white/10 hover:text-foreground"
+                title="Clear search"
+                aria-label="Clear notification search"
+              >
+                <X className="h-3.5 w-3.5" aria-hidden="true" />
+              </button>
+            )}
+          </div>
+          <div className="shrink-0">
+            <label htmlFor={sortSelectId} className="sr-only">
+              Sort notifications
+            </label>
+            <select
+              id={sortSelectId}
+              value={sort}
+              onChange={(event) =>
+                onSortChange(event.target.value as NotificationSort)
+              }
+              className="rounded-lg border border-border dark:border-white/10 bg-muted/60 dark:bg-white/[0.03] px-2 py-1.5 text-[11px] font-medium text-foreground outline-none transition focus:border-violet-500/40 focus:ring-2 focus:ring-violet-500/20"
+            >
+              {NOTIFICATION_SORTS.map((option) => (
+                <option
+                  key={option.value}
+                  value={option.value}
+                  className="bg-card text-foreground dark:text-white"
+                >
+                  {option.label}
+                </option>
+              ))}
+            </select>
+          </div>
         </div>
       </div>
 
@@ -2740,7 +2943,30 @@ function NotificationDropdown({
             ))}
           </div>
         ) : notifications.length === 0 ? (
-          filter === "all" ? (
+          hasSearch ? (
+            <div className="flex min-h-[260px] flex-col items-center justify-center px-6 py-10 text-center">
+              <div className="flex h-14 w-14 items-center justify-center rounded-2xl border border-violet-500/10 bg-violet-500/[0.06]">
+                <Search
+                  className="h-6 w-6 text-violet-600/70 dark:text-violet-400/70"
+                  aria-hidden="true"
+                />
+              </div>
+              <p className="mt-4 text-sm font-semibold text-foreground">
+                No notifications found
+              </p>
+              <p className="mt-1.5 max-w-[260px] break-words text-xs leading-5 text-muted-foreground">
+                {`No notifications match "${search}". Try a different search or clear it.`}
+              </p>
+              <button
+                type="button"
+                onClick={onSearchClear}
+                disabled={loading}
+                className="mt-4 inline-flex items-center gap-1.5 rounded-lg border border-border dark:border-white/10 bg-muted dark:bg-white/[0.03] px-3 py-2 text-[11px] font-medium text-muted-foreground sm:text-xs transition hover:border-violet-500/20 hover:bg-violet-500/[0.06] hover:text-foreground disabled:opacity-50"
+              >
+                Clear search
+              </button>
+            </div>
+          ) : filter === "all" ? (
             <div className="flex min-h-[300px] flex-col items-center justify-center px-6 py-12 text-center">
               <div className="flex h-14 w-14 items-center justify-center rounded-2xl border border-violet-500/10 bg-violet-500/[0.06]">
                 <Bell className="h-6 w-6 text-violet-600/70 dark:text-violet-400/70" />
@@ -2796,6 +3022,7 @@ function NotificationDropdown({
               return (
                 <div
                   key={notification.id}
+                  data-notification-id={notification.id}
                   className={`group relative rounded-xl border p-3 transition ${
                     notification.read
                       ? "border-transparent bg-transparent opacity-80 hover:border-border dark:hover:border-white/5 hover:bg-muted dark:hover:bg-white/[0.035] hover:opacity-100"

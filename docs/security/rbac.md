@@ -47,10 +47,15 @@ All `/api/notifications` routes require `authenticate` and scope every read or
 write to `req.user.id`. The `admin` role does not bypass this scoping.
 
 - `GET /api/notifications` validates `limit` (`1`–`100`), `offset`
-  (`>= 0`), `type` (`risk`, `forecast`, `recommendation`, `monitoring`), and
-  `status` (`all`, `unread`, `read`) before querying and returns safe `400`
-  messages for invalid values. Filters only narrow the caller's own rows; they
+  (`>= 0`), `cursor` (notification id; not combinable with `offset`), `type`
+  (`risk`, `forecast`, `recommendation`, `monitoring`), `status` (`all`,
+  `unread`, `read`), `q` (max `100` characters), and `sort` (`newest`,
+  `oldest`) before querying and returns safe `400` messages for invalid values.
+  Filters, search, and sort only narrow or order the caller's own rows; they
   never broaden access across users.
+- Cursor lookup uses `{ id: cursor, userId }`. An unknown cursor or another
+  user's notification id is rejected with a safe `400` and never reveals or
+  returns foreign rows.
 - `PATCH /api/notifications/:id/read` and `DELETE /api/notifications/:id`
   verify ownership with `{ id, userId }` and return `404` for missing or foreign
   notifications.
@@ -60,7 +65,8 @@ write to `req.user.id`. The `admin` role does not bypass this scoping.
   users' notifications are unchanged.
 - `GET /api/notifications` returns `unreadCount`, global `counts`
   (`total`/`unread`/`read`), and filtered `pagination` (`total`/`limit`/
-  `offset`/`hasMore`); counts are derived from the caller's rows only.
+  `offset`/`hasMore`/`mode`/`nextCursor`); counts are derived from the caller's
+  rows only.
 
 Details are documented in
 [`../operations/notifications.md`](../operations/notifications.md).
@@ -196,10 +202,11 @@ Behavior and safety properties:
   metrics and refresh with no account detail, and that standard users do not
   see admin controls.
 - `frontend/e2e-fullstack/notifications.spec.ts` verifies notification-center
-  filtering, pagination, mark-read, and bulk clear-read flows against the
-  seeded standard account; `backend/tests/api.test.js` also verifies that
-  clearing read notifications leaves unread rows and another user's
-  notification untouched.
+  filtering, search, sorting, cursor pagination, mark-read, and bulk clear-read
+  flows against the seeded standard account; `backend/tests/api.test.js` also
+  verifies that clearing read notifications leaves unread rows and another
+  user's notification untouched, and that search/sort/cursor results are scoped
+  to the caller (a foreign cursor id is rejected with `400`).
 - `frontend/e2e-fullstack/accessibility.spec.ts` scans the open notification
   dialog on the standard dashboard and the admin Settings page with the
   Platform Monitoring card in both themes; the Settings page passes label

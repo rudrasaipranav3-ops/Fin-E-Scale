@@ -330,7 +330,11 @@ test("loads older notifications in pages", async ({ page }) => {
 
   const firstPage = createPage(1, 20);
   const secondPage = createPage(21, 5);
-  const requestedOffsets: string[] = [];
+  const requestedPages: Array<{
+    limit: string | null;
+    offset: string | null;
+    cursor: string | null;
+  }> = [];
 
   await page.route("**/api/notifications?*", async (route) => {
     const url = new URL(route.request().url());
@@ -343,11 +347,14 @@ test("loads older notifications in pages", async ({ page }) => {
       return;
     }
 
-    const offset = Number(url.searchParams.get("offset") || "0");
+    const offset = url.searchParams.get("offset");
+    const cursor = url.searchParams.get("cursor");
 
-    requestedOffsets.push(String(offset));
-
-    const items = offset === 0 ? firstPage : secondPage;
+    requestedPages.push({
+      limit: url.searchParams.get("limit"),
+      offset,
+      cursor,
+    });
 
     await route.fulfill({
       status: 200,
@@ -355,19 +362,30 @@ test("loads older notifications in pages", async ({ page }) => {
       body: JSON.stringify({
         success: true,
         data: {
-          notifications: items,
+          notifications: cursor ? secondPage : firstPage,
           unreadCount: 2,
           counts: {
             total: 25,
             unread: 2,
             read: 23,
           },
-          pagination: {
-            total: 25,
-            limit: 20,
-            offset,
-            hasMore: offset === 0,
-          },
+          pagination: cursor
+            ? {
+                total: 25,
+                limit: 20,
+                offset: null,
+                hasMore: false,
+                mode: "cursor",
+                nextCursor: null,
+              }
+            : {
+                total: 25,
+                limit: 20,
+                offset: 0,
+                hasMore: true,
+                mode: "offset",
+                nextCursor: "paged-notification-20",
+              },
         },
       }),
     });
@@ -395,7 +413,7 @@ test("loads older notifications in pages", async ({ page }) => {
 
   const loadMoreResponse = waitForNotificationList(
     page,
-    (params) => params.get("offset") === "20"
+    (params) => params.get("cursor") === "paged-notification-20"
   );
 
   await dialog
@@ -412,5 +430,129 @@ test("loads older notifications in pages", async ({ page }) => {
   await expect(
     dialog.getByRole("button", { name: "Load more", exact: true })
   ).toBeHidden();
-  expect(requestedOffsets).toEqual(["0", "20"]);
+  expect(requestedPages).toEqual([
+    {
+      limit: "20",
+      offset: "0",
+      cursor: null,
+    },
+    {
+      limit: "20",
+      offset: null,
+      cursor: "paged-notification-20",
+    },
+  ]);
+});
+
+test("searches, sorts, and clears notification search", async ({ page }) => {
+  await login(page);
+
+  const bell = page.getByRole("button", { name: /^Notifications/ });
+
+  await bell.click();
+
+  const dialog = page.getByRole("dialog", { name: "Notifications" });
+
+  await expect(dialog).toBeVisible();
+  await expect(
+    dialog.getByText("Showing 3 of 3", { exact: true })
+  ).toBeVisible();
+
+  const searchbox = dialog.getByRole("searchbox", {
+    name: "Search notifications",
+  });
+  const sortSelect = dialog.getByRole("combobox", {
+    name: "Sort notifications",
+  });
+
+  await expect(searchbox).toBeVisible();
+  await expect(sortSelect).toHaveValue("newest");
+
+  const searchResponse = waitForNotificationList(
+    page,
+    (params) => params.get("q") === "churn" && params.get("offset") === "0"
+  );
+
+  await searchbox.fill("churn");
+  await searchResponse;
+
+  await expect(
+    dialog.getByText("High churn risk detected", { exact: true })
+  ).toBeVisible();
+  await expect(
+    dialog.getByText("Forecast ready for review", { exact: true })
+  ).toHaveCount(0);
+  await expect(
+    dialog.getByText("Recommendations refreshed", { exact: true })
+  ).toHaveCount(0);
+  await expect(
+    dialog.getByText("Showing 1 of 1", { exact: true })
+  ).toBeVisible();
+  await expect(
+    dialog.getByText("2 unread · 1 matching", { exact: true })
+  ).toBeVisible();
+
+  const emptySearchResponse = waitForNotificationList(
+    page,
+    (params) => params.get("q") === "zzzz" && params.get("offset") === "0"
+  );
+
+  await searchbox.fill("zzzz");
+  await emptySearchResponse;
+
+  await expect(
+    dialog.getByText("No notifications found", { exact: true })
+  ).toBeVisible();
+  await expect(
+    dialog.getByText(
+      'No notifications match "zzzz". Try a different search or clear it.',
+      { exact: true }
+    )
+  ).toBeVisible();
+
+  const clearSearchResponse = waitForNotificationList(
+    page,
+    (params) =>
+      !params.has("q") &&
+      params.get("offset") === "0" &&
+      !params.has("status") &&
+      !params.has("type")
+  );
+
+  await dialog
+    .getByRole("button", { name: "Clear search", exact: true })
+    .click();
+  await clearSearchResponse;
+
+  await expect(searchbox).toHaveValue("");
+  await expect(
+    dialog.getByText("Showing 3 of 3", { exact: true })
+  ).toBeVisible();
+
+  const sortResponse = waitForNotificationList(
+    page,
+    (params) => params.get("sort") === "oldest"
+  );
+
+  await sortSelect.selectOption("oldest");
+  await sortResponse;
+
+  await expect(sortSelect).toHaveValue("oldest");
+  await expect(
+    dialog.getByText("Showing 3 of 3", { exact: true })
+  ).toBeVisible();
+
+  const orderedTitles = await dialog
+    .locator("[data-notification-id]")
+    .evaluateAll((elements) =>
+      elements.map(
+        (element) => element.querySelector("p")?.textContent?.trim() ?? ""
+      )
+    );
+
+  expect(orderedTitles).toEqual([
+    "Recommendations refreshed",
+    "High churn risk detected",
+    "Forecast ready for review",
+  ]);
 });
