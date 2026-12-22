@@ -3,10 +3,12 @@ import prisma from "../lib/prisma.js";
 const NOTIFICATION_TYPES = ["risk", "forecast", "recommendation", "monitoring"];
 const NOTIFICATION_STATUSES = ["all", "unread", "read"];
 const NOTIFICATION_SORTS = ["newest", "oldest"];
+const NOTIFICATION_PRIORITIES = ["low", "medium", "high"];
 const NOTIFICATION_PAGE_DEFAULT = 20;
 const NOTIFICATION_PAGE_MAX = 100;
 const NOTIFICATION_SEARCH_MAX = 100;
 const NOTIFICATION_CURSOR_PATTERN = /^[A-Za-z0-9_-]{1,100}$/;
+const NOTIFICATION_DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
 
 export class NotificationQueryError extends Error {
   constructor(message) {
@@ -87,6 +89,50 @@ function invalidNotificationSortMessage() {
 
 function invalidNotificationCursorMessage() {
   return "cursor must be a valid notification id.";
+}
+
+function invalidNotificationPriorityMessage() {
+  return `priority must be one of: ${NOTIFICATION_PRIORITIES.join(", ")}.`;
+}
+
+function isValidNotificationDate(value) {
+  if (
+    typeof value !== "string" ||
+    !NOTIFICATION_DATE_PATTERN.test(value)
+  ) {
+    return false;
+  }
+
+  const date = new Date(`${value}T00:00:00.000Z`);
+
+  return (
+    !Number.isNaN(date.getTime()) &&
+    date.toISOString().slice(0, 10) === value
+  );
+}
+
+function parseNotificationDateQuery(query, fieldName) {
+  if (query[fieldName] === undefined) {
+    return { ok: true, value: null };
+  }
+
+  if (typeof query[fieldName] !== "string") {
+    return {
+      ok: false,
+      message: `${fieldName} must be a single date in YYYY-MM-DD format.`,
+    };
+  }
+
+  const normalized = query[fieldName].trim();
+
+  if (!isValidNotificationDate(normalized)) {
+    return {
+      ok: false,
+      message: `${fieldName} must be a valid date in YYYY-MM-DD format.`,
+    };
+  }
+
+  return { ok: true, value: normalized };
 }
 
 export function parseNotificationListQuery(query = {}) {
@@ -230,6 +276,51 @@ export function parseNotificationListQuery(query = {}) {
     };
   }
 
+  let priority = null;
+
+  if (query.priority !== undefined) {
+    if (typeof query.priority !== "string") {
+      return {
+        ok: false,
+        message: invalidNotificationPriorityMessage(),
+      };
+    }
+
+    const normalizedPriority = query.priority.trim().toLowerCase();
+
+    if (!NOTIFICATION_PRIORITIES.includes(normalizedPriority)) {
+      return {
+        ok: false,
+        message: invalidNotificationPriorityMessage(),
+      };
+    }
+
+    priority = normalizedPriority;
+  }
+
+  const fromResult = parseNotificationDateQuery(query, "from");
+
+  if (!fromResult.ok) {
+    return fromResult;
+  }
+
+  const toResult = parseNotificationDateQuery(query, "to");
+
+  if (!toResult.ok) {
+    return toResult;
+  }
+
+  if (
+    fromResult.value !== null &&
+    toResult.value !== null &&
+    fromResult.value > toResult.value
+  ) {
+    return {
+      ok: false,
+      message: "from cannot be after to.",
+    };
+  }
+
   return {
     ok: true,
     options: {
@@ -240,6 +331,9 @@ export function parseNotificationListQuery(query = {}) {
       search,
       sort,
       cursor,
+      priority,
+      from: fromResult.value,
+      to: toResult.value,
     },
   };
 }
@@ -278,6 +372,17 @@ export async function getNotifications(
     typeof options.cursor === "string" && options.cursor.trim()
       ? options.cursor.trim()
       : null;
+  const priority =
+    typeof options.priority === "string" &&
+    NOTIFICATION_PRIORITIES.includes(options.priority.toLowerCase())
+      ? options.priority.toLowerCase()
+      : null;
+  const from = isValidNotificationDate(options.from)
+    ? options.from
+    : null;
+  const to = isValidNotificationDate(options.to)
+    ? options.to
+    : null;
 
   const where = {
     userId,
@@ -294,6 +399,27 @@ export async function getNotifications(
     where.read = false;
   } else if (status === "read") {
     where.read = true;
+  }
+
+  if (priority) {
+    where.priority = {
+      equals: priority,
+      mode: "insensitive",
+    };
+  }
+
+  if (from || to) {
+    where.createdAt = {};
+
+    if (from) {
+      where.createdAt.gte = new Date(`${from}T00:00:00.000Z`);
+    }
+
+    if (to) {
+      const endExclusive = new Date(`${to}T00:00:00.000Z`);
+      endExclusive.setUTCDate(endExclusive.getUTCDate() + 1);
+      where.createdAt.lt = endExclusive;
+    }
   }
 
   if (search) {
@@ -589,312 +715,6 @@ async function createForecastNotificationIfNew({
   return {
     created: true,
     notification,
-  };
-}
-
-/* =========================================================
-   FORECAST NOTIFICATIONS
-========================================================= */
-
-/**
- * Convert existing forecast business intelligence
- * into persistent notifications.
- *
- * IMPORTANT:
- * This function only consumes the already-generated
- * V4.1 interpretation layer.
- *
- * It does NOT modify:
- * - forecast values
- * - orders
- * - AOV
- * - revenue predictions
- * - model evaluation
- * - WAPE
- * - MAE
- * - RMSE
- * - MAPE
- * - sMAPE
- */
-export async function generateForecastNotifications({
-  userId,
-  businessInsights,
-  forecastExplainability = [],
-}) {
-  if (!userId) {
-    throw new Error(
-      "userId is required."
-    );
-  }
-
-  if (!businessInsights) {
-    return {
-      created: [],
-      skipped: [],
-    };
-  }
-
-  const created = [];
-  const skipped = [];
-
-  /* =======================================================
-     1. RISK ALERTS
-  ======================================================= */
-
-  const riskAlerts =
-    Array.isArray(
-      businessInsights.riskAlerts
-    )
-      ? businessInsights.riskAlerts
-      : [];
-
-  for (const risk of riskAlerts) {
-    if (!risk) {
-      continue;
-    }
-
-    const result =
-      await createForecastNotificationIfNew({
-        userId,
-
-        type: "risk",
-
-        priority:
-          risk.level ||
-          "medium",
-
-        title:
-          risk.title ||
-          "Forecast Risk Alert",
-
-        message:
-          risk.message ||
-          "A forecast risk condition was detected.",
-
-        relatedMetric:
-          risk.type || null,
-      });
-
-    if (result.created) {
-      created.push(
-        result.notification
-      );
-    } else {
-      skipped.push(
-        result.notification
-      );
-    }
-  }
-
-  /* =======================================================
-     2. BUSINESS RECOMMENDATIONS
-  ======================================================= */
-
-  const recommendations =
-    Array.isArray(
-      businessInsights.recommendations
-    )
-      ? businessInsights.recommendations
-      : [];
-
-  for (const recommendation of recommendations) {
-    if (!recommendation) {
-      continue;
-    }
-
-    /*
-     * Planning recommendations are intentionally
-     * not converted into notifications.
-     *
-     * Notifications should represent actionable
-     * conditions rather than generic planning advice.
-     */
-    if (
-      recommendation.category ===
-      "planning"
-    ) {
-      continue;
-    }
-
-    const supportingDates =
-      Array.isArray(
-        recommendation.supportingDates
-      )
-        ? recommendation.supportingDates
-        : [];
-
-    /*
-     * If supporting forecast dates exist,
-     * create the notification against the
-     * first relevant date.
-     */
-    const relatedDate =
-      supportingDates.length > 0
-        ? supportingDates[0]
-        : null;
-
-    const result =
-      await createForecastNotificationIfNew({
-        userId,
-
-        type:
-          recommendation.category ===
-          "revenue-opportunity"
-            ? "forecast"
-            : "recommendation",
-
-        priority:
-          recommendation.priority ||
-          "medium",
-
-        title:
-          recommendation.title ||
-          "Forecast Recommendation",
-
-        message:
-          recommendation.recommendation ||
-          "A forecast-based recommendation is available.",
-
-        relatedDate,
-
-        relatedMetric:
-          recommendation.metric ||
-          null,
-      });
-
-    if (result.created) {
-      created.push(
-        result.notification
-      );
-    } else {
-      skipped.push(
-        result.notification
-      );
-    }
-  }
-
-  /* =======================================================
-     3. IMPORTANT FORECAST DAYS
-  ======================================================= */
-
-  const explanations =
-    Array.isArray(
-      forecastExplainability
-    )
-      ? forecastExplainability
-      : [];
-
-  /*
-   * Only surface strong/weak forecast days.
-   *
-   * This prevents every single forecast day
-   * from becoming a notification.
-   */
-  for (const explanation of explanations) {
-    if (!explanation) {
-      continue;
-    }
-
-    const position =
-      explanation.revenuePosition;
-
-    if (
-      position !== "high" &&
-      position !== "low"
-    ) {
-      continue;
-    }
-
-    const predictedRevenue =
-      Number(
-        explanation.predictedRevenue
-      );
-
-    if (
-      !Number.isFinite(
-        predictedRevenue
-      )
-    ) {
-      continue;
-    }
-
-    const date =
-      explanation.date || null;
-
-    if (!date) {
-      continue;
-    }
-
-    const formattedRevenue =
-      predictedRevenue.toLocaleString(
-        "en-IN",
-        {
-          maximumFractionDigits: 0,
-        }
-      );
-
-    let title;
-    let message;
-    let priority;
-
-    if (position === "high") {
-      title =
-        "Strong Forecast Day";
-
-      priority = "low";
-
-      message =
-        `${date} is forecast at ₹${formattedRevenue} revenue. ` +
-        `Expected orders: ${Number(
-          explanation.expectedOrders || 0
-        ).toFixed(2)} and predicted AOV: ₹${Number(
-          explanation.predictedAOV || 0
-        ).toLocaleString("en-IN", {
-          maximumFractionDigits: 0,
-        })}.`;
-    } else {
-      title =
-        "Weak Forecast Day";
-
-      priority = "medium";
-
-      message =
-        `${date} is forecast at ₹${formattedRevenue} revenue. ` +
-        `Consider targeted promotional or retention activity.`;
-    }
-
-    const result =
-      await createForecastNotificationIfNew({
-        userId,
-
-        type: "forecast",
-
-        priority,
-
-        title,
-
-        message,
-
-        relatedDate: date,
-
-        relatedMetric:
-          "predictedRevenue",
-      });
-
-    if (result.created) {
-      created.push(
-        result.notification
-      );
-    } else {
-      skipped.push(
-        result.notification
-      );
-    }
-  }
-
-  return {
-    created,
-    skipped,
   };
 }
 

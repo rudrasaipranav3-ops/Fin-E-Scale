@@ -80,6 +80,11 @@ for (const theme of THEMES) {
     await expect(
       notifications.getByRole("combobox", { name: "Sort notifications" })
     ).toBeVisible();
+    await expect(
+      notifications.getByRole("combobox", { name: "Filter by priority" })
+    ).toBeVisible();
+    await expect(notifications.getByLabel("From date")).toBeVisible();
+    await expect(notifications.getByLabel("To date")).toBeVisible();
     await waitForVisualStability(page);
     await expectNoSeriousAccessibilityViolations(page);
 

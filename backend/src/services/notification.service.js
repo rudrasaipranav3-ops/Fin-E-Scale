@@ -281,6 +281,38 @@ async function createForecastNotificationIfNew({
 }
 
 /* =========================================================
+   ALERT PREFERENCES
+========================================================= */
+
+const DEFAULT_ALERT_PREFERENCES = Object.freeze({
+  forecastAlerts: true,
+  riskAlerts: true,
+  recommendationAlerts: true,
+});
+
+const ALERT_PREFERENCE_SELECT = Object.freeze({
+  forecastAlerts: true,
+  riskAlerts: true,
+  recommendationAlerts: true,
+});
+
+function resolveAlertPreferences(settings) {
+  const preferences = { ...DEFAULT_ALERT_PREFERENCES };
+
+  if (!settings) {
+    return preferences;
+  }
+
+  for (const key of Object.keys(DEFAULT_ALERT_PREFERENCES)) {
+    if (typeof settings[key] === "boolean") {
+      preferences[key] = settings[key];
+    }
+  }
+
+  return preferences;
+}
+
+/* =========================================================
    FORECAST NOTIFICATION GENERATION
 ========================================================= */
 
@@ -297,11 +329,19 @@ export async function generateForecastNotifications({
     return {
       created: [],
       skipped: [],
+      suppressed: [],
     };
   }
 
+  const settings = await prisma.userSettings.findUnique({
+    where: { userId },
+    select: ALERT_PREFERENCE_SELECT,
+  });
+  const preferences = resolveAlertPreferences(settings);
+
   const created = [];
   const skipped = [];
+  const suppressed = [];
 
   /* -------------------------------------------------------
      RISK ALERTS
@@ -317,18 +357,33 @@ export async function generateForecastNotifications({
       continue;
     }
 
+    const priority = risk.level || "medium";
+    const title =
+      risk.title ||
+      "Forecast Risk Alert";
+    const message =
+      risk.message ||
+      "A forecast risk condition was detected.";
+    const relatedMetric = risk.type || null;
+
+    if (!preferences.riskAlerts) {
+      suppressed.push({
+        type: "risk",
+        title,
+        relatedMetric,
+        preference: "riskAlerts",
+      });
+      continue;
+    }
+
     const result =
       await createForecastNotificationIfNew({
         userId,
         type: "risk",
-        priority: risk.level || "medium",
-        title:
-          risk.title ||
-          "Forecast Risk Alert",
-        message:
-          risk.message ||
-          "A forecast risk condition was detected.",
-        relatedMetric: risk.type || null,
+        priority,
+        title,
+        message,
+        relatedMetric,
       });
 
     if (result.created) {
@@ -374,34 +429,43 @@ export async function generateForecastNotifications({
       supportingDates.length > 0
         ? supportingDates[0]
         : null;
+    const type =
+      recommendation.category ===
+      "revenue-opportunity"
+        ? "forecast"
+        : "recommendation";
+    const priority =
+      recommendation.priority ||
+      "medium";
+    const title =
+      recommendation.title ||
+      "Forecast Recommendation";
+    const message =
+      recommendation.recommendation ||
+      "A forecast-based recommendation is available.";
+    const relatedMetric =
+      recommendation.metric ||
+      null;
+
+    if (!preferences.recommendationAlerts) {
+      suppressed.push({
+        type,
+        title,
+        relatedMetric,
+        preference: "recommendationAlerts",
+      });
+      continue;
+    }
 
     const result =
       await createForecastNotificationIfNew({
         userId,
-
-        type:
-          recommendation.category ===
-          "revenue-opportunity"
-            ? "forecast"
-            : "recommendation",
-
-        priority:
-          recommendation.priority ||
-          "medium",
-
-        title:
-          recommendation.title ||
-          "Forecast Recommendation",
-
-        message:
-          recommendation.recommendation ||
-          "A forecast-based recommendation is available.",
-
+        type,
+        priority,
+        title,
+        message,
         relatedDate,
-
-        relatedMetric:
-          recommendation.metric ||
-          null,
+        relatedMetric,
       });
 
     if (result.created) {
@@ -491,6 +555,16 @@ export async function generateForecastNotifications({
         `Consider targeted promotional or retention activity.`;
     }
 
+    if (!preferences.forecastAlerts) {
+      suppressed.push({
+        type: "forecast",
+        title,
+        relatedMetric: "predictedRevenue",
+        preference: "forecastAlerts",
+      });
+      continue;
+    }
+
     const result =
       await createForecastNotificationIfNew({
         userId,
@@ -513,6 +587,7 @@ export async function generateForecastNotifications({
   return {
     created,
     skipped,
+    suppressed,
   };
 }
 

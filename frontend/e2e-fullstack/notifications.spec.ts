@@ -556,3 +556,158 @@ test("searches, sorts, and clears notification search", async ({ page }) => {
     "Forecast ready for review",
   ]);
 });
+
+test("filters notifications by priority and date range, and clears filters", async ({
+  page,
+}) => {
+  await login(page);
+
+  const bell = page.getByRole("button", { name: /^Notifications/ });
+
+  await bell.click();
+
+  const dialog = page.getByRole("dialog", { name: "Notifications" });
+
+  await expect(dialog).toBeVisible();
+  await expect(
+    dialog.getByText("Showing 3 of 3", { exact: true })
+  ).toBeVisible();
+
+  const prioritySelect = dialog.getByRole("combobox", {
+    name: "Filter by priority",
+  });
+  const fromInput = dialog.getByLabel("From date");
+  const toInput = dialog.getByLabel("To date");
+
+  await expect(prioritySelect).toHaveValue("all");
+  await expect(fromInput).toHaveValue("");
+  await expect(toInput).toHaveValue("");
+
+  const highPriorityResponse = waitForNotificationList(
+    page,
+    (params) =>
+      params.get("priority") === "high" &&
+      params.get("offset") === "0"
+  );
+
+  await prioritySelect.selectOption("high");
+  await highPriorityResponse;
+
+  await expect(prioritySelect).toHaveValue("high");
+  await expect(
+    dialog.getByText("High churn risk detected", { exact: true })
+  ).toBeVisible();
+  await expect(
+    dialog.getByText("Forecast ready for review", { exact: true })
+  ).toHaveCount(0);
+  await expect(
+    dialog.getByText("Recommendations refreshed", { exact: true })
+  ).toHaveCount(0);
+  await expect(
+    dialog.getByText("Showing 1 of 1", { exact: true })
+  ).toBeVisible();
+
+  const allPriorityResponse = waitForNotificationList(
+    page,
+    (params) =>
+      !params.has("priority") &&
+      params.get("offset") === "0"
+  );
+
+  await prioritySelect.selectOption("all");
+  await allPriorityResponse;
+
+  const fromResponse = waitForNotificationList(
+    page,
+    (params) =>
+      params.get("from") === "2026-12-12" &&
+      !params.has("to") &&
+      params.get("offset") === "0"
+  );
+
+  await fromInput.fill("2026-12-12");
+  await fromResponse;
+
+  await expect(
+    dialog.getByText("Forecast ready for review", { exact: true })
+  ).toBeVisible();
+  await expect(
+    dialog.getByText("High churn risk detected", { exact: true })
+  ).toHaveCount(0);
+  await expect(
+    dialog.getByText("Recommendations refreshed", { exact: true })
+  ).toHaveCount(0);
+  await expect(
+    dialog.getByText("Showing 1 of 1", { exact: true })
+  ).toBeVisible();
+
+  const toResponse = waitForNotificationList(
+    page,
+    (params) =>
+      params.get("from") === "2026-12-12" &&
+      params.get("to") === "2026-12-12" &&
+      params.get("offset") === "0"
+  );
+
+  await toInput.fill("2026-12-12");
+  await toResponse;
+
+  await expect(
+    dialog.getByText("Showing 1 of 1", { exact: true })
+  ).toBeVisible();
+
+  const noMatchResponse = waitForNotificationList(
+    page,
+    (params) =>
+      params.get("priority") === "high" &&
+      params.get("from") === "2026-12-12" &&
+      params.get("to") === "2026-12-12"
+  );
+
+  await prioritySelect.selectOption("high");
+  await noMatchResponse;
+
+  await expect(
+    dialog.getByText("No notifications match these filters", {
+      exact: true,
+    })
+  ).toBeVisible();
+  await expect(
+    dialog.getByText(
+      "No notifications match the selected type, priority, or date range. Try adjusting them or clear the filters.",
+      { exact: true }
+    )
+  ).toBeVisible();
+
+  const clearFiltersResponse = waitForNotificationList(
+    page,
+    (params) =>
+      params.get("offset") === "0" &&
+      !params.has("priority") &&
+      !params.has("from") &&
+      !params.has("to") &&
+      !params.has("type") &&
+      !params.has("status")
+  );
+
+  await dialog
+    .getByRole("button", { name: "Clear filters", exact: true })
+    .click();
+  await clearFiltersResponse;
+
+  await expect(prioritySelect).toHaveValue("all");
+  await expect(fromInput).toHaveValue("");
+  await expect(toInput).toHaveValue("");
+  await expect(
+    dialog.getByText("Showing 3 of 3", { exact: true })
+  ).toBeVisible();
+  await expect(
+    dialog.getByText("Forecast ready for review", { exact: true })
+  ).toBeVisible();
+  await expect(
+    dialog.getByText("High churn risk detected", { exact: true })
+  ).toBeVisible();
+  await expect(
+    dialog.getByText("Recommendations refreshed", { exact: true })
+  ).toBeVisible();
+});

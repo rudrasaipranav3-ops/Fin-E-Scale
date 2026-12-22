@@ -167,6 +167,31 @@ Lighthouse, ML) and audit gates.
 
 ---
 
+## Dependabot Update Triage (2026-12-22 Cycle)
+
+Reviewed before starting Phase 15. The weekly Monday schedule opened five
+version-update PRs; none was security-driven (all alerts remained at 0):
+
+| Update | Outcome |
+| --- | --- |
+| #14 backend `@sentry/node` | Merged: `11.27.0` -> `11.28.0` (minor/patch). Merge commit `6fbabf7` |
+| #16 frontend minor/patch group | Merged: `@sentry/nextjs` `11.28.0`, `next` `16.5.3`, `radix-ui` `1.9.1`, `lucide-react` `1.94.0`, `lenis` `1.3.31`, `tw-animate-css` `1.5.0`, `@lhci/cli` `0.18.0`, `@playwright/test` `1.66.1`, `eslint-config-next` `16.5.3`. Verified mergeable with passing checks; merge commit `051f91d` |
+| #19 ML minor/patch group | Merged: `fastapi` `0.168.3`, `starlette` `1.11.1`, `uvicorn` `0.58.0`. The Pillow/matplotlib removal from the advisory remediation was retained. Merge commit `2ed1d96` |
+
+Deferred major updates (not merged, kept open):
+
+| PR | Package | Reason |
+| --- | --- | --- |
+| #17 | `motion` `12.43.0` -> `15.0.3` | Major version jump across the dashboard animation library; requires a dedicated migration/review of `motion/react` imports and animation APIs rather than bundling into the Phase 15 release. Defer to a standalone compatibility pass |
+| #18 | `typescript` `5.9.3` -> `7.1.2` | Major compiler jump; CI Frontend, E2E, Lighthouse checks fail on the PR. Defer until the toolchain (`next`/ESLint/type definitions) is validated against TypeScript 7 and failures are resolved intentionally |
+
+The merged minor/patch updates were re-verified locally on `2ed1d96` with fresh
+`npm ci` installs, backend integration tests, frontend typecheck/lint/unit/
+production build, ML clean-environment tests/audit, and full-stack E2E as part
+of Phase 15 verification. No `--force` upgrade was applied.
+
+---
+
 ## CI Gates and Local Verification
 
 Added/maintained gates:

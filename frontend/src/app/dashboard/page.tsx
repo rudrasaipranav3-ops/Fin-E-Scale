@@ -285,6 +285,9 @@ type NotificationFilter =
 
 type NotificationSort = "newest" | "oldest";
 
+type NotificationPriority = "low" | "medium" | "high";
+type NotificationPriorityFilter = "all" | NotificationPriority;
+
 const NOTIFICATION_FILTERS: Array<{
   value: NotificationFilter;
   label: string;
@@ -303,6 +306,16 @@ const NOTIFICATION_SORTS: Array<{
 }> = [
   { value: "newest", label: "Newest first" },
   { value: "oldest", label: "Oldest first" },
+];
+
+const NOTIFICATION_PRIORITIES: Array<{
+  value: NotificationPriorityFilter;
+  label: string;
+}> = [
+  { value: "all", label: "All priorities" },
+  { value: "high", label: "High priority" },
+  { value: "medium", label: "Medium priority" },
+  { value: "low", label: "Low priority" },
 ];
 
 const NOTIFICATION_PAGE_SIZE = 20;
@@ -474,6 +487,9 @@ export default function DashboardPage() {
   const [notifications, setNotifications] = useState<Notification[]>([]);
   const [notificationFilter, setNotificationFilter] = useState<NotificationFilter>("all");
   const [notificationSort, setNotificationSort] = useState<NotificationSort>("newest");
+  const [notificationPriority, setNotificationPriority] = useState<NotificationPriorityFilter>("all");
+  const [notificationFrom, setNotificationFrom] = useState("");
+  const [notificationTo, setNotificationTo] = useState("");
   const [notificationSearchInput, setNotificationSearchInput] = useState("");
   const [notificationSearch, setNotificationSearch] = useState("");
   const [notificationNextCursor, setNotificationNextCursor] = useState<string | null>(null);
@@ -572,6 +588,9 @@ export default function DashboardPage() {
       filter,
       search,
       sort,
+      priority,
+      from,
+      to,
       cursor,
       offset,
       append,
@@ -580,6 +599,9 @@ export default function DashboardPage() {
       filter: NotificationFilter;
       search: string;
       sort: NotificationSort;
+      priority: NotificationPriorityFilter;
+      from: string;
+      to: string;
       cursor: string | null;
       offset: number;
       append: boolean;
@@ -608,6 +630,18 @@ export default function DashboardPage() {
 
       if (sort !== "newest") {
         params.set("sort", sort);
+      }
+
+      if (priority !== "all") {
+        params.set("priority", priority);
+      }
+
+      if (from) {
+        params.set("from", from);
+      }
+
+      if (to) {
+        params.set("to", to);
       }
 
       try {
@@ -722,6 +756,9 @@ export default function DashboardPage() {
       filter: notificationFilter,
       search: notificationSearch,
       sort: notificationSort,
+      priority: notificationPriority,
+      from: notificationFrom,
+      to: notificationTo,
       cursor: null,
       offset: 0,
       append: false,
@@ -729,8 +766,11 @@ export default function DashboardPage() {
   }, [
     fetchNotifications,
     notificationFilter,
+    notificationFrom,
+    notificationPriority,
     notificationSearch,
     notificationSort,
+    notificationTo,
   ]);
 
   const loadMoreNotifications = useCallback(() => {
@@ -746,6 +786,9 @@ export default function DashboardPage() {
       filter: notificationFilter,
       search: notificationSearch,
       sort: notificationSort,
+      priority: notificationPriority,
+      from: notificationFrom,
+      to: notificationTo,
       cursor: notificationNextCursor,
       offset: notifications.length,
       append: true,
@@ -755,9 +798,12 @@ export default function DashboardPage() {
     loadingMoreNotifications,
     loadingNotifications,
     notificationFilter,
+    notificationFrom,
     notificationNextCursor,
+    notificationPriority,
     notificationSearch,
     notificationSort,
+    notificationTo,
     notificationHasMore,
     notifications.length,
   ]);
@@ -775,6 +821,42 @@ export default function DashboardPage() {
     },
     []
   );
+
+  const handleNotificationPriorityChange = useCallback(
+    (priority: NotificationPriorityFilter) => {
+      setNotificationPriority(priority);
+    },
+    []
+  );
+
+  const handleNotificationFromChange = useCallback(
+    (value: string) => {
+      setNotificationFrom(value);
+
+      if (value && notificationTo && value > notificationTo) {
+        setNotificationTo(value);
+      }
+    },
+    [notificationTo]
+  );
+
+  const handleNotificationToChange = useCallback(
+    (value: string) => {
+      setNotificationTo(value);
+
+      if (value && notificationFrom && value < notificationFrom) {
+        setNotificationFrom(value);
+      }
+    },
+    [notificationFrom]
+  );
+
+  const handleNotificationFiltersClear = useCallback(() => {
+    setNotificationFilter("all");
+    setNotificationPriority("all");
+    setNotificationFrom("");
+    setNotificationTo("");
+  }, []);
 
   const handleNotificationSearchChange = useCallback((value: string) => {
     setNotificationSearchInput(value);
@@ -975,6 +1057,9 @@ export default function DashboardPage() {
         filter: notificationFilter,
         search: notificationSearch,
         sort: notificationSort,
+        priority: notificationPriority,
+        from: notificationFrom,
+        to: notificationTo,
         cursor: null,
         offset: 0,
         append: false,
@@ -993,18 +1078,24 @@ export default function DashboardPage() {
     fetchNotifications,
     handleSessionExpired,
     notificationFilter,
+    notificationFrom,
+    notificationPriority,
     notificationSearch,
     notificationSort,
+    notificationTo,
     readNotificationCount,
   ]);
 
   useEffect(() => {
     if (user) {
-      // eslint-disable-next-line react-hooks/set-state-in-effect -- Fetch on mount/filter/search/sort change: the loader owns its loading state.
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- Fetch on mount/filter/search/sort/priority/date change: the loader owns its loading state.
       void fetchNotifications({
         filter: notificationFilter,
         search: notificationSearch,
         sort: notificationSort,
+        priority: notificationPriority,
+        from: notificationFrom,
+        to: notificationTo,
         cursor: null,
         offset: 0,
         append: false,
@@ -1014,8 +1105,11 @@ export default function DashboardPage() {
   }, [
     user,
     notificationFilter,
+    notificationFrom,
+    notificationPriority,
     notificationSearch,
     notificationSort,
+    notificationTo,
     fetchNotifications,
   ]);
 
@@ -1446,6 +1540,9 @@ export default function DashboardPage() {
                   search={notificationSearch}
                   searchInput={notificationSearchInput}
                   sort={notificationSort}
+                  priority={notificationPriority}
+                  from={notificationFrom}
+                  to={notificationTo}
                   listTotal={notificationListTotal}
                   hasMore={notificationHasMore}
                   loading={loadingNotifications}
@@ -1457,6 +1554,10 @@ export default function DashboardPage() {
                   onSearchChange={handleNotificationSearchChange}
                   onSearchClear={handleNotificationSearchClear}
                   onSortChange={handleNotificationSortChange}
+                  onPriorityChange={handleNotificationPriorityChange}
+                  onFromChange={handleNotificationFromChange}
+                  onToChange={handleNotificationToChange}
+                  onClearFilters={handleNotificationFiltersClear}
                   onLoadMore={loadMoreNotifications}
                   onClearRead={() => void clearReadNotifications()}
                   onMarkRead={(id) => void markNotificationRead(id)}
@@ -2710,6 +2811,9 @@ function NotificationDropdown({
   search,
   searchInput,
   sort,
+  priority,
+  from,
+  to,
   listTotal,
   hasMore,
   loading,
@@ -2721,6 +2825,10 @@ function NotificationDropdown({
   onSearchChange,
   onSearchClear,
   onSortChange,
+  onPriorityChange,
+  onFromChange,
+  onToChange,
+  onClearFilters,
   onLoadMore,
   onClearRead,
   onMarkRead,
@@ -2734,6 +2842,9 @@ function NotificationDropdown({
   search: string;
   searchInput: string;
   sort: NotificationSort;
+  priority: NotificationPriorityFilter;
+  from: string;
+  to: string;
   listTotal: number;
   hasMore: boolean;
   loading: boolean;
@@ -2745,6 +2856,10 @@ function NotificationDropdown({
   onSearchChange: (value: string) => void;
   onSearchClear: () => void;
   onSortChange: (sort: NotificationSort) => void;
+  onPriorityChange: (priority: NotificationPriorityFilter) => void;
+  onFromChange: (value: string) => void;
+  onToChange: (value: string) => void;
+  onClearFilters: () => void;
   onLoadMore: () => void;
   onClearRead: () => void;
   onMarkRead: (id: string) => void;
@@ -2753,16 +2868,22 @@ function NotificationDropdown({
 }) {
   const searchInputId = useId();
   const sortSelectId = useId();
+  const prioritySelectId = useId();
+  const fromInputId = useId();
+  const toInputId = useId();
   const hasSearch = search.trim().length > 0;
+  const hasAdvancedFilters =
+    priority !== "all" || from.length > 0 || to.length > 0;
+  const hasActiveFilters =
+    filter !== "all" || hasSearch || hasAdvancedFilters;
   const notificationCountLabel =
     listTotal === 1 ? "1 notification" : `${listTotal} notifications`;
   const activeFilterLabel =
     NOTIFICATION_FILTERS.find((option) => option.value === filter)?.label ??
     "All";
-  const filteredSummary =
-    filter === "all" && !hasSearch
-      ? notificationCountLabel
-      : `${listTotal} matching`;
+  const filteredSummary = hasActiveFilters
+    ? `${listTotal} matching`
+    : notificationCountLabel;
 
   return (
     <div
@@ -2788,9 +2909,9 @@ function NotificationDropdown({
                   ? `All caught up · ${filteredSummary}`
                   : hasSearch
                     ? "No notifications match your search"
-                    : filter === "all"
-                      ? "Forecast, model health, and recommendation alerts appear here"
-                      : "No notifications match this filter"}
+                    : hasActiveFilters
+                      ? "No notifications match your filters"
+                      : "Forecast, model health, and recommendation alerts appear here"}
             </p>
           </div>
 
@@ -2846,37 +2967,38 @@ function NotificationDropdown({
           })}
         </div>
 
-        <div className="flex items-center gap-2">
-          <div className="relative min-w-0 flex-1">
-            <label htmlFor={searchInputId} className="sr-only">
-              Search notifications
-            </label>
-            <Search
-              className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground"
-              aria-hidden="true"
-            />
-            <input
-              id={searchInputId}
-              type="search"
-              value={searchInput}
-              onChange={(event) => onSearchChange(event.target.value)}
-              placeholder="Search notifications"
-              autoComplete="off"
-              className="w-full rounded-lg border border-border dark:border-white/10 bg-muted/60 dark:bg-white/[0.03] py-1.5 pl-8 pr-8 text-xs text-foreground placeholder:text-muted-foreground outline-none transition focus:border-violet-500/40 focus:ring-2 focus:ring-violet-500/20 [&::-webkit-search-cancel-button]:hidden"
-            />
-            {searchInput && (
-              <button
-                type="button"
-                onClick={onSearchClear}
-                className="absolute right-1.5 top-1/2 -translate-y-1/2 rounded-md p-1 text-muted-foreground transition hover:bg-muted dark:hover:bg-white/10 hover:text-foreground"
-                title="Clear search"
-                aria-label="Clear notification search"
-              >
-                <X className="h-3.5 w-3.5" aria-hidden="true" />
-              </button>
-            )}
-          </div>
-          <div className="shrink-0">
+        <div className="relative min-w-0">
+          <label htmlFor={searchInputId} className="sr-only">
+            Search notifications
+          </label>
+          <Search
+            className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground"
+            aria-hidden="true"
+          />
+          <input
+            id={searchInputId}
+            type="search"
+            value={searchInput}
+            onChange={(event) => onSearchChange(event.target.value)}
+            placeholder="Search notifications"
+            autoComplete="off"
+            className="w-full rounded-lg border border-border dark:border-white/10 bg-muted/60 dark:bg-white/[0.03] py-1.5 pl-8 pr-8 text-xs text-foreground placeholder:text-muted-foreground outline-none transition focus:border-violet-500/40 focus:ring-2 focus:ring-violet-500/20 [&::-webkit-search-cancel-button]:hidden"
+          />
+          {searchInput && (
+            <button
+              type="button"
+              onClick={onSearchClear}
+              className="absolute right-1.5 top-1/2 -translate-y-1/2 rounded-md p-1 text-muted-foreground transition hover:bg-muted dark:hover:bg-white/10 hover:text-foreground"
+              title="Clear search"
+              aria-label="Clear notification search"
+            >
+              <X className="h-3.5 w-3.5" aria-hidden="true" />
+            </button>
+          )}
+        </div>
+
+        <div className="grid grid-cols-2 gap-2">
+          <div className="min-w-0">
             <label htmlFor={sortSelectId} className="sr-only">
               Sort notifications
             </label>
@@ -2886,7 +3008,7 @@ function NotificationDropdown({
               onChange={(event) =>
                 onSortChange(event.target.value as NotificationSort)
               }
-              className="rounded-lg border border-border dark:border-white/10 bg-muted/60 dark:bg-white/[0.03] px-2 py-1.5 text-[11px] font-medium text-foreground outline-none transition focus:border-violet-500/40 focus:ring-2 focus:ring-violet-500/20"
+              className="w-full rounded-lg border border-border dark:border-white/10 bg-muted/60 dark:bg-white/[0.03] px-2 py-1.5 text-[11px] font-medium text-foreground outline-none transition focus:border-violet-500/40 focus:ring-2 focus:ring-violet-500/20"
             >
               {NOTIFICATION_SORTS.map((option) => (
                 <option
@@ -2898,6 +3020,64 @@ function NotificationDropdown({
                 </option>
               ))}
             </select>
+          </div>
+          <div className="min-w-0">
+            <label htmlFor={prioritySelectId} className="sr-only">
+              Filter by priority
+            </label>
+            <select
+              id={prioritySelectId}
+              value={priority}
+              onChange={(event) =>
+                onPriorityChange(
+                  event.target.value as NotificationPriorityFilter
+                )
+              }
+              className="w-full rounded-lg border border-border dark:border-white/10 bg-muted/60 dark:bg-white/[0.03] px-2 py-1.5 text-[11px] font-medium text-foreground outline-none transition focus:border-violet-500/40 focus:ring-2 focus:ring-violet-500/20"
+            >
+              {NOTIFICATION_PRIORITIES.map((option) => (
+                <option
+                  key={option.value}
+                  value={option.value}
+                  className="bg-card text-foreground dark:text-white"
+                >
+                  {option.label}
+                </option>
+              ))}
+            </select>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-2 gap-2">
+          <div className="min-w-0">
+            <label
+              htmlFor={fromInputId}
+              className="mb-1 block text-[10px] font-medium text-muted-foreground"
+            >
+              From date
+            </label>
+            <input
+              id={fromInputId}
+              type="date"
+              value={from}
+              onChange={(event) => onFromChange(event.target.value)}
+              className="w-full rounded-lg border border-border dark:border-white/10 bg-muted/60 dark:bg-white/[0.03] px-2 py-1.5 text-[11px] font-medium text-foreground outline-none transition [color-scheme:light] dark:[color-scheme:dark] focus:border-violet-500/40 focus:ring-2 focus:ring-violet-500/20"
+            />
+          </div>
+          <div className="min-w-0">
+            <label
+              htmlFor={toInputId}
+              className="mb-1 block text-[10px] font-medium text-muted-foreground"
+            >
+              To date
+            </label>
+            <input
+              id={toInputId}
+              type="date"
+              value={to}
+              onChange={(event) => onToChange(event.target.value)}
+              className="w-full rounded-lg border border-border dark:border-white/10 bg-muted/60 dark:bg-white/[0.03] px-2 py-1.5 text-[11px] font-medium text-foreground outline-none transition [color-scheme:light] dark:[color-scheme:dark] focus:border-violet-500/40 focus:ring-2 focus:ring-violet-500/20"
+            />
           </div>
         </div>
       </div>
@@ -2966,7 +3146,7 @@ function NotificationDropdown({
                 Clear search
               </button>
             </div>
-          ) : filter === "all" ? (
+          ) : filter === "all" && !hasAdvancedFilters ? (
             <div className="flex min-h-[300px] flex-col items-center justify-center px-6 py-12 text-center">
               <div className="flex h-14 w-14 items-center justify-center rounded-2xl border border-violet-500/10 bg-violet-500/[0.06]">
                 <Bell className="h-6 w-6 text-violet-600/70 dark:text-violet-400/70" />
@@ -2983,6 +3163,29 @@ function NotificationDropdown({
               >
                 <RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} />
                 Check again
+              </button>
+            </div>
+          ) : hasAdvancedFilters ? (
+            <div className="flex min-h-[260px] flex-col items-center justify-center px-6 py-10 text-center">
+              <div className="flex h-14 w-14 items-center justify-center rounded-2xl border border-violet-500/10 bg-violet-500/[0.06]">
+                <Search
+                  className="h-6 w-6 text-violet-600/70 dark:text-violet-400/70"
+                  aria-hidden="true"
+                />
+              </div>
+              <p className="mt-4 text-sm font-semibold text-foreground">
+                No notifications match these filters
+              </p>
+              <p className="mt-1.5 max-w-[260px] text-xs leading-5 text-muted-foreground">
+                No notifications match the selected type, priority, or date range. Try adjusting them or clear the filters.
+              </p>
+              <button
+                type="button"
+                onClick={onClearFilters}
+                disabled={loading}
+                className="mt-4 inline-flex items-center gap-1.5 rounded-lg border border-border dark:border-white/10 bg-muted dark:bg-white/[0.03] px-3 py-2 text-[11px] font-medium text-muted-foreground sm:text-xs transition hover:border-violet-500/20 hover:bg-violet-500/[0.06] hover:text-foreground disabled:opacity-50"
+              >
+                Clear filters
               </button>
             </div>
           ) : (

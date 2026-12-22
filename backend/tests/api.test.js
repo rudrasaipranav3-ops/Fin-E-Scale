@@ -37,6 +37,9 @@ const {
   ML_READINESS_MAX_ATTEMPTS,
   ML_READINESS_TOTAL_BUDGET_MS,
 } = await import("../src/lib/ml-readiness.js");
+const { generateForecastNotifications } = await import(
+  "../src/services/notification.service.js"
+);
 
 after(async () => {
   await deleteE2EData(prisma);
@@ -984,6 +987,246 @@ describe("authenticated API flows", () => {
         [
           `cursor=${foreignNotificationId}`,
           /cursor is not valid for this notification list/i,
+        ],
+      ];
+
+      for (const [query, pattern] of invalidQueries) {
+        const invalid = await request(app)
+          .get(`/api/notifications?${query}`)
+          .set("Cookie", sessionCookie)
+          .expect(400);
+
+        assert.equal(invalid.body.success, false);
+        assert.match(invalid.body.message, pattern);
+      }
+    } finally {
+      const ids = foreignNotificationId
+        ? [...createdIds, foreignNotificationId]
+        : createdIds;
+
+      if (ids.length > 0) {
+        await prisma.notification.deleteMany({
+          where: { id: { in: ids } },
+        });
+      }
+    }
+  });
+
+  it("filters notifications by priority and inclusive date range", async () => {
+    assert.ok(sessionCookie, "login must run first");
+
+    const prefix = `notification-range-${Date.now()}`;
+    const createdIds = [];
+    let foreignNotificationId = null;
+
+    const queryNotifications = (params) =>
+      request(app)
+        .get(`/api/notifications?${new URLSearchParams(params).toString()}`)
+        .set("Cookie", sessionCookie);
+
+    try {
+      const fixtures = [
+        {
+          type: "risk",
+          priority: "low",
+          read: false,
+          title: `${prefix}-low`,
+          message: "low priority fixture",
+          day: 1,
+        },
+        {
+          type: "forecast",
+          priority: "medium",
+          read: false,
+          title: `${prefix}-medium-1`,
+          message: "medium priority fixture",
+          day: 2,
+        },
+        {
+          type: "forecast",
+          priority: "high",
+          read: true,
+          title: `${prefix}-high-1`,
+          message: "high priority fixture",
+          day: 3,
+        },
+        {
+          type: "recommendation",
+          priority: "high",
+          read: false,
+          title: `${prefix}-high-2`,
+          message: "high priority fixture",
+          day: 4,
+        },
+        {
+          type: "risk",
+          priority: "medium",
+          read: true,
+          title: `${prefix}-medium-2`,
+          message: "medium priority fixture",
+          day: 5,
+        },
+      ];
+
+      for (const fixture of fixtures) {
+        const row = await prisma.notification.create({
+          data: {
+            userId: E2E_USER.id,
+            type: fixture.type,
+            priority: fixture.priority,
+            title: fixture.title,
+            message: fixture.message,
+            read: fixture.read,
+            createdAt: new Date(Date.UTC(2097, 2, fixture.day)),
+          },
+        });
+        createdIds.push(row.id);
+      }
+
+      const foreign = await prisma.notification.create({
+        data: {
+          userId: E2E_ADMIN.id,
+          type: "risk",
+          priority: "high",
+          title: `${prefix}-foreign`,
+          message: "Foreign notification for priority/date isolation",
+          read: false,
+          createdAt: new Date(Date.UTC(2097, 2, 3)),
+        },
+      });
+      foreignNotificationId = foreign.id;
+
+      const lowPriority = await queryNotifications({
+        q: prefix,
+        priority: "LOW",
+        limit: "100",
+      }).expect(200);
+
+      assert.equal(lowPriority.body.data.pagination.total, 1);
+      assert.deepEqual(
+        lowPriority.body.data.notifications.map((item) => item.title),
+        [`${prefix}-low`]
+      );
+
+      const highPageOne = await queryNotifications({
+        q: prefix,
+        priority: "high",
+        sort: "oldest",
+        limit: "1",
+      }).expect(200);
+
+      assert.equal(highPageOne.body.data.pagination.total, 2);
+      assert.equal(highPageOne.body.data.pagination.mode, "offset");
+      assert.equal(highPageOne.body.data.pagination.hasMore, true);
+      assert.deepEqual(
+        highPageOne.body.data.notifications.map((item) => item.title),
+        [`${prefix}-high-1`]
+      );
+
+      const highPageTwo = await queryNotifications({
+        q: prefix,
+        priority: "high",
+        sort: "oldest",
+        limit: "1",
+        cursor: highPageOne.body.data.pagination.nextCursor,
+      }).expect(200);
+
+      assert.equal(highPageTwo.body.data.pagination.total, 2);
+      assert.equal(highPageTwo.body.data.pagination.mode, "cursor");
+      assert.equal(highPageTwo.body.data.pagination.hasMore, false);
+      assert.equal(highPageTwo.body.data.pagination.nextCursor, null);
+      assert.deepEqual(
+        highPageTwo.body.data.notifications.map((item) => item.title),
+        [`${prefix}-high-2`]
+      );
+
+      const inclusiveRange = await queryNotifications({
+        q: prefix,
+        from: "2097-03-02",
+        to: "2097-03-04",
+        limit: "100",
+      }).expect(200);
+
+      assert.equal(inclusiveRange.body.data.pagination.total, 3);
+      assert.deepEqual(
+        inclusiveRange.body.data.notifications.map((item) => item.title),
+        [
+          `${prefix}-high-2`,
+          `${prefix}-high-1`,
+          `${prefix}-medium-1`,
+        ]
+      );
+
+      const fromOnly = await queryNotifications({
+        q: prefix,
+        from: "2097-03-03",
+        limit: "100",
+      }).expect(200);
+
+      assert.deepEqual(
+        fromOnly.body.data.notifications.map((item) => item.title),
+        [
+          `${prefix}-medium-2`,
+          `${prefix}-high-2`,
+          `${prefix}-high-1`,
+        ]
+      );
+
+      const toOnly = await queryNotifications({
+        q: prefix,
+        to: "2097-03-02",
+        sort: "oldest",
+        limit: "100",
+      }).expect(200);
+
+      assert.deepEqual(
+        toOnly.body.data.notifications.map((item) => item.title),
+        [`${prefix}-low`, `${prefix}-medium-1`]
+      );
+
+      const singleDay = await queryNotifications({
+        q: prefix,
+        from: "2097-03-03",
+        to: "2097-03-03",
+      }).expect(200);
+
+      assert.equal(singleDay.body.data.pagination.total, 1);
+      assert.deepEqual(
+        singleDay.body.data.notifications.map((item) => item.title),
+        [`${prefix}-high-1`]
+      );
+
+      const combined = await queryNotifications({
+        q: prefix,
+        type: "recommendation",
+        status: "unread",
+        priority: "high",
+        from: "2097-03-03",
+        to: "2097-03-04",
+      }).expect(200);
+
+      assert.equal(combined.body.data.pagination.total, 1);
+      assert.deepEqual(
+        combined.body.data.notifications.map((item) => item.title),
+        [`${prefix}-high-2`]
+      );
+
+      const invalidQueries = [
+        ["priority=urgent", /priority must be one of: low, medium, high/i],
+        [
+          "priority=high&priority=low",
+          /priority must be one of: low, medium, high/i,
+        ],
+        ["priority=", /priority must be one of: low, medium, high/i],
+        ["from=2097-3-1", /from must be a valid date in YYYY-MM-DD format/i],
+        [
+          "from=2097-03-01&from=2097-03-02",
+          /from must be a single date in YYYY-MM-DD format/i,
+        ],
+        ["to=2097-02-30", /to must be a valid date in YYYY-MM-DD format/i],
+        [
+          "from=2097-03-05&to=2097-03-01",
+          /from cannot be after to/i,
         ],
       ];
 
@@ -2017,6 +2260,282 @@ describe("model monitoring and drift signals", () => {
       });
       await prisma.notification.deleteMany({
         where: { userId: E2E_USER.id, type: "monitoring" },
+      });
+    }
+  });
+
+  it("respects alert preferences when generating forecast notifications", async () => {
+    const stamp = Date.now();
+    const prefixes = [
+      `notification-prefs-${stamp}-a`,
+      `notification-prefs-${stamp}-b`,
+      `notification-prefs-${stamp}-c`,
+    ];
+    const forecastDates = [
+      "2098-06-15",
+      "2098-06-16",
+      "2098-06-17",
+    ];
+
+    const buildInsights = (prefix) => ({
+      riskAlerts: [
+        {
+          level: "high",
+          type: `${prefix}-risk`,
+          title: `${prefix} risk alert`,
+          message: "Forecast risk body",
+        },
+      ],
+      recommendations: [
+        {
+          category: "revenue-opportunity",
+          priority: "high",
+          title: `${prefix} opportunity`,
+          recommendation: "Opportunity body",
+          metric: `${prefix}-opportunity`,
+          supportingDates: ["2098-07-01"],
+        },
+        {
+          category: "revenue-risk",
+          priority: "medium",
+          title: `${prefix} recommendation`,
+          recommendation: "Recommendation body",
+          metric: `${prefix}-recommendation`,
+          supportingDates: ["2098-07-02"],
+        },
+        {
+          category: "planning",
+          priority: "low",
+          title: `${prefix} planning`,
+          recommendation: "Planning body",
+          metric: `${prefix}-planning`,
+          supportingDates: [],
+        },
+      ],
+    });
+
+    const buildExplainability = (date) => [
+      {
+        date,
+        revenuePosition: "low",
+        predictedRevenue: 900,
+        expectedOrders: 12,
+        predictedAOV: 75,
+      },
+      {
+        date,
+        revenuePosition: "average",
+        predictedRevenue: 1000,
+        expectedOrders: 13,
+        predictedAOV: 77,
+      },
+    ];
+
+    try {
+      await prisma.userSettings.update({
+        where: { userId: E2E_USER.id },
+        data: {
+          forecastAlerts: true,
+          riskAlerts: true,
+          recommendationAlerts: true,
+        },
+      });
+
+      const first = await generateForecastNotifications({
+        userId: E2E_USER.id,
+        businessInsights: buildInsights(prefixes[0]),
+        forecastExplainability: buildExplainability(forecastDates[0]),
+      });
+
+      assert.equal(first.created.length, 4);
+      assert.equal(first.skipped.length, 0);
+      assert.equal(first.suppressed.length, 0);
+      assert.deepEqual(
+        new Set(first.created.map((notification) => notification.type)),
+        new Set(["risk", "forecast", "recommendation"])
+      );
+      assert.ok(
+        first.created.some(
+          (notification) =>
+            notification.title === `${prefixes[0]} opportunity` &&
+            notification.type === "forecast"
+        )
+      );
+      assert.ok(
+        first.created.some(
+          (notification) =>
+            notification.title === `${prefixes[0]} recommendation` &&
+            notification.type === "recommendation"
+        )
+      );
+      assert.ok(
+        first.created.some(
+          (notification) =>
+            notification.title === "Weak Forecast Day" &&
+            notification.relatedDate === forecastDates[0]
+        )
+      );
+      assert.equal(
+        await prisma.notification.count({
+          where: {
+            userId: E2E_USER.id,
+            title: `${prefixes[0]} planning`,
+          },
+        }),
+        0
+      );
+
+      const second = await generateForecastNotifications({
+        userId: E2E_USER.id,
+        businessInsights: buildInsights(prefixes[0]),
+        forecastExplainability: buildExplainability(forecastDates[0]),
+      });
+
+      assert.equal(second.created.length, 0);
+      assert.equal(second.skipped.length, 4);
+      assert.equal(second.suppressed.length, 0);
+
+      await prisma.userSettings.update({
+        where: { userId: E2E_USER.id },
+        data: {
+          forecastAlerts: false,
+          riskAlerts: false,
+          recommendationAlerts: true,
+        },
+      });
+
+      const partial = await generateForecastNotifications({
+        userId: E2E_USER.id,
+        businessInsights: buildInsights(prefixes[1]),
+        forecastExplainability: buildExplainability(forecastDates[1]),
+      });
+
+      assert.equal(partial.created.length, 2);
+      assert.equal(partial.skipped.length, 0);
+      assert.equal(partial.suppressed.length, 2);
+      assert.ok(
+        partial.created.every(
+          (notification) =>
+            notification.title === `${prefixes[1]} opportunity` ||
+            notification.title === `${prefixes[1]} recommendation`
+        )
+      );
+      assert.deepEqual(
+        new Set(
+          partial.suppressed.map((entry) => entry.preference)
+        ),
+        new Set(["riskAlerts", "forecastAlerts"])
+      );
+      assert.ok(
+        partial.suppressed.some(
+          (entry) =>
+            entry.type === "risk" &&
+            entry.title === `${prefixes[1]} risk alert`
+        )
+      );
+      assert.ok(
+        partial.suppressed.some(
+          (entry) =>
+            entry.type === "forecast" &&
+            entry.title === "Weak Forecast Day"
+        )
+      );
+      assert.equal(
+        await prisma.notification.count({
+          where: {
+            userId: E2E_USER.id,
+            title: `${prefixes[1]} risk alert`,
+          },
+        }),
+        0
+      );
+      assert.equal(
+        await prisma.notification.count({
+          where: {
+            userId: E2E_USER.id,
+            type: "forecast",
+            title: "Weak Forecast Day",
+            relatedDate: new Date(`${forecastDates[1]}T00:00:00.000Z`),
+          },
+        }),
+        0
+      );
+
+      await prisma.userSettings.update({
+        where: { userId: E2E_USER.id },
+        data: {
+          recommendationAlerts: false,
+        },
+      });
+
+      const none = await generateForecastNotifications({
+        userId: E2E_USER.id,
+        businessInsights: buildInsights(prefixes[2]),
+        forecastExplainability: buildExplainability(forecastDates[2]),
+      });
+
+      assert.equal(none.created.length, 0);
+      assert.equal(none.skipped.length, 0);
+      assert.equal(none.suppressed.length, 4);
+      assert.ok(
+        none.suppressed.every(
+          (entry) =>
+            !entry.title.includes(`${prefixes[2]} planning`)
+        )
+      );
+      assert.deepEqual(
+        new Set(none.suppressed.map((entry) => entry.preference)),
+        new Set([
+          "riskAlerts",
+          "recommendationAlerts",
+          "forecastAlerts",
+        ])
+      );
+      assert.equal(
+        await prisma.notification.count({
+          where: {
+            userId: E2E_USER.id,
+            OR: [
+              {
+                title: {
+                  contains: prefixes[2],
+                },
+              },
+              {
+                title: "Weak Forecast Day",
+                relatedDate: new Date(
+                  `${forecastDates[2]}T00:00:00.000Z`
+                ),
+              },
+            ],
+          },
+        }),
+        0
+      );
+    } finally {
+      await prisma.userSettings.update({
+        where: { userId: E2E_USER.id },
+        data: {
+          forecastAlerts: true,
+          riskAlerts: true,
+          recommendationAlerts: true,
+        },
+      });
+      await prisma.notification.deleteMany({
+        where: {
+          userId: E2E_USER.id,
+          OR: [
+            ...prefixes.map((prefix) => ({
+              title: {
+                contains: prefix,
+              },
+            })),
+            ...forecastDates.map((date) => ({
+              title: "Weak Forecast Day",
+              relatedDate: new Date(`${date}T00:00:00.000Z`),
+            })),
+          ],
+        },
       });
     }
   });

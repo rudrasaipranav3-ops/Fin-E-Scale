@@ -1,13 +1,17 @@
 # Notification Center and API
 
 Phase 13 added server-side filtering, offset pagination, and bulk cleanup of read
-notifications. Phase 14 adds case-insensitive search, newest/oldest sorting, and
-keyset cursor pagination while preserving the existing offset contract. The
-dashboard notification dialog exposes these capabilities directly. No Prisma
-migration, scheduler, or external delivery channel is required.
+notifications. Phase 14 added case-insensitive search, newest/oldest sorting, and
+keyset cursor pagination while preserving the existing offset contract. Phase 15
+adds priority and inclusive UTC date-range (`from`/`to`) filters and enforces the
+existing per-category alert preferences when forecast analytics generates
+notifications. The dashboard notification dialog exposes these capabilities
+directly. No Prisma migration, scheduler, or external delivery channel is
+required.
 
 Related documents:
 
+- [`phase-15-checklist.md`](./phase-15-checklist.md) - current implementation and verification record
 - [`phase-14-checklist.md`](./phase-14-checklist.md) — current implementation and verification record
 - [`phase-13-checklist.md`](./phase-13-checklist.md) — prior filtering, pagination, and read-cleanup record
 - [`../security/rbac.md`](../security/rbac.md) — user-scoping policy for notification routes
@@ -61,6 +65,15 @@ treated as a notification identifier.
 | `status` | `all`, `unread`, `read` | `all` | `unread` filters `read = false`; `read` filters `read = true` |
 | `q` | Search string, max `100` chars | no search | Trims whitespace; case-insensitive substring match on `title`, `message`, and `relatedMetric`; empty or whitespace-only is ignored |
 | `sort` | `newest`, `oldest` | `newest` | Case-insensitive; `newest` orders `createdAt desc, id desc`; `oldest` orders `createdAt asc, id asc` |
+| `priority` | `low`, `medium`, `high` | all priorities | Case-insensitive; trims surrounding whitespace; matches the stored notification priority |
+| `from` | `YYYY-MM-DD` | no lower bound | Inclusive UTC calendar-day lower bound on notification `createdAt` |
+| `to` | `YYYY-MM-DD` | no upper bound | Inclusive UTC calendar-day upper bound on notification `createdAt` (implemented as `<` the next UTC day) |
+
+`from` and `to` filter notification creation time (`createdAt`), not
+`relatedDate`, and may be supplied independently or together. Both bounds are
+inclusive calendar days interpreted in UTC; when both are present, `from` must
+be less than or equal to `to`. Calendar-only strings are validated strictly, so
+impossible dates such as `2026-02-30` and non-padded values are rejected.
 
 Query validation runs in the route/controller before any database call and
 returns `400` with a safe message:
@@ -73,10 +86,13 @@ returns `400` with a safe message:
 ```
 
 Invalid cases include non-integer or out-of-range `limit`, negative or
-non-integer `offset`, unknown `type`, `status`, or `sort`, repeated parameters
-that arrive as arrays (for example `?type=risk&type=forecast`), a non-string or
-overlong `q`, an invalid or overlong `cursor`, `cursor` combined with `offset`,
-and an unknown or foreign cursor id. The cursor ownership lookup runs after the
+non-integer `offset`, unknown `type`, `status`, `sort`, or `priority`, repeated
+parameters that arrive as arrays (for example `?type=risk&type=forecast` or
+`?priority=high&priority=low`), a non-string or overlong `q`, an invalid or
+overlong `cursor`, `cursor` combined with `offset`, and an unknown or foreign
+cursor id. Date filters reject non-`YYYY-MM-DD` values, impossible calendar
+dates, repeated `from`/`to` parameters, and ranges where `from` is after `to`
+(`"from cannot be after to."`). The cursor ownership lookup runs after the
 synchronous query parser; `getNotifications` raises `NotificationQueryError`,
 and the route returns the safe `400` body itself. Validation is explicit in the
 route/controller because the production global error handler masks thrown error
@@ -144,12 +160,14 @@ Field semantics:
   (`createdAt`/`id` descending by default, or ascending for `oldest`) with the
   id tiebreaker making the order deterministic.
 - `unreadCount` is the caller's global unread count, independent of the active
-  filter, search, or sort, so the header bell and dialog badge remain accurate.
+  filter, priority, date range, search, or sort, so the header bell and dialog
+  badge remain accurate.
 - `counts` contains the caller's global `total`, `unread`, and `read` counts,
-  independent of the active filter/search/sort. The identity
-  `counts.total = counts.unread + counts.read` holds.
+  independent of the active filter, priority, date range, search, or sort. The
+  identity `counts.total = counts.unread + counts.read` holds.
 - `pagination.total` is the number of rows matching the active `type`, `status`,
-  and `q` filters (not just the remaining rows after the cursor).
+  `q`, `priority`, `from`, and `to` filters (not just the remaining rows after
+  the cursor).
 - `pagination.hasMore` is true when more matching rows remain after the returned
   page. Offset mode compares the requested offset plus the page length against
   `pagination.total`; cursor mode fetches one extra row to determine `hasMore`
@@ -167,9 +185,11 @@ Cursor pagination is keyset-based on `(createdAt, id)` strictly after the cursor
 row in the active sort direction. This keeps subsequent pages stable when newer
 notifications arrive between requests, whereas large offset pages can shift.
 Clients must discard the cursor and request the first page again whenever the
-filter (`type`/`status`), search (`q`), or `sort` changes. If the cursor row is
-deleted between pages, the next request receives a safe `400` and the client
-should refresh the first page.
+filter (`type`/`status`/`priority`/`from`/`to`), search (`q`), or `sort`
+changes. Priority and date-range conditions combine with the keyset comparison
+through the same owned-row `where` clause. If the cursor row is deleted between
+pages, the next request receives a safe `400` and the client should refresh the
+first page.
 
 ### Bulk clear-read response
 
@@ -187,6 +207,38 @@ list after success so pagination and counts stay consistent.
 
 ---
 
+## Alert Preference Enforcement
+
+Existing per-user settings in `UserSettings` are enforced in-app without a
+schema migration. The backend treats missing settings or missing boolean
+fields as enabled, matching the monitoring alert sync behavior:
+
+| Preference | Controls |
+| --- | --- |
+| `forecastAlerts` | Strong/weak forecast-day notifications and monitoring forecasting/revenue-drift alerts |
+| `riskAlerts` | Forecast risk alerts (`type = "risk"`) and monitoring segmentation/churn/CLV/market-basket alerts |
+| `recommendationAlerts` | Actionable forecast business recommendations (including revenue-opportunity items stored with `type = "forecast"`) and monitoring recommendation alerts |
+
+`generateForecastNotifications` in
+`backend/src/services/notification.service.js` is the single forecast
+notification generator used by the analytics controller (a duplicate unused
+copy in the controller was removed). It loads the caller's preference fields
+once, skips disabled categories before the deduplication transaction, and
+returns `{ created, skipped, suppressed }`:
+
+- `created` and `skipped` retain their existing normalized notification shapes.
+- `suppressed` entries describe disabled categories as
+  `{ type, title, relatedMetric, preference }`.
+- `planning` recommendations and forecast days that are neither `high` nor
+  `low` are filtered out before preference evaluation.
+
+Suppressed items are not stored, so if a user later re-enables a category, a
+subsequent forecast run can create the notification under the normal
+deduplication rules. `emailNotifications` remains a stored preference reserved
+for a future delivery channel; no email or webhook delivery is performed.
+
+---
+
 ## Dashboard Behavior
 
 The notification dialog in `frontend/src/app/dashboard/page.tsx` provides:
@@ -200,38 +252,47 @@ The notification dialog in `frontend/src/app/dashboard/page.tsx` provides:
   request-id staleness guard.
 - A labelled **Sort notifications** selector (**Newest first**, **Oldest first**)
   that triggers a fresh first-page query with `sort=oldest` when selected.
+- A labelled **Filter by priority** selector (**All priorities**, **High
+  priority**, **Medium priority**, **Low priority**) that sends `priority` and
+  resets pagination.
+- Labelled **From date** and **To date** inputs that send `from`/`to` in
+  `YYYY-MM-DD` form and reset pagination. If a new bound would invert the range
+  (`from > to`), the opposite bound is adjusted to keep the range valid.
 - A dynamic summary showing global unread count and either the filtered total or
-  the global notification total when the **All** filter is active without a
-  search.
-- **Refresh** (reloads the first page for the active filter/search/sort),
-  **Mark all read** (shown while any unread notifications exist), **Clear read**
-  (shown when the active filter is not **Unread** and at least one read
-  notification exists), and **Load more** (requests the next page using
-  `cursor=pagination.nextCursor`; a legacy offset fallback remains for responses
-  without a cursor).
+  the global notification total when no filter, priority, date range, or search
+  is active.
+- **Refresh** (reloads the first page for the active filter/priority/date
+  range/search/sort), **Mark all read** (shown while any unread notifications
+  exist), **Clear read** (shown when the active filter is not **Unread** and at
+  least one read notification exists), and **Load more** (requests the next page
+  using `cursor=pagination.nextCursor`; a legacy offset fallback remains for
+  responses without a cursor).
 - Existing per-notification **Mark as read** and **Delete** actions, plus
   inline error/retry messaging, loading skeletons, filtered empty states, and a
-  search-specific empty state with a clear action.
+  search-specific empty state with a clear action. When priority or date
+  filters produce no matches, the empty state explains the mismatch and offers
+  **Clear filters**, which resets the type chip, priority, and both dates.
 - Request-staleness protection: each list request receives an increasing request
   identifier, and stale responses are ignored when the user switches filters,
-  searches, sorts, or triggers another refresh.
+  priorities, dates, searches, sorts, or triggers another refresh.
 - Client-side count updates for mark-read, mark-all-read, delete, and
   clear-read flows; clear-read refetches the first page for the active
-  filter/search/sort so totals match the database. Deleting the cursor row from
-  the loaded page advances the cursor to the previous loaded item.
+  filter/priority/date range/search/sort so totals match the database. Deleting
+  the cursor row from the loaded page advances the cursor to the previous loaded
+  item.
 
 Accessibility details:
 
 - The filter chips sit in a `role="group"` labelled **Filter notifications**.
-- The search box and sort selector have associated labels; icon-only controls
-  have explicit `aria-label` values.
+- The search box, sort selector, priority selector, and date inputs have
+  associated labels; icon-only controls have explicit `aria-label` values.
 - Decorative unread indicators are hidden from assistive technology while the
   visible **Unread** text label conveys state.
 - Buttons with visible text keep their accessible name aligned with the
   visible label (no mismatched `aria-label` overrides).
 - The full-stack axe scan opens the notification dialog in both dark and light
-  themes, confirms the search and sort controls are present, and checks
-  critical/serious violations alongside the rest of the dashboard.
+  themes, confirms the search, sort, priority, and date controls are present,
+  and checks critical/serious violations alongside the rest of the dashboard.
 
 ---
 
@@ -248,9 +309,16 @@ Accessibility details:
   - Newest/oldest ordering, combined search + filter queries, offset pagination,
     and keyset cursor pagination across multiple pages in both sort directions
     with no duplicates or gaps.
-  - Invalid `limit`, `offset`, `type`, `status`, `q`, `sort`, and `cursor`
-    queries (including repeated parameters, overlong search, cursor + offset,
-    and missing/foreign cursors) return safe `400` messages.
+  - Priority and inclusive UTC date-range filtering (including single-day bounds,
+    independent `from`/`to`, combined type/status/search/priority/range queries,
+    and priority + cursor pagination) with another user's matching row excluded.
+  - Invalid `limit`, `offset`, `type`, `status`, `q`, `sort`, `cursor`,
+    `priority`, `from`, and `to` queries (including repeated parameters, invalid
+    calendar dates, inverted ranges, overlong search, cursor + offset, and
+    missing/foreign cursors) return safe `400` messages.
+  - Forecast notification generation enforces `riskAlerts`,
+    `recommendationAlerts`, and `forecastAlerts` for created/suppressed/skipped
+    categories while preserving deduplication.
   - Bulk clear-read deletes only the caller's read rows, preserves unread rows,
     and leaves another user's notification untouched.
 - `frontend/e2e-fullstack/notifications.spec.ts` verifies:
@@ -264,16 +332,22 @@ Accessibility details:
     uses `cursor=<nextCursor>` without `offset`.
   - Search requests (`q`), search empty state and **Clear search**, and
     **Oldest first** sorting with ordered results.
+  - Priority requests, `from`/`to` date-range requests, the combined no-match
+    state, and **Clear filters** restoring the unfiltered list.
 - `frontend/e2e-fullstack/accessibility.spec.ts` verifies the notification
-  dialog's search box and sort selector are rendered and scans the open dialog in
-  both themes.
+  dialog's search box, sort selector, priority selector, and date inputs are
+  rendered and scans the open dialog in both themes.
 
 ---
 
 ## Operational Boundaries
 
 - No schema migration, new table, or new index was added; existing `Notification`
-  rows and indexes are used.
+  rows and indexes (including the existing `userId`, `createdAt`, `priority`, and
+  `type` indexes) are used.
+- Priority filters match stored strings case-insensitively; date filters use
+  UTC calendar-day bounds on `createdAt`. They are intended for per-user
+  notification volumes and do not alter `relatedDate` semantics.
 - Search uses case-insensitive substring matching over `title`, `message`, and
   `relatedMetric` without a dedicated full-text or trigram index. It is suitable
   for per-user notification volumes; if volume grows substantially, adding a
@@ -285,6 +359,12 @@ Accessibility details:
 - No background job, retention policy, or external delivery (email/webhook) is
   added. Read notifications remain until a user deletes them individually or
   uses **Clear read**.
-- Query validation is intentionally strict (integer limits, allowlisted filter
-  and sort values, one value per parameter, bounded search text, validated
-  cursor ids). Clients should send one value per parameter.
+- Query validation is intentionally strict (integer limits, allowlisted filter,
+  sort, and priority values, validated calendar dates and range order, one value
+  per parameter, bounded search text, validated cursor ids). Clients should send
+  one value per parameter.
+- Forecast-generated notifications respect existing alert preferences before
+  deduplication. Preference changes apply to future generation runs; existing
+  stored notifications are not retroactively deleted or mutated.
+- `emailNotifications` does not trigger external delivery; notification
+  generation and sync remain in-app only.

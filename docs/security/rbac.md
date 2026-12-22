@@ -49,10 +49,12 @@ write to `req.user.id`. The `admin` role does not bypass this scoping.
 - `GET /api/notifications` validates `limit` (`1`–`100`), `offset`
   (`>= 0`), `cursor` (notification id; not combinable with `offset`), `type`
   (`risk`, `forecast`, `recommendation`, `monitoring`), `status` (`all`,
-  `unread`, `read`), `q` (max `100` characters), and `sort` (`newest`,
+  `unread`, `read`), `priority` (`low`, `medium`, `high`), `from`/`to`
+  (inclusive UTC calendar days in strict `YYYY-MM-DD` format on `createdAt`,
+  with `from <= to`), `q` (max `100` characters), and `sort` (`newest`,
   `oldest`) before querying and returns safe `400` messages for invalid values.
-  Filters, search, and sort only narrow or order the caller's own rows; they
-  never broaden access across users.
+  Filters, priority/date constraints, search, and sort only narrow or order the
+  caller's own rows; they never broaden access across users.
 - Cursor lookup uses `{ id: cursor, userId }`. An unknown cursor or another
   user's notification id is rejected with a safe `400` and never reveals or
   returns foreign rows.
@@ -67,6 +69,10 @@ write to `req.user.id`. The `admin` role does not bypass this scoping.
   (`total`/`unread`/`read`), and filtered `pagination` (`total`/`limit`/
   `offset`/`hasMore`/`mode`/`nextCursor`); counts are derived from the caller's
   rows only.
+- Forecast notification generation reads the caller's own `UserSettings` alert
+  preferences (`forecastAlerts`, `riskAlerts`, `recommendationAlerts`) and
+  suppresses disabled categories before deduplication; it never creates rows
+  for another user.
 
 Details are documented in
 [`../operations/notifications.md`](../operations/notifications.md).
@@ -202,11 +208,14 @@ Behavior and safety properties:
   metrics and refresh with no account detail, and that standard users do not
   see admin controls.
 - `frontend/e2e-fullstack/notifications.spec.ts` verifies notification-center
-  filtering, search, sorting, cursor pagination, mark-read, and bulk clear-read
-  flows against the seeded standard account; `backend/tests/api.test.js` also
-  verifies that clearing read notifications leaves unread rows and another
-  user's notification untouched, and that search/sort/cursor results are scoped
-  to the caller (a foreign cursor id is rejected with `400`).
+  filtering, priority/date-range filtering, search, sorting, cursor pagination,
+  mark-read, and bulk clear-read flows against the seeded standard account;
+  `backend/tests/api.test.js` also verifies that clearing read notifications
+  leaves unread rows and another user's notification untouched, that
+  priority/date/search/sort/cursor results are scoped to the caller (a foreign
+  matching row is excluded and a foreign cursor id is rejected with `400`), and
+  that forecast notification preference enforcement applies only to the
+  caller's settings.
 - `frontend/e2e-fullstack/accessibility.spec.ts` scans the open notification
   dialog on the standard dashboard and the admin Settings page with the
   Platform Monitoring card in both themes; the Settings page passes label
@@ -225,5 +234,8 @@ Behavior and safety properties:
 - Aggregate platform monitoring is counts-only; per-account cross-user
   monitoring drill-down, scheduled evaluations, and configurable thresholds
   remain future work.
+- Settings only control in-app notification generation/sync. Email or webhook
+  delivery and cross-user administrative notification access remain out of
+  scope.
 - Account verification/suspension is unchanged; `isVerified` remains the
   existing authentication gate.
