@@ -47,23 +47,33 @@ Related documents:
 | Visual snapshots | Not run locally on Windows; committed baselines are Linux-only and CI verifies them. The notification dialog remains closed in existing visual captures, so no baseline regeneration is expected. No Windows snapshots are committed |
 | Working tree hygiene | `frontend/AGENTS.md` restored after dev-server auto-modification; no generated logs or Windows snapshots; `recommendation-log.json` untouched and untracked |
 
+Fix made during release verification:
+
+- The first push (`bb6667f`) triggered a newly published GitHub advisory
+  (`GHSA-rr9w-vmjp-9cg9` / `CVE-2026-137940`, Pillow `<=13.0.0`, no fixed
+  release available) and the ML job's `pip-audit` step failed before tests.
+  The ML service never imported Pillow or matplotlib, so `77c2ab3` removed that
+  unused plotting stack from `ml-service/requirements.txt`, re-verified a clean
+  environment install (tests 4/4, `pip-audit` clean), and pushed again; CI then
+  passed 5/5.
+
 ---
 
-## 14C. Release Verification (Pending)
+## 14C. Release Verification (2026-12-22)
 
 | Check | Result |
 | --- | --- |
-| Commit pushed to `main` | Pending |
-| GitHub Actions CI (`frontend`, `backend`, `full-stack-e2e`, `lighthouse`, `ml`) | Pending |
-| CodeQL status | Pending |
-| Open CodeQL / Dependabot alerts and open PRs | Pending |
-| Vercel production release | Pending |
-| Production `/api/health` and `/api/ready` | Pending |
-| Production unauthenticated notification protection (including search/sort/cursor queries) | Pending |
-| Production manual smoke workflow | Pending |
-| Production manual uptime workflow | Pending |
-| Scheduled workflow recheck | Pending |
-| Working tree clean except untouched `recommendation-log.json` | Pending |
+| Commit pushed to `main` | Done — implementation commit `bb6667f` (`feat: add Phase 14 notification search, sorting, and cursor pagination`) plus dependency-audit remediation commit `77c2ab3` (`fix: remediate newly published backend and ML dependency advisories`), which is the verified production release; this evidence update is a follow-up docs commit |
+| GitHub Actions CI (`frontend`, `backend`, `full-stack-e2e`, `lighthouse`, `ml`) | Success on `77c2ab3` — run `50978669252`, 5/5 jobs green (Frontend typecheck/build/lint/test, Backend integration tests, Full-stack authenticated E2E, Lighthouse performance budgets, ML service tests). The first run on `bb6667f` (`50977234854`) passed 4/5 jobs but failed the ML dependency audit on the newly published Pillow advisory before any ML tests ran; fixed in `77c2ab3` by removing the unused plotting stack |
+| CodeQL status | Success — run `50978669148` on `77c2ab3` |
+| Open CodeQL / Dependabot alerts and open PRs | 0 CodeQL alerts, 0 Dependabot alerts; 5 open scheduled Dependabot version-update PRs (#14, #16–#19) opened by the weekly Monday schedule, none security-driven and not part of this release |
+| Vercel production release | Frontend `X-Release` and `app-release` meta tag `77c2ab3eb78567aaa1b2f8382593c7587441fc7c`; `/api/health` and `/api/ready` JSON `release` match |
+| Production `/api/health` and `/api/ready` | `/api/health` 200 (`status=OK`, PostgreSQL connected, production); `/api/ready` 200 (`status=READY`, database + ML service true) |
+| Production unauthenticated notification protection | `GET /api/notifications`, `?q=test`, `?sort=oldest`, `?cursor=not-a-real-id`, `?limit=0`, `?cursor=x&offset=0`, and `DELETE /api/notifications/read` all returned `401` with `success: false`, `authenticated: false`, and `"Authentication required."` |
+| Production manual smoke workflow | Success — run `50979503845` on `77c2ab3` |
+| Production manual uptime workflow | Success — run `50979509278` on `77c2ab3` |
+| Scheduled workflow recheck | Latest observed scheduled uptime success `50958023005` (2026-12-22T02:53:03Z) and scheduled smoke success `50820677575` (2026-12-21T14:19:37Z) on prior release `6255203`; manual dispatches on `77c2ab3` pass |
+| Working tree clean except untouched `recommendation-log.json` | Confirmed before the evidence commit; `recommendation-log.json` remains untracked and untouched |
 
 ---
 
