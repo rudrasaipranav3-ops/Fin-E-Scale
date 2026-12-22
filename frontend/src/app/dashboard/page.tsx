@@ -83,6 +83,17 @@ import type {
   ForecastExplanation,
   ModelComparison,
 } from "@/types/forecast";
+import {
+  DEFAULT_DASHBOARD_PREFERENCES,
+  FORECAST_HORIZON_OPTIONS,
+  HISTORY_FILTER_OPTIONS,
+  getHistoryFilterForDateRange,
+  normalizeDashboardPreferences,
+  type DashboardPreferences,
+  type DefaultDateRange,
+  type ForecastHorizon,
+  type HistoryFilter,
+} from "@/utils/dashboard-preferences";
 
 const API_URL =
   process.env.NEXT_PUBLIC_API_URL?.replace(/\/$/, "") ||
@@ -132,6 +143,12 @@ type SessionResponse = {
   success?: boolean;
   authenticated?: boolean;
   user?: AuthUser;
+  message?: string;
+};
+
+type SettingsResponse = {
+  success?: boolean;
+  settings?: unknown;
   message?: string;
 };
 
@@ -470,6 +487,11 @@ export default function DashboardPage() {
   const [checkingSession, setCheckingSession] = useState(true);
   const [loggingOut, setLoggingOut] = useState(false);
   const [sessionError, setSessionError] = useState("");
+  const [dashboardPreferences, setDashboardPreferences] =
+    useState<DashboardPreferences>(DEFAULT_DASHBOARD_PREFERENCES);
+  const [dashboardPreferencesReady, setDashboardPreferencesReady] =
+    useState(false);
+  const dashboardPreferencesRequestIdRef = useRef(0);
   const [recommendationData, setRecommendationData] =
     useState<RecommendationData | null>(null);
   const [loadingRecommendations, setLoadingRecommendations] =
@@ -582,6 +604,72 @@ export default function DashboardPage() {
     router.replace("/auth");
     router.refresh();
   }, [router]);
+
+  useEffect(() => {
+    if (!user) return;
+
+    const requestId = ++dashboardPreferencesRequestIdRef.current;
+    let active = true;
+
+    async function loadDashboardPreferences() {
+      let nextPreferences = DEFAULT_DASHBOARD_PREFERENCES;
+
+      try {
+        const response = await fetch(
+          `${API_URL}/api/settings`,
+          createGetRequest()
+        );
+
+        if (!active || requestId !== dashboardPreferencesRequestIdRef.current) {
+          return;
+        }
+
+        if (isAuthenticationFailure(response)) {
+          handleSessionExpired();
+          return;
+        }
+
+        if (response.ok) {
+          const result = await readJsonResponse<SettingsResponse>(response);
+
+          if (
+            !active ||
+            requestId !== dashboardPreferencesRequestIdRef.current
+          ) {
+            return;
+          }
+
+          if (result?.success) {
+            nextPreferences = normalizeDashboardPreferences(result.settings);
+          }
+        } else {
+          console.error(
+            `Dashboard preferences loading error: ${response.status}`
+          );
+        }
+      } catch (error) {
+        if (!active || requestId !== dashboardPreferencesRequestIdRef.current) {
+          return;
+        }
+
+        console.error("Dashboard preferences loading error:", error);
+      }
+
+      if (!active || requestId !== dashboardPreferencesRequestIdRef.current) {
+        return;
+      }
+
+      setDashboardPreferences(nextPreferences);
+      setDashboardPreferencesReady(true);
+    }
+
+    void loadDashboardPreferences();
+
+    return () => {
+      active = false;
+      dashboardPreferencesRequestIdRef.current += 1;
+    };
+  }, [handleSessionExpired, user]);
 
   const fetchNotifications = useCallback(
     async ({
@@ -1303,12 +1391,15 @@ export default function DashboardPage() {
     );
   }
 
-  if (!user) {
+  if (!user || !dashboardPreferencesReady) {
     return <DashboardLoadingScreen />;
   }
 
   return (
-    <main className="relative min-h-screen overflow-hidden bg-background text-foreground dark:text-white">
+    <main
+      data-dashboard-density={dashboardPreferences.dashboardDensity}
+      className="relative min-h-screen overflow-hidden bg-background text-foreground dark:text-white"
+    >
       <style jsx global>{`
         button:focus-visible:not(:disabled),
         [role="button"]:focus-visible:not([aria-disabled="true"]),
@@ -1354,6 +1445,46 @@ export default function DashboardPage() {
 
         .dashboard-table-scroll::-webkit-scrollbar-thumb:hover {
           background: rgba(167, 139, 250, 0.7);
+        }
+
+        [data-dashboard-density="compact"] .print-report {
+          padding: 0.75rem;
+        }
+
+        @media (min-width: 640px) {
+          [data-dashboard-density="compact"] .print-report {
+            padding: 1rem;
+          }
+        }
+
+        @media (min-width: 768px) {
+          [data-dashboard-density="compact"] .print-report {
+            padding: 1.25rem;
+          }
+        }
+
+        [data-dashboard-density="compact"] .print-report .dashboard-card {
+          padding: 1rem;
+        }
+
+        [data-dashboard-density="compact"] .print-report .mt-6 {
+          margin-top: 1rem;
+        }
+
+        [data-dashboard-density="compact"] .print-report .mt-8 {
+          margin-top: 1.25rem;
+        }
+
+        [data-dashboard-density="compact"] .print-report .gap-6 {
+          gap: 1rem;
+        }
+
+        [data-dashboard-density="compact"]
+          .print-report
+          .space-y-6
+          > :not([hidden])
+          ~ :not([hidden]) {
+          margin-top: 1rem;
         }
 
         @media (max-width: 639px) {
@@ -1612,7 +1743,11 @@ export default function DashboardPage() {
     onOpenCustomer={(id) => setProfileCustomerId(id)}
   />
 ) : activeTab === "forecasting" ? (
-  <ForecastingModule onSessionExpired={handleSessionExpired} />
+  <ForecastingModule
+    onSessionExpired={handleSessionExpired}
+    defaultForecastHorizon={dashboardPreferences.defaultForecastHorizon}
+    defaultDateRange={dashboardPreferences.defaultDateRange}
+  />
 ) : (
   <ModelMonitoringModule
     onSessionExpired={handleSessionExpired}
@@ -3413,7 +3548,7 @@ function DashboardCard({
 }) {
   return (
     <div
-      className={`rounded-2xl border border-border dark:border-white/10 bg-muted dark:bg-white/[0.035] p-5 shadow-[0_20px_70px_rgba(0,0,0,.2)] backdrop-blur-xl md:p-6 ${className}`}
+      className={`dashboard-card rounded-2xl border border-border dark:border-white/10 bg-muted dark:bg-white/[0.035] p-5 shadow-[0_20px_70px_rgba(0,0,0,.2)] backdrop-blur-xl md:p-6 ${className}`}
     >
       {children}
     </div>
@@ -6213,8 +6348,12 @@ function RecommendationModule({
 
 function ForecastingModule({
   onSessionExpired,
+  defaultForecastHorizon,
+  defaultDateRange,
 }: {
   onSessionExpired: () => void;
+  defaultForecastHorizon: ForecastHorizon;
+  defaultDateRange: DefaultDateRange;
 }) {
   const [data, setData] = useState<ForecastData | null>(null);
   const [loading, setLoading] = useState(true);
@@ -6222,11 +6361,13 @@ function ForecastingModule({
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
 
-  const [horizon, setHorizon] = useState(7);
+  const [horizon, setHorizon] = useState<ForecastHorizon>(
+    defaultForecastHorizon
+  );
 
-  const [historyFilter, setHistoryFilter] = useState<
-    "7" | "30" | "60" | "all"
-  >("30");
+  const [historyFilter, setHistoryFilter] = useState<HistoryFilter>(() =>
+    getHistoryFilterForDateRange(defaultDateRange)
+  );
 
   const [historyPage, setHistoryPage] = useState(1);
 
@@ -6246,7 +6387,7 @@ function ForecastingModule({
             "Content-Type": "application/json",
           },
           cache: "no-store",
-          body: JSON.stringify({}),
+          body: JSON.stringify({ horizon: defaultForecastHorizon }),
         }
       );
 
@@ -6283,7 +6424,7 @@ function ForecastingModule({
     } finally {
       setLoading(false);
     }
-  }, [onSessionExpired]);
+  }, [defaultForecastHorizon, onSessionExpired]);
 
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- Fetch-on-mount: the loader owns its loading state.
@@ -6459,15 +6600,16 @@ function ForecastingModule({
             aria-label="Forecast horizon"
             value={horizon}
             onChange={(event) =>
-              setHorizon(Number(event.target.value))
+              setHorizon(Number(event.target.value) as ForecastHorizon)
             }
             disabled={running}
             className="h-11 rounded-xl border border-border dark:border-white/10 bg-muted dark:bg-white/[0.035] px-3 text-sm text-foreground/80 outline-none transition-all hover:border-border dark:hover:border-white/15 hover:bg-muted dark:hover:bg-white/[0.055] focus:border-violet-400/30 focus:ring-1 focus:ring-violet-400/20 disabled:cursor-not-allowed disabled:opacity-50"
           >
-            <option value={7}>7 days</option>
-            <option value={14}>14 days</option>
-            <option value={30}>30 days</option>
-            <option value={90}>90 days</option>
+            {FORECAST_HORIZON_OPTIONS.map((option) => (
+              <option key={option} value={option}>
+                {option} days
+              </option>
+            ))}
           </select>
 
           <Button
@@ -6843,18 +6985,12 @@ function ForecastingModule({
                   </p>
                 </div>
 
-                <div className="flex items-center gap-2">
-                  {(
-                    [
-                      ["7", "Last 7 Days"],
-                      ["30", "Last 30 Days"],
-                      ["60", "Last 60 Days"],
-                      ["all", "All History"],
-                    ] as const
-                  ).map(([value, label]) => (
+                <div className="flex flex-wrap items-center gap-2">
+                  {HISTORY_FILTER_OPTIONS.map(({ value, label }) => (
                     <button
                       key={value}
                       type="button"
+                      aria-pressed={historyFilter === value}
                       onClick={() => {
                         setHistoryFilter(value);
                         setHistoryPage(1);

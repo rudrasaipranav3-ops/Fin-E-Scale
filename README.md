@@ -152,6 +152,7 @@ It includes:
 - Risk alerts
 - Automated model monitoring and drift signals
 - Notifications
+- Saved dashboard preferences for default forecast horizon, historical date range, and comfortable/compact density
 - Global command palette (Ctrl/⌘ + K)
 - CSV export, print/PDF report, and shareable deep links
 - Customer 360 profile drawer
@@ -519,6 +520,8 @@ The forecasting endpoint accepts a forecast horizon and processes completed orde
 
 The system supports configurable forecast horizons, including the validated 30-day forecasting workflow.
 
+The dashboard loads the signed-in user's saved dashboard preferences before initializing its modules. The saved forecast horizon (`7`, `14`, `30`, `60`, or `90` days) selects the initial forecast horizon and is sent on the initial forecast run; the saved historical date range (`7d`, `30d`, `90d`, or `180d`) selects the matching historical revenue filter (`7`, `30`, `90`, or `180` days, plus **All History**); and **Compact** density tightens dashboard spacing while **Comfortable** preserves the original layout. If preferences cannot be loaded or contain invalid values, the dashboard falls back to the backend defaults (`30` days, `30d`, `comfortable`). The saved date range initializes the historical filter control; the forecasting run response returns forecast points plus a historical point count, so historical revenue rows remain subject to the existing response payload.
+
 ## Forecasting Flow
 
 ```text
@@ -787,6 +790,22 @@ returns `deletedCount`; unread records and other users' notifications are
 untouched. Forecast-generated notifications enforce the user's existing alert
 preferences before deduplication, returning `created`, `skipped`, and
 `suppressed` entries.
+
+Settings endpoints (authenticated, scoped to the current user):
+
+```text
+GET   /api/settings
+PATCH /api/settings
+```
+
+`GET /api/settings` returns the caller's notification alert preferences, theme,
+dashboard density, default forecast horizon, and default date range. `PATCH`
+validates `dashboardDensity` (`comfortable`, `compact`),
+`defaultForecastHorizon` (`7`, `14`, `30`, `60`, `90`), and `defaultDateRange`
+(`7d`, `30d`, `90d`, `180d`) and returns safe `400` responses for invalid
+values. The dashboard loads `GET /api/settings` after session verification and
+waits for the preferences before rendering modules so saved density, forecast
+horizon, and historical date range apply on first paint.
 
 Model monitoring endpoints (authenticated, scoped to the current user):
 
@@ -1121,14 +1140,14 @@ npm run test:e2e
 
 The public Playwright suite starts its own Next.js server on port 3100, so a running dev server is not required. It uses the installed Chrome channel, which is available locally and on GitHub's Ubuntu runners.
 
-Authenticated full-stack tests cover login and session handling, every dashboard analytics tab (including model monitoring health, revenue drift, refresh, alert sync, and empty state), the customer 360 drawer, CSV export, share-link copying, notification center filtering, priority/date-range filters, search, sorting, cursor/offset pagination, mark-read/clear-read flows, invalid credentials, logout, and admin user-role management and aggregate platform monitoring in Settings (including hidden admin controls for standard users):
+Authenticated full-stack tests cover login and session handling, every dashboard analytics tab (including model monitoring health, revenue drift, refresh, alert sync, and empty state), saved dashboard preferences (compact density spacing, default forecast horizon on the initial forecast run, historical date-range selection, and fallback when settings cannot load), the customer 360 drawer, CSV export, share-link copying, notification center filtering, priority/date-range filters, search, sorting, cursor/offset pagination, mark-read/clear-read flows, invalid credentials, logout, and admin user-role management and aggregate platform monitoring in Settings (including hidden admin controls for standard users):
 
 ```powershell
 cd frontend
 npm run test:e2e:fullstack
 ```
 
-The full-stack config starts the Express API, a deterministic ML stub, and the frontend on port 3100. Before the API starts it runs `backend/scripts/seed-e2e.js`, which idempotently creates the standard `e2e@fin-e-scale.test` account with its settings, dataset, customers, products, orders, segments, churn/CLV predictions, recommendations, market-basket analysis, forecasts, and notifications, plus a deterministic `e2e-admin@fin-e-scale.test` admin account (with settings only) for RBAC tests. The suite lives in `frontend/e2e-fullstack/` so `npm run test:e2e` stays database-free. Notification-center coverage in `frontend/e2e-fullstack/notifications.spec.ts` verifies seeded items, type/read-status filter requests, priority and inclusive date-range requests, the combined no-match state with **Clear filters**, mark-read and mark-all-read counts, **Clear read** cleanup, cursor-based **Load more** pagination, debounced search with empty state and **Clear search**, and **Oldest first** sorting.
+The full-stack config starts the Express API, a deterministic ML stub, and the frontend on port 3100. Before the API starts it runs `backend/scripts/seed-e2e.js`, which idempotently creates the standard `e2e@fin-e-scale.test` account with its settings, dataset, customers, products, orders, segments, churn/CLV predictions, recommendations, market-basket analysis, forecasts, and notifications, plus a deterministic `e2e-admin@fin-e-scale.test` admin account (with settings only) for RBAC tests. The suite lives in `frontend/e2e-fullstack/` so `npm run test:e2e` stays database-free. Notification-center coverage in `frontend/e2e-fullstack/notifications.spec.ts` verifies seeded items, type/read-status filter requests, priority and inclusive date-range requests, the combined no-match state with **Clear filters**, mark-read and mark-all-read counts, **Clear read** cleanup, cursor-based **Load more** pagination, debounced search with empty state and **Clear search**, and **Oldest first** sorting. Dashboard-preference coverage in `frontend/e2e-fullstack/preferences.spec.ts` saves preferences through Settings, verifies compact spacing, the saved `60`-day horizon in the initial forecast request and selector, the saved **Last 90 Days** filter with **Last 180 Days** available, and verifies fallback to the backend defaults when `/api/settings` fails.
 
 ### Frontend Quality Gates
 
@@ -1209,7 +1228,7 @@ npm run test:lighthouse
 
 ### Backend
 
-Integration tests use Node's built-in test runner and Supertest. They cover API metadata, security headers, CORS, health/readiness, authentication protection, auth input validation, RBAC/admin controls (401/403 behavior, database-authoritative roles, user listing/search/pagination, role updates, self/last-admin protection, bootstrap CLI, and aggregate platform monitoring without account records), model monitoring (401 protection, seeded model health/coverage/metrics, churn drift history, cross-user isolation, anchored revenue-window drift), monitoring alert sync (deduplication, alert preferences, cross-user isolation), notification center behavior (metadata, `401` protection, type/read-status/priority filtering, inclusive UTC date-range filtering, case-insensitive title/message/metric search, newest/oldest sorting, offset and keyset cursor pagination, global counts, invalid query `400` responses, bulk clear-read, and cross-user isolation including foreign cursor rejection), forecast notification preference enforcement (created, deduplicated, and suppressed categories), and authenticated login → cookie session → `/auth/me` → dashboard summary → customer search/profile → notifications → settings → logout flows:
+Integration tests use Node's built-in test runner and Supertest. They cover API metadata, security headers, CORS, health/readiness, authentication protection, auth input validation, RBAC/admin controls (401/403 behavior, database-authoritative roles, user listing/search/pagination, role updates, self/last-admin protection, bootstrap CLI, and aggregate platform monitoring without account records), model monitoring (401 protection, seeded model health/coverage/metrics, churn drift history, cross-user isolation, anchored revenue-window drift), monitoring alert sync (deduplication, alert preferences, cross-user isolation), notification center behavior (metadata, `401` protection, type/read-status/priority filtering, inclusive UTC date-range filtering, case-insensitive title/message/metric search, newest/oldest sorting, offset and keyset cursor pagination, global counts, invalid query `400` responses, bulk clear-read, and cross-user isolation including foreign cursor rejection), forecast notification preference enforcement (created, deduplicated, and suppressed categories), settings preference validation (density, default forecast horizon, and default date range persisted with invalid values rejected as safe `400`), and authenticated login → cookie session → `/auth/me` → dashboard summary → customer search/profile → notifications → settings → logout flows:
 
 ```powershell
 cd backend
@@ -1907,6 +1926,8 @@ Phase 13 adds server-side notification-center filtering, pagination, and bulk re
 Phase 14 adds notification-center search, sorting, and keyset cursor pagination without schema changes while preserving offset pagination: `GET /api/notifications` accepts `q` (case-insensitive across `title`/`message`/`relatedMetric`, max 100 chars), `sort` (`newest` or `oldest`), and `cursor` (owned notification id, not combinable with `offset`), returning `pagination.mode` and `pagination.nextCursor` with `offset: null` in cursor mode. Cursor lookup is scoped to the signed-in user and missing/foreign cursors return safe `400` responses. The dashboard dialog adds a 300 ms debounced search box with clear actions, a newest/oldest sort selector, cursor-backed **Load more**, and a search-specific empty state. Backend tests, full-stack notification/accessibility coverage, `docs/operations/notifications.md`, and `docs/security/rbac.md` updates were added; details and verification evidence are tracked in `docs/operations/phase-14-checklist.md`.
 
 Phase 15 adds notification priority and inclusive UTC creation-date filtering plus alert-preference enforcement without schema changes: `GET /api/notifications` accepts `priority` (`low`, `medium`, `high`) and strict `YYYY-MM-DD` `from`/`to` bounds on `createdAt` (both inclusive calendar days; invalid dates, repeated parameters, and `from > to` return safe `400`), and forecast-generated notifications now consult the existing `forecastAlerts`, `riskAlerts`, and `recommendationAlerts` settings before deduplication, returning `created`, `skipped`, and `suppressed` entries. A duplicate unused forecast notification generator in the notification controller was removed so the service is the single source. The dashboard dialog adds labelled priority and date controls, sends them with existing filters, resets pagination/staleness handling on change, and offers **Clear filters** from the no-match state. Backend and full-stack tests, both-theme axe checks, `docs/operations/notifications.md`, and `docs/operations/phase-15-checklist.md` were updated; details and verification evidence are tracked in `docs/operations/phase-15-checklist.md`.
+
+Phase 16 applies saved dashboard preferences without schema changes: `frontend/src/utils/dashboard-preferences.ts` normalizes the saved density, forecast horizon, and date range with backend-matching defaults and invalid-value fallback; `frontend/src/app/dashboard/page.tsx` loads `GET /api/settings` after session verification, guards against stale responses and expired sessions, waits for preferences before mounting modules, applies compact spacing only for `compact` density, initializes the forecast horizon and historical range from saved values, includes the `60`-day horizon option, and sends the saved horizon on the initial forecast run. Backend settings validation tests, frontend unit tests, and `frontend/e2e-fullstack/preferences.spec.ts` (saved preferences plus failure fallback) were added; details and verification evidence are tracked in `docs/operations/phase-16-checklist.md`.
 
 ---
 

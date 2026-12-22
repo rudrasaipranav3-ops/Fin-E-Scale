@@ -1262,18 +1262,24 @@ describe("authenticated API flows", () => {
 
     assert.equal(initial.body.success, true);
     assert.equal(initial.body.settings.dashboardDensity, "comfortable");
+    assert.equal(initial.body.settings.defaultForecastHorizon, 30);
+    assert.equal(initial.body.settings.defaultDateRange, "30d");
 
     const updated = await request(app)
       .patch("/api/settings")
       .set("Cookie", sessionCookie)
       .send({
         dashboardDensity: "compact",
+        defaultForecastHorizon: 60,
+        defaultDateRange: "180d",
         emailNotifications: false,
       })
       .expect(200);
 
     assert.equal(updated.body.success, true);
     assert.equal(updated.body.settings.dashboardDensity, "compact");
+    assert.equal(updated.body.settings.defaultForecastHorizon, 60);
+    assert.equal(updated.body.settings.defaultDateRange, "180d");
     assert.equal(updated.body.settings.emailNotifications, false);
 
     const persisted = await request(app)
@@ -1282,7 +1288,26 @@ describe("authenticated API flows", () => {
       .expect(200);
 
     assert.equal(persisted.body.settings.dashboardDensity, "compact");
+    assert.equal(persisted.body.settings.defaultForecastHorizon, 60);
+    assert.equal(persisted.body.settings.defaultDateRange, "180d");
     assert.equal(persisted.body.settings.emailNotifications, false);
+
+    const invalidPreferences = [
+      [{ defaultForecastHorizon: 45 }, /defaultForecastHorizon must be one of/i],
+      [{ defaultDateRange: "60d" }, /defaultDateRange must be one of/i],
+      [{ dashboardDensity: "cozy" }, /dashboardDensity must be one of/i],
+    ];
+
+    for (const [payload, pattern] of invalidPreferences) {
+      const invalid = await request(app)
+        .patch("/api/settings")
+        .set("Cookie", sessionCookie)
+        .send(payload)
+        .expect(400);
+
+      assert.equal(invalid.body.success, false);
+      assert.match(invalid.body.message, pattern);
+    }
   });
 
   it("validates an uploaded CSV dataset in memory", async () => {
