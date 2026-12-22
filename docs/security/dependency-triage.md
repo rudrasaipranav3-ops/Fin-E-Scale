@@ -1,7 +1,8 @@
 # Dependency Vulnerability Triage
 
 Triage date: **2026-12-17** (Phase 7 production hardening; updated for the
-Phase 8 Prisma 7 upgrade).
+Phase 8 Prisma 7 upgrade and updated 2026-12-22 for newly published advisories
+in Prisma's transitive `mysql2` dependency and Pillow).
 
 No breaking `--force` upgrades were applied blindly. Runtime dependencies were
 upgraded, transitive fixes were applied through lockfile updates, and the
@@ -85,6 +86,18 @@ backend integration tests pass.
 (fixes available in `12.3.0`/`13.0.0`). After upgrading to `13.0.0`:
 `No known vulnerabilities found` for both `requirements.txt` and
 `requirements-dev.txt`. ML tests pass (`3 passed`).
+
+### 2026-12-22 advisories
+
+| Surface | Advisory | Resolution |
+| --- | --- | --- |
+| Backend (`prisma` -> `mysql2`) | GHSA-f763-mv98-7rv9: `mysql2 <=3.24.6` SQL injection under `NO_BACKSLASH_ESCAPES`; Prisma `7.10.1` pinned `mysql2@3.24.4` and no fixed Prisma 7 release was available | Added `backend/package.json` override `"mysql2": "3.27.0"` and refreshed `backend/package-lock.json`; Prisma remains `7.10.1`, client generation and backend tests pass, and `npm audit --audit-level=high` reports 0 vulnerabilities |
+| ML service (`pillow` via unused `matplotlib`) | GHSA-rr9w-vmjp-9cg9 / CVE-2026-137940: Pillow `<=13.0.0` `ImageMath` divide/modulo overflow crash; no fixed Pillow release was available | Removed the unused `matplotlib`/`pillow` plotting stack and their exclusive transitive pins (`contourpy`, `cycler`, `fonttools`, `kiwisolver`, `pyparsing`) from `ml-service/requirements.txt`; the FastAPI inference service only uses pandas/numpy/scikit-learn and has no image or chart code |
+
+Audit results after remediation: backend `npm audit --audit-level=high` and
+frontend `npm audit --audit-level=high` report 0 vulnerabilities;
+`pip-audit -r requirements.txt` and `-r requirements-dev.txt` report no known
+vulnerabilities, and ML tests pass in a clean virtual environment.
 
 ---
 
