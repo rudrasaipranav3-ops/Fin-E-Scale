@@ -61,6 +61,22 @@ Related documents:
 | Scheduled workflow recheck | Latest observed scheduled uptime success `51231592191` and scheduled smoke success `51070278540` on `95da2cc` |
 | Working tree clean except untouched `recommendation-log.json` | Confirmed before the evidence commit; `recommendation-log.json` remains untracked and untouched |
 
+Follow-up (2026-12-23): after the implementation verification, a newly
+published high-severity Dependabot alert (#7, GHSA-mc5p-3gj7-h877) flagged the
+frontend transitive `es-toolkit@1.50.0` via `recharts@3.11.3`; the fixed
+version is `1.53.1`. Dependabot PR #20 bumped `es-toolkit` to `1.54.0`
+(lockfile-only), passed all PR checks (CI `51225180308`, CodeQL `51225180319`,
+Dependency review `51225180291`), and merged as
+`5c034dfa551d8cac0a774f34b88643a0196ab64c`. Re-verified on `5c034df`: fresh
+`npm ci`, `npm audit --audit-level=high` 0 vulnerabilities, typecheck, lint,
+24/24 unit tests, production build, 26/26 full-stack non-visual E2E, CI run
+`51247849628` (5/5 jobs), CodeQL run `51247849682`, production release/health/
+ready and unauthenticated settings/forecast `401` checks matching `5c034df`,
+manual smoke run `51248968816`, and manual uptime run `51248971862`. Open
+Dependabot alerts returned to 0; details are recorded in
+`docs/security/dependency-triage.md`. This dependency-triage and evidence
+update is a follow-up docs commit.
+
 ---
 
 ## 16D. Deferred / Follow-ups Carried Forward

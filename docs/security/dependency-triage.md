@@ -1,8 +1,10 @@
 # Dependency Vulnerability Triage
 
 Triage date: **2026-12-17** (Phase 7 production hardening; updated for the
-Phase 8 Prisma 7 upgrade and updated 2026-12-22 for newly published advisories
-in Prisma's transitive `mysql2` dependency and Pillow).
+Phase 8 Prisma 7 upgrade, updated 2026-12-22 for newly published advisories
+in Prisma's transitive `mysql2` dependency and Pillow, and updated 2026-12-23
+for the high-severity advisory in the frontend's transitive `es-toolkit`
+dependency).
 
 No breaking `--force` upgrades were applied blindly. Runtime dependencies were
 upgraded, transitive fixes were applied through lockfile updates, and the
@@ -99,6 +101,12 @@ frontend `npm audit --audit-level=high` report 0 vulnerabilities;
 `pip-audit -r requirements.txt` and `-r requirements-dev.txt` report no known
 vulnerabilities, and ML tests pass in a clean virtual environment.
 
+### 2026-12-23 advisory
+
+| Surface | Advisory | Resolution |
+| --- | --- | --- |
+| Frontend (`recharts` -> `es-toolkit`) | GHSA-mc5p-3gj7-h877 (high): `es-toolkit >=1.26.0, <1.53.1` `compat` `template` compiles attacker-controlled options into executable source; `recharts@3.11.3` pinned `es-toolkit@1.50.0` | Dependabot PR #20 bumped the transitive `es-toolkit` from `1.50.0` to `1.54.0` in `frontend/package-lock.json`; merged as `5c034df`. Fresh `npm ci` and `npm audit --audit-level=high` report 0 vulnerabilities; typecheck, lint, 24/24 unit tests, production build, and 26/26 full-stack non-visual E2E pass |
+
 ---
 
 ## Resolved Risk: Prisma CLI/Config Advisories
@@ -189,6 +197,27 @@ The merged minor/patch updates were re-verified locally on `2ed1d96` with fresh
 `npm ci` installs, backend integration tests, frontend typecheck/lint/unit/
 production build, ML clean-environment tests/audit, and full-stack E2E as part
 of Phase 15 verification. No `--force` upgrade was applied.
+
+---
+
+## Dependabot Security Update (2026-12-23)
+
+Dependabot alert #7 (high, GHSA-mc5p-3gj7-h877) flagged the transitive
+`es-toolkit@1.50.0` pulled in by `recharts@3.11.3`; the fixed version is
+`1.53.1`. PR #20 bumped `es-toolkit` to `1.54.0` as a lockfile-only change and
+passed all PR checks:
+
+- CI run `51225180308` - all 5 jobs success
+- CodeQL run `51225180319` - success
+- Dependency review run `51225180291` - success
+
+Merged as `5c034dfa551d8cac0a774f34b88643a0196ab64c` (base `95da2cc`, the
+Phase 16 implementation commit). Re-verified on `5c034df`: fresh `npm ci`,
+`npm audit --audit-level=high` 0 vulnerabilities, `npx tsc --noEmit`, lint,
+24/24 unit tests, production build, 26/26 full-stack non-visual E2E, CI run
+`51247849628` (5/5 jobs), CodeQL run `51247849682`, production release/health/
+ready matched `5c034df`, manual smoke run `51248968816`, and manual uptime run
+`51248971862`. Open Dependabot alerts returned to 0.
 
 ---
 
