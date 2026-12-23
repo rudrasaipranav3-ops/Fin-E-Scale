@@ -45,7 +45,19 @@ Related documents:
 
 ## 19C. Release Verification
 
-Pending implementation push, CI/CodeQL, production deployment verification, and evidence update.
+| Check | Result |
+| --- | --- |
+| Commit pushed to `main` | Done - implementation commit `5e378ea480b04b24234d405991a9f03d5331f0ac` (`feat: apply Phase 19 notification preferences`), which is the verified production release; this evidence update is a follow-up docs commit |
+| GitHub Actions CI (`frontend`, `backend`, `full-stack-e2e`, `lighthouse`, `ml`) | Success on `5e378ea` - run `51275134181`, 5/5 jobs green (`Frontend typecheck, build, lint, test`, `Backend integration tests`, `Full-stack authenticated E2E`, `Lighthouse performance budgets`, `ML service tests`) |
+| CodeQL status | Success - run `51275134239` on `5e378ea` |
+| Open CodeQL / Dependabot alerts and open PRs | 0 open CodeQL alerts, 0 open Dependabot alerts; 2 open Dependabot major PRs deferred (#17 `motion` 12 -> 15 and #18 `typescript` 5.9 -> 7.1) |
+| Vercel production release | Frontend `X-Release` and `app-release` meta tag `5e378ea480b04b24234d405991a9f03d5331f0ac`; `/api/health` and `/api/ready` JSON `release` match |
+| Production `/api/health` and `/api/ready` | `/api/health` 200 (`status=OK`, PostgreSQL connected, production); `/api/ready` 200 (`status=READY`, database + ML service true) |
+| Production unauthenticated route protection | `GET /api/settings`, `POST /api/analytics/forecasting/run`, and `DELETE /api/notifications/read?olderThanDays=30` returned `401` with `success: false`, `authenticated: false`, and `"Authentication required."` |
+| Production manual smoke workflow | Success - run `51275960983` on `5e378ea` |
+| Production manual uptime workflow | Success - run `51275965200` on `5e378ea` |
+| Scheduled workflow recheck | Latest observed scheduled uptime success `51231592191` and scheduled smoke success `51070278540` on `95da2cc` (latest scheduled runs available) |
+| Working tree clean except untouched `recommendation-log.json` | Confirmed before the evidence commit; `recommendation-log.json` remains untracked and untouched |
 
 ---
 
