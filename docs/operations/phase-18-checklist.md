@@ -42,6 +42,24 @@ Related documents:
 
 ---
 
+## 18C. Release Verification
+
+| Check | Result |
+| --- | --- |
+| Commit pushed to `main` | Done - implementation commit `59be5a7ed275f80948e8b6c65b2143308a396268` (`feat: apply Phase 18 extended forecast history`), which is the verified production release; this evidence update is a follow-up docs commit |
+| GitHub Actions CI (`frontend`, `backend`, `full-stack-e2e`, `lighthouse`, `ml`) | Success on `59be5a7` - run `51266464901`, 5/5 jobs green (`Frontend typecheck, build, lint, test`, `Backend integration tests`, `Full-stack authenticated E2E`, `Lighthouse performance budgets`, `ML service tests`) |
+| CodeQL status | Success - run `51266464833` on `59be5a7` |
+| Open CodeQL / Dependabot alerts and open PRs | 0 open CodeQL alerts, 0 open Dependabot alerts; 2 open Dependabot major PRs deferred (#17 `motion` 12 -> 15 and #18 `typescript` 5.9 -> 7.1) |
+| Vercel production release | Frontend `X-Release` and `app-release` meta tag `59be5a7ed275f80948e8b6c65b2143308a396268`; `/api/health` and `/api/ready` JSON `release` match |
+| Production `/api/health` and `/api/ready` | `/api/health` 200 (`status=OK`, PostgreSQL connected, production); `/api/ready` 200 (`status=READY`, database + ML service true) |
+| Production unauthenticated settings/forecast protection | `GET /api/settings` and `POST /api/analytics/forecasting/run` returned `401` with `success: false`, `authenticated: false`, and `"Authentication required."` |
+| Production manual smoke workflow | Success - run `51267369197` on `59be5a7` |
+| Production manual uptime workflow | Success - run `51267374814` on `59be5a7` |
+| Scheduled workflow recheck | Latest observed scheduled uptime success `51231592191` and scheduled smoke success `51070278540` on `95da2cc` (latest scheduled runs available) |
+| Working tree clean except untouched `recommendation-log.json` | Confirmed before the evidence commit; `recommendation-log.json` remains untracked and untouched |
+
+---
+
 ## 18D. Deferred / Follow-ups Carried Forward
 
 - **Urgent (from Phase 8):** rotate the production Prisma Postgres credentials
