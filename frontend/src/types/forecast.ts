@@ -1,6 +1,7 @@
 export interface ForecastPoint {
   period: string;
   historicalRevenue?: number | null;
+  observed?: boolean | null;
   predictedRevenue: number | null;
 
   expectedOrders?: number | null;

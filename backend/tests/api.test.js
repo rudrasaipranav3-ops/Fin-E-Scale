@@ -1353,6 +1353,208 @@ describe("authenticated API flows", () => {
   });
 });
 
+describe("sales forecast run", () => {
+  let sessionCookie;
+
+  function cookieFrom(response) {
+    const setCookie = response.headers["set-cookie"];
+    const first = Array.isArray(setCookie) ? setCookie[0] : setCookie;
+
+    assert.ok(first, "expected a Set-Cookie header");
+    return first.split(";")[0];
+  }
+
+  before(async () => {
+    await seedE2EData(prisma);
+    const login = await request(app)
+      .post("/api/auth/login")
+      .send({
+        email: E2E_USER.email,
+        password: E2E_USER.password,
+      })
+      .expect(200);
+
+    sessionCookie = cookieFrom(login);
+  });
+
+  it("returns the observed historical series alongside forecast points", async () => {
+    assert.ok(sessionCookie, "login must run first");
+
+    const horizonDays = 7;
+    const forecastStart = new Date();
+    forecastStart.setUTCHours(0, 0, 0, 0);
+
+    const mlForecast = Array.from({ length: horizonDays }, (_, index) => {
+      const date = new Date(forecastStart);
+      date.setUTCDate(date.getUTCDate() + index + 1);
+
+      const predictedRevenue =
+        Math.round((214.4 + index * 7.5) * 100) / 100;
+
+      return {
+        date: date.toISOString().slice(0, 10),
+        predictedRevenue,
+        expectedOrders: 1,
+        predictedOrders: 1,
+        predictedAOV: predictedRevenue,
+        lowerBound: Math.round(predictedRevenue * 0.85 * 100) / 100,
+        upperBound: Math.round(predictedRevenue * 1.15 * 100) / 100,
+      };
+    });
+
+    const originalFetch = globalThis.fetch;
+    let capturedUrl = "";
+    let capturedPayload = null;
+
+    globalThis.fetch = async (url, init) => {
+      capturedUrl = String(url);
+      capturedPayload = JSON.parse(init.body);
+
+      return new Response(
+        JSON.stringify({
+          success: true,
+          forecast: mlForecast,
+          algorithm: "stub-forecast",
+          modelVersion: "stub-forecast-v1",
+          mae: 18.5,
+          rmse: 24.2,
+          mape: 8.4,
+          wape: 7.9,
+          smape: 8.1,
+          evaluationDays: 30,
+        }),
+        {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        }
+      );
+    };
+
+    try {
+      const response = await request(app)
+        .post("/api/analytics/forecasting/run")
+        .set("Cookie", sessionCookie)
+        .send({ horizon: horizonDays })
+        .expect(200);
+
+      assert.equal(response.body.success, true);
+
+      const data = response.body.data;
+      assert.equal(data.horizon, horizonDays);
+      assert.equal(data.historyPoints, 90);
+      assert.equal(data.forecastCount, horizonDays);
+      assert.equal(
+        data.points.length,
+        data.historyPoints + data.forecastCount
+      );
+
+      const historicalPoints = data.points.filter(
+        (point) => point.historicalRevenue != null
+      );
+      const forecastPoints = data.points.filter(
+        (point) => point.predictedRevenue != null
+      );
+
+      assert.equal(historicalPoints.length, 90);
+      assert.equal(forecastPoints.length, horizonDays);
+
+      const endDate = new Date();
+      endDate.setUTCHours(0, 0, 0, 0);
+      const startDate = new Date(endDate);
+      startDate.setUTCDate(startDate.getUTCDate() - 89);
+
+      const startKey = startDate.toISOString().slice(0, 10);
+      const endKey = endDate.toISOString().slice(0, 10);
+
+      assert.equal(
+        historicalPoints[0].period,
+        `${startKey}T00:00:00.000Z`
+      );
+      assert.equal(
+        historicalPoints[historicalPoints.length - 1].period,
+        `${endKey}T00:00:00.000Z`
+      );
+
+      for (let index = 1; index < historicalPoints.length; index += 1) {
+        const previous = new Date(historicalPoints[index - 1].period);
+        const current = new Date(historicalPoints[index].period);
+
+        assert.equal(
+          current.getTime() - previous.getTime(),
+          24 * 60 * 60 * 1000
+        );
+      }
+
+      const expectedOrders = await prisma.order.findMany({
+        where: {
+          userId: E2E_USER.id,
+          status: "completed",
+          orderDate: { gte: startDate },
+        },
+        select: {
+          orderDate: true,
+          totalAmount: true,
+        },
+      });
+
+      assert.ok(
+        expectedOrders.length > 0,
+        "expected seeded completed orders inside the forecast lookback"
+      );
+
+      const expectedRevenueByDate = new Map();
+
+      for (const order of expectedOrders) {
+        const key = order.orderDate.toISOString().slice(0, 10);
+        const existing = expectedRevenueByDate.get(key) || 0;
+        expectedRevenueByDate.set(key, existing + Number(order.totalAmount));
+      }
+
+      for (const point of historicalPoints) {
+        const key = point.period.slice(0, 10);
+        const expected = expectedRevenueByDate.get(key);
+
+        assert.equal(
+          point.historicalRevenue,
+          Math.round(((expected || 0) + Number.EPSILON) * 100) / 100
+        );
+        assert.equal(point.observed, expected !== undefined);
+        assert.equal(point.predictedRevenue, null);
+      }
+
+      for (const [index, point] of forecastPoints.entries()) {
+        assert.equal(
+          point.period,
+          `${mlForecast[index].date}T00:00:00.000Z`
+        );
+        assert.equal(point.predictedRevenue, mlForecast[index].predictedRevenue);
+        assert.equal(point.expectedOrders, 1);
+        assert.equal(point.predictedOrders, 1);
+        assert.equal(point.historicalRevenue, null);
+      }
+
+      assert.match(capturedUrl, /\/api\/ml\/forecast\/predict$/);
+      assert.equal(capturedPayload.horizonDays, horizonDays);
+      assert.equal(capturedPayload.history.length, 90);
+      assert.equal(capturedPayload.history[0].date, startKey);
+      assert.equal(capturedPayload.history[89].date, endKey);
+      assert.ok(
+        capturedPayload.history.some((point) => point.observed === true)
+      );
+
+      const persisted = await prisma.salesForecast.findMany({
+        where: { userId: E2E_USER.id },
+        orderBy: { forecastDate: "asc" },
+      });
+
+      assert.equal(persisted.length, horizonDays);
+      assert.equal(persisted[0].modelVersion, "stub-forecast-v1");
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
+  });
+});
+
 describe("RBAC and admin controls", () => {
   let adminCookie;
   let userCookie;

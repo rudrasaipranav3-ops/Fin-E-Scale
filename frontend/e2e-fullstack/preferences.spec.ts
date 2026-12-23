@@ -138,6 +138,12 @@ test("applies saved dashboard preferences to the dashboard", async ({
     page.getByText("60-day horizon", { exact: true })
   ).toBeVisible();
   await expect(
+    page
+      .getByText("Forecast Days", { exact: true })
+      .locator("..")
+      .getByText("60", { exact: true })
+  ).toBeVisible();
+  await expect(
     page.locator('[data-metric="MAE"]')
   ).toHaveText("₹18.50");
 
@@ -156,6 +162,39 @@ test("applies saved dashboard preferences to the dashboard", async ({
   await expect(
     page.getByRole("button", { name: "Last 60 Days", exact: true })
   ).toHaveCount(0);
+
+  await expect(
+    page.getByText("Historical Revenue", { exact: true }).first()
+  ).toBeVisible();
+
+  const historyTable = page.getByRole("region", {
+    name: /Forecast details table/,
+  });
+
+  await expect(historyTable).toBeVisible();
+  await expect(
+    page.getByText(/Showing 1\s*–\s*10\s*of 90/)
+  ).toBeVisible();
+  await expect(historyTable.locator("tbody tr")).toHaveCount(10);
+  await expect(
+    page.getByText("No historical revenue available", { exact: true })
+  ).toHaveCount(0);
+
+  await page
+    .getByRole("button", { name: "Last 7 Days", exact: true })
+    .click();
+  await expect(
+    page.getByText(/Showing 1\s*–\s*7\s*of 7/)
+  ).toBeVisible();
+  await expect(historyTable.locator("tbody tr")).toHaveCount(7);
+
+  await activeHistoryRange.click();
+  await expect(
+    activeHistoryRange
+  ).toHaveAttribute("aria-pressed", "true");
+  await expect(
+    page.getByText(/Showing 1\s*–\s*10\s*of 90/)
+  ).toBeVisible();
 });
 
 test("falls back to default dashboard preferences when settings cannot load", async ({
@@ -209,4 +248,11 @@ test("falls back to default dashboard preferences when settings cannot load", as
   await expect(
     page.getByRole("button", { name: "Last 30 Days", exact: true })
   ).toHaveAttribute("aria-pressed", "true");
+  await expect(
+    page.getByText(/Showing 1\s*–\s*10\s*of 30/)
+  ).toBeVisible();
+  await expect(
+    page.getByRole("region", { name: /Forecast details table/ })
+      .locator("tbody tr")
+  ).toHaveCount(10);
 });

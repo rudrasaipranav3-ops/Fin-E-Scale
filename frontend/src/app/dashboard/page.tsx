@@ -94,6 +94,10 @@ import {
   type ForecastHorizon,
   type HistoryFilter,
 } from "@/utils/dashboard-preferences";
+import {
+  filterHistoricalSeries,
+  splitForecastSeries,
+} from "@/utils/forecast-series";
 
 const API_URL =
   process.env.NEXT_PUBLIC_API_URL?.replace(/\/$/, "") ||
@@ -5491,6 +5495,7 @@ type SortOption = "score-desc" | "price-desc" | "price-asc";
 interface ForecastPoint {
   period: string;
   historicalRevenue: number | null;
+  observed?: boolean | null;
   predictedRevenue: number | null;
   predictedOrders?: number | null;
   predictedAOV?: number | null;
@@ -6491,34 +6496,18 @@ function ForecastingModule({
 
   const allPoints = useMemo(() => data?.points ?? [], [data]);
 
-  const forecastPoints = useMemo(
-    () =>
-      allPoints.filter(
-        (point) => point.predictedRevenue != null
-      ),
-    [allPoints]
-  );
-
-  const historicalPoints = useMemo(
-    () =>
-      allPoints.filter(
-        (point) => point.historicalRevenue != null
-      ),
+  const { forecastPoints, historicalPoints } = useMemo(
+    () => splitForecastSeries(allPoints),
     [allPoints]
   );
 
   /*
    * Historical filter.
    */
-  const filteredHistory = useMemo(() => {
-    if (historyFilter === "all") {
-      return historicalPoints;
-    }
-
-    const limit = Number(historyFilter);
-
-    return historicalPoints.slice(-limit);
-  }, [historicalPoints, historyFilter]);
+  const filteredHistory = useMemo(
+    () => filterHistoricalSeries(historicalPoints, historyFilter),
+    [historicalPoints, historyFilter]
+  );
 
   const historyTotalPages = Math.max(
     1,
@@ -7018,7 +7007,7 @@ function ForecastingModule({
                   </h4>
 
                   <p className="mx-auto mt-1.5 max-w-lg text-xs leading-5 text-muted-foreground">
-                    Historical revenue will appear here when an observed revenue series is included in the analytics response.
+                    No historical revenue was recorded for the selected period. Choose a wider range or run the forecast again.
                   </p>
 
                   <div className="mt-3 flex flex-col items-center gap-2 sm:flex-row sm:justify-center">
@@ -7080,8 +7069,16 @@ function ForecastingModule({
                           </td>
 
                           <td className="py-4 text-right">
-                            <span className="rounded-full border border-border dark:border-white/10 bg-muted dark:bg-white/[0.035] px-2.5 py-1 text-xs font-medium text-muted-foreground">
-                              Historical
+                            <span
+                              className={`rounded-full border px-2.5 py-1 text-xs font-medium ${
+                                point.observed === false
+                                  ? "border-border dark:border-white/10 bg-muted dark:bg-white/[0.035] text-muted-foreground"
+                                  : "border-emerald-500/25 bg-emerald-500/10 text-emerald-800 dark:text-emerald-300"
+                              }`}
+                            >
+                              {point.observed === false
+                                ? "No orders"
+                                : "Observed"}
                             </span>
                           </td>
                         </tr>

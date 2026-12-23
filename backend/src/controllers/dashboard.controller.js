@@ -73,6 +73,7 @@ function buildHistoricalRevenueSeries(orders) {
       historicalRevenue: Number(
         (dailyRevenue.get(dateKey) || 0).toFixed(2)
       ),
+      observed: dailyRevenue.has(dateKey),
       predictedRevenue: null,
       lowerBound: null,
       upperBound: null,
@@ -2376,6 +2377,8 @@ export const getForecastAnalytics = async (req, res) => {
       forecast.forecastDate.toISOString(),
 
     historicalRevenue: null,
+
+    observed: false,
 
     predictedRevenue:
       forecast.predictedRevenue,

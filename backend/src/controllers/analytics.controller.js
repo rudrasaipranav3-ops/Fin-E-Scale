@@ -3550,56 +3550,6 @@ const orders = await prisma.order.findMany({
         historyStartDate,
         new Date()
       );
-      console.log(
-  "========== DAILY HISTORY =========="
-);
-
-console.log(
-  JSON.stringify(history, null, 2)
-);
-
-console.log(
-  "==================================="
-);
-    console.log(
-  "\n========== SALES FORECAST HISTORY =========="
-);
-
-console.log(
-  "Lookback days:",
-  FORECAST_HISTORY_LOOKBACK_DAYS
-);
-
-console.log(
-  "Orders loaded:",
-  orders.length
-);
-
-console.log(
-  "History points:",
-  history.length
-);
-
-console.log(
-  "First history date:",
-  history[0]?.date ?? null
-);
-
-console.log(
-  "Last history date:",
-  history[history.length - 1]?.date ?? null
-);
-
-console.log(
-  "Observed days:",
-  history.filter(
-    (point) => point.observed === true
-  ).length
-);
-
-console.log(
-  "============================================\n"
-);
 
     if (
       history.length < MIN_FORECAST_HISTORY_POINTS
@@ -3621,26 +3571,6 @@ console.log(
      * POST /api/ml/forecast/predict
      */
 
-    console.log(
-  "========== FORECAST ML INPUT =========="
-);
-
-console.log(
-  JSON.stringify(
-    {
-      historyLength: history.length,
-      firstHistoryPoints: history.slice(0, 10),
-      lastHistoryPoints: history.slice(-10),
-    },
-    null,
-    2
-  )
-);
-
-console.log(
-  "========================================"
-);
-
     const mlResult = await callMlService(
       "/api/ml/forecast/predict",
       {
@@ -3648,21 +3578,6 @@ console.log(
         horizonDays,
       }
     );
-    console.log(
-  "========== RAW ML FORECAST RESPONSE =========="
-);
-
-console.log(
-  JSON.stringify(
-    mlResult,
-    null,
-    2
-  )
-);
-
-console.log(
-  "=============================================="
-);
 
     if (mlResult?.success !== true) {
       throw new Error(
@@ -3999,6 +3914,41 @@ await generateForecastNotifications({
   forecastExplainability,
 });
 
+    /*
+     * -------------------------------------------------------
+     * COMBINED HISTORICAL + FORECAST SERIES
+     * -------------------------------------------------------
+     *
+     * Return the continuous daily history used by the
+     * forecasting pipeline together with the forecast
+     * points so dashboard charts and date-range filtered
+     * historical rows populate from this response.
+     */
+
+    const historicalPoints = history.map((point) => ({
+      period: `${point.date}T00:00:00.000Z`,
+      historicalRevenue: point.revenue,
+      observed: point.observed === true,
+      predictedRevenue: null,
+      expectedOrders: null,
+      predictedOrders: null,
+      predictedAOV: null,
+      lowerBound: null,
+      upperBound: null,
+    }));
+
+    const forecastPointResponses = records.map((record) => ({
+      period: record.forecastDate.toISOString(),
+      historicalRevenue: null,
+      observed: false,
+      predictedRevenue: record.predictedRevenue,
+      expectedOrders: record.expectedOrders,
+      predictedOrders: record.predictedOrders,
+      predictedAOV: record.predictedAOV,
+      lowerBound: record.lowerBound,
+      upperBound: record.upperBound,
+    }));
+
 return res.status(200).json({
       success: true,
 
@@ -4036,15 +3986,10 @@ return res.status(200).json({
 
         forecastExplainability,
 
-        points: records.map((record) => ({
-          period: record.forecastDate.toISOString(),
-          predictedRevenue: record.predictedRevenue,
-          expectedOrders: record.expectedOrders,
-          predictedOrders: record.predictedOrders,
-          predictedAOV: record.predictedAOV,
-          lowerBound: record.lowerBound,
-          upperBound: record.upperBound,
-        })),
+        points: [
+          ...historicalPoints,
+          ...forecastPointResponses,
+        ],
 
         generatedAt: generatedAt.toISOString(),
       },

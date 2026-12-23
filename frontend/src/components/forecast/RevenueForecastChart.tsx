@@ -23,6 +23,7 @@ interface RevenueForecastChartProps {
 
 interface ChartPoint {
   date: string;
+  historicalRevenue: number | null;
   predictedRevenue: number | null;
   lowerBound: number | null;
   upperBound: number | null;
@@ -33,6 +34,8 @@ function buildChartData(
 ): ChartPoint[] {
   return points.map((point) => ({
     date: point.period,
+    historicalRevenue:
+      point.historicalRevenue ?? null,
     predictedRevenue: point.predictedRevenue,
     lowerBound:
       point.lowerBound ?? null,
@@ -101,6 +104,13 @@ function ForecastTooltip({
 
           if (
             item.dataKey ===
+            "historicalRevenue"
+          ) {
+            labelText = "Historical Revenue";
+          }
+
+          if (
+            item.dataKey ===
             "predictedRevenue"
           ) {
             labelText = "Predicted Revenue";
@@ -143,6 +153,15 @@ export default function RevenueForecastChart({
 }: RevenueForecastChartProps) {
   const chartData = buildChartData(points);
 
+  const predictedValues = chartData
+    .map((point) => point.predictedRevenue)
+    .filter(
+      (value): value is number =>
+        value !== null &&
+        value !== undefined &&
+        Number.isFinite(value)
+    );
+
   if (chartData.length === 0) {
     return (
       <section className="rounded-2xl border border-border dark:border-white/10 bg-muted dark:bg-white/[0.035] p-6 shadow-[0_20px_70px_rgba(0,0,0,.15)] backdrop-blur-xl">
@@ -176,8 +195,8 @@ export default function RevenueForecastChart({
           </h2>
 
           <p className="mt-1 text-sm text-muted-foreground">
-            V4.1 predicted revenue with forecast
-            uncertainty bounds.
+            Historical revenue, V4.1 predicted revenue,
+            and forecast uncertainty bounds.
           </p>
         </div>
 
@@ -240,8 +259,21 @@ export default function RevenueForecastChart({
 
             <Line
               type="monotone"
+              dataKey="historicalRevenue"
+              name="Historical Revenue"
+              stroke="var(--chart-2)"
+              strokeWidth={2}
+              dot={false}
+              activeDot={{
+                r: 4,
+              }}
+            />
+
+            <Line
+              type="monotone"
               dataKey="predictedRevenue"
               name="Predicted Revenue"
+              stroke="#8b5cf6"
               strokeWidth={3}
               dot={false}
               activeDot={{
@@ -253,6 +285,7 @@ export default function RevenueForecastChart({
               type="monotone"
               dataKey="lowerBound"
               name="Lower Bound"
+              stroke="#94a3b8"
               strokeWidth={1.5}
               strokeDasharray="5 5"
               dot={false}
@@ -262,6 +295,7 @@ export default function RevenueForecastChart({
               type="monotone"
               dataKey="upperBound"
               name="Upper Bound"
+              stroke="#94a3b8"
               strokeWidth={1.5}
               strokeDasharray="5 5"
               dot={false}
@@ -278,7 +312,7 @@ export default function RevenueForecastChart({
           </p>
 
           <p className="mt-1 text-lg font-semibold text-foreground">
-            {chartData.length}
+            {predictedValues.length}
           </p>
         </div>
 
@@ -289,16 +323,9 @@ export default function RevenueForecastChart({
 
           <p className="mt-1 text-lg font-semibold text-foreground">
             {formatCurrency(
-              Math.max(
-                ...chartData
-                  .map((point) => point.predictedRevenue)
-                  .filter(
-                    (value): value is number =>
-                      value !== null &&
-                      value !== undefined &&
-                      Number.isFinite(value)
-                  )
-              )
+              predictedValues.length > 0
+                ? Math.max(...predictedValues)
+                : null
             )}
           </p>
         </div>
@@ -310,16 +337,9 @@ export default function RevenueForecastChart({
 
           <p className="mt-1 text-lg font-semibold text-foreground">
             {formatCurrency(
-              Math.min(
-                ...chartData
-                  .map((point) => point.predictedRevenue)
-                  .filter(
-                    (value): value is number =>
-                      value !== null &&
-                      value !== undefined &&
-                      Number.isFinite(value)
-                  )
-              )
+              predictedValues.length > 0
+                ? Math.min(...predictedValues)
+                : null
             )}
           </p>
         </div>
