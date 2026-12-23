@@ -98,6 +98,19 @@ import {
   filterHistoricalSeries,
   splitForecastSeries,
 } from "@/utils/forecast-series";
+import {
+  DEFAULT_NOTIFICATION_CLEAR_SCOPE,
+  DEFAULT_NOTIFICATION_PAGE_SIZE,
+  NOTIFICATION_CLEAR_SCOPE_OPTIONS,
+  NOTIFICATION_PAGE_SIZE_OPTIONS,
+  NOTIFICATION_PAGE_SIZE_STORAGE_KEY,
+  getNotificationRetentionQueryValue,
+  normalizeNotificationClearScope,
+  normalizeNotificationPageSize,
+  parseStoredNotificationPageSize,
+  type NotificationClearScope,
+  type NotificationPageSize,
+} from "@/utils/notification-preferences";
 
 const API_URL =
   process.env.NEXT_PUBLIC_API_URL?.replace(/\/$/, "") ||
@@ -339,8 +352,6 @@ const NOTIFICATION_PRIORITIES: Array<{
   { value: "low", label: "Low priority" },
 ];
 
-const NOTIFICATION_PAGE_SIZE = 20;
-
 type NotificationsResponse = {
   success?: boolean;
   data?: {
@@ -518,6 +529,22 @@ export default function DashboardPage() {
   const [notificationTo, setNotificationTo] = useState("");
   const [notificationSearchInput, setNotificationSearchInput] = useState("");
   const [notificationSearch, setNotificationSearch] = useState("");
+  const [notificationPageSize, setNotificationPageSize] =
+    useState<NotificationPageSize>(() => {
+      if (typeof window === "undefined") {
+        return DEFAULT_NOTIFICATION_PAGE_SIZE;
+      }
+
+      try {
+        return parseStoredNotificationPageSize(
+          window.localStorage.getItem(NOTIFICATION_PAGE_SIZE_STORAGE_KEY)
+        );
+      } catch {
+        return DEFAULT_NOTIFICATION_PAGE_SIZE;
+      }
+    });
+  const [notificationClearScope, setNotificationClearScope] =
+    useState<NotificationClearScope>(DEFAULT_NOTIFICATION_CLEAR_SCOPE);
   const [notificationNextCursor, setNotificationNextCursor] = useState<string | null>(null);
   const [notificationListTotal, setNotificationListTotal] = useState(0);
   const [notificationHasMore, setNotificationHasMore] = useState(false);
@@ -687,6 +714,7 @@ export default function DashboardPage() {
       offset,
       append,
       clear = false,
+      pageSize,
     }: {
       filter: NotificationFilter;
       search: string;
@@ -698,10 +726,11 @@ export default function DashboardPage() {
       offset: number;
       append: boolean;
       clear?: boolean;
+      pageSize: NotificationPageSize;
     }) => {
       const requestId = ++notificationRequestIdRef.current;
       const params = new URLSearchParams({
-        limit: String(NOTIFICATION_PAGE_SIZE),
+        limit: String(pageSize),
       });
 
       if (cursor) {
@@ -854,11 +883,13 @@ export default function DashboardPage() {
       cursor: null,
       offset: 0,
       append: false,
+      pageSize: notificationPageSize,
     });
   }, [
     fetchNotifications,
     notificationFilter,
     notificationFrom,
+    notificationPageSize,
     notificationPriority,
     notificationSearch,
     notificationSort,
@@ -884,6 +915,7 @@ export default function DashboardPage() {
       cursor: notificationNextCursor,
       offset: notifications.length,
       append: true,
+      pageSize: notificationPageSize,
     });
   }, [
     fetchNotifications,
@@ -892,6 +924,7 @@ export default function DashboardPage() {
     notificationFilter,
     notificationFrom,
     notificationNextCursor,
+    notificationPageSize,
     notificationPriority,
     notificationSearch,
     notificationSort,
@@ -899,6 +932,31 @@ export default function DashboardPage() {
     notificationHasMore,
     notifications.length,
   ]);
+
+  const handleNotificationPageSizeChange = useCallback(
+    (pageSize: NotificationPageSize) => {
+      const normalized = normalizeNotificationPageSize(pageSize);
+
+      setNotificationPageSize(normalized);
+
+      try {
+        window.localStorage.setItem(
+          NOTIFICATION_PAGE_SIZE_STORAGE_KEY,
+          String(normalized)
+        );
+      } catch (error) {
+        console.error("Unable to persist notification page size:", error);
+      }
+    },
+    []
+  );
+
+  const handleNotificationClearScopeChange = useCallback(
+    (scope: NotificationClearScope) => {
+      setNotificationClearScope(normalizeNotificationClearScope(scope));
+    },
+    []
+  );
 
   const handleNotificationFilterChange = useCallback(
     (filter: NotificationFilter) => {
@@ -1127,7 +1185,15 @@ export default function DashboardPage() {
 
     try {
       setNotificationActionId("clear-read");
-      const response = await fetch(`${API_URL}/api/notifications/read`, {
+      const retentionValue = getNotificationRetentionQueryValue(
+        notificationClearScope
+      );
+      const clearReadUrl = retentionValue
+        ? `${API_URL}/api/notifications/read?olderThanDays=${encodeURIComponent(
+            retentionValue
+          )}`
+        : `${API_URL}/api/notifications/read`;
+      const response = await fetch(clearReadUrl, {
         method: "DELETE",
         credentials: "include",
         headers: { Accept: "application/json" },
@@ -1155,6 +1221,7 @@ export default function DashboardPage() {
         cursor: null,
         offset: 0,
         append: false,
+        pageSize: notificationPageSize,
       });
     } catch (error) {
       console.error("Clear read notifications error:", error);
@@ -1169,8 +1236,10 @@ export default function DashboardPage() {
   }, [
     fetchNotifications,
     handleSessionExpired,
+    notificationClearScope,
     notificationFilter,
     notificationFrom,
+    notificationPageSize,
     notificationPriority,
     notificationSearch,
     notificationSort,
@@ -1192,12 +1261,14 @@ export default function DashboardPage() {
         offset: 0,
         append: false,
         clear: true,
+        pageSize: notificationPageSize,
       });
     }
   }, [
     user,
     notificationFilter,
     notificationFrom,
+    notificationPageSize,
     notificationPriority,
     notificationSearch,
     notificationSort,
@@ -1678,6 +1749,8 @@ export default function DashboardPage() {
                   priority={notificationPriority}
                   from={notificationFrom}
                   to={notificationTo}
+                  pageSize={notificationPageSize}
+                  clearScope={notificationClearScope}
                   listTotal={notificationListTotal}
                   hasMore={notificationHasMore}
                   loading={loadingNotifications}
@@ -1692,6 +1765,8 @@ export default function DashboardPage() {
                   onPriorityChange={handleNotificationPriorityChange}
                   onFromChange={handleNotificationFromChange}
                   onToChange={handleNotificationToChange}
+                  onPageSizeChange={handleNotificationPageSizeChange}
+                  onClearScopeChange={handleNotificationClearScopeChange}
                   onClearFilters={handleNotificationFiltersClear}
                   onLoadMore={loadMoreNotifications}
                   onClearRead={() => void clearReadNotifications()}
@@ -2953,6 +3028,8 @@ function NotificationDropdown({
   priority,
   from,
   to,
+  pageSize,
+  clearScope,
   listTotal,
   hasMore,
   loading,
@@ -2967,6 +3044,8 @@ function NotificationDropdown({
   onPriorityChange,
   onFromChange,
   onToChange,
+  onPageSizeChange,
+  onClearScopeChange,
   onClearFilters,
   onLoadMore,
   onClearRead,
@@ -2984,6 +3063,8 @@ function NotificationDropdown({
   priority: NotificationPriorityFilter;
   from: string;
   to: string;
+  pageSize: NotificationPageSize;
+  clearScope: NotificationClearScope;
   listTotal: number;
   hasMore: boolean;
   loading: boolean;
@@ -2998,6 +3079,8 @@ function NotificationDropdown({
   onPriorityChange: (priority: NotificationPriorityFilter) => void;
   onFromChange: (value: string) => void;
   onToChange: (value: string) => void;
+  onPageSizeChange: (pageSize: NotificationPageSize) => void;
+  onClearScopeChange: (scope: NotificationClearScope) => void;
   onClearFilters: () => void;
   onLoadMore: () => void;
   onClearRead: () => void;
@@ -3010,6 +3093,8 @@ function NotificationDropdown({
   const prioritySelectId = useId();
   const fromInputId = useId();
   const toInputId = useId();
+  const pageSizeSelectId = useId();
+  const clearScopeSelectId = useId();
   const hasSearch = search.trim().length > 0;
   const hasAdvancedFilters =
     priority !== "all" || from.length > 0 || to.length > 0;
@@ -3479,37 +3564,100 @@ function NotificationDropdown({
       </div>
 
       {notifications.length > 0 && (
-        <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-border dark:border-white/10 px-4 py-2.5">
-          <span className="text-[11px] text-muted-foreground">
-            Showing {notifications.length} of {listTotal}
-          </span>
-          <div className="flex items-center gap-1.5">
-            {filter !== "unread" && readCount > 0 && (
-              <button
-                type="button"
-                onClick={onClearRead}
-                disabled={actionId !== null || loading || loadingMore}
-                className="rounded-lg border border-border dark:border-white/10 px-2.5 py-1.5 text-[11px] font-medium text-muted-foreground transition hover:border-red-500/25 hover:bg-red-500/[0.06] hover:text-red-700 dark:hover:text-red-300 disabled:cursor-not-allowed disabled:opacity-50"
-                title="Delete all read notifications"
+        <div className="shrink-0 space-y-2 border-t border-border dark:border-white/10 px-4 py-2.5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="text-[11px] text-muted-foreground">
+              Showing {notifications.length} of {listTotal}
+            </span>
+            <div className="flex items-center gap-1.5">
+              <label
+                htmlFor={pageSizeSelectId}
+                className="text-[11px] text-muted-foreground"
               >
-                {actionId === "clear-read" ? "Clearing..." : "Clear read"}
-              </button>
-            )}
-            {hasMore && (
-              <button
-                type="button"
-                onClick={onLoadMore}
-                disabled={loadingMore || loading || actionId !== null}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-violet-500/20 bg-violet-500/[0.06] px-2.5 py-1.5 text-[11px] font-medium text-violet-600 dark:text-violet-300 transition hover:border-violet-500/30 hover:bg-violet-500/10 disabled:cursor-not-allowed disabled:opacity-50"
-                title="Load more notifications"
+                Per page
+              </label>
+              <select
+                id={pageSizeSelectId}
+                value={pageSize}
+                onChange={(event) =>
+                  onPageSizeChange(
+                    normalizeNotificationPageSize(event.target.value)
+                  )
+                }
+                disabled={loading || loadingMore || actionId !== null}
+                className="rounded-lg border border-border dark:border-white/10 bg-muted/60 dark:bg-white/[0.03] px-2 py-1 text-[11px] font-medium text-foreground outline-none transition focus:border-violet-500/40 focus:ring-2 focus:ring-violet-500/20 disabled:cursor-not-allowed disabled:opacity-50"
               >
-                {loadingMore && (
-                  <Loader2 className="h-3 w-3 animate-spin" aria-hidden="true" />
-                )}
-                {loadingMore ? "Loading..." : "Load more"}
-              </button>
-            )}
+                {NOTIFICATION_PAGE_SIZE_OPTIONS.map((option) => (
+                  <option
+                    key={option}
+                    value={option}
+                    className="bg-card text-foreground dark:text-white"
+                  >
+                    {option}
+                  </option>
+                ))}
+              </select>
+            </div>
           </div>
+          {((filter !== "unread" && readCount > 0) || hasMore) && (
+            <div className="flex flex-wrap items-center justify-end gap-1.5">
+              {filter !== "unread" && readCount > 0 && (
+                <>
+                  <label htmlFor={clearScopeSelectId} className="sr-only">
+                    Clear read scope
+                  </label>
+                  <select
+                    id={clearScopeSelectId}
+                    value={clearScope}
+                    onChange={(event) =>
+                      onClearScopeChange(
+                        normalizeNotificationClearScope(event.target.value)
+                      )
+                    }
+                    disabled={actionId !== null || loading || loadingMore}
+                    className="rounded-lg border border-border dark:border-white/10 bg-muted/60 dark:bg-white/[0.03] px-2 py-1.5 text-[11px] font-medium text-foreground outline-none transition focus:border-violet-500/40 focus:ring-2 focus:ring-violet-500/20 disabled:cursor-not-allowed disabled:opacity-50"
+                  >
+                    {NOTIFICATION_CLEAR_SCOPE_OPTIONS.map((option) => (
+                      <option
+                        key={option.value}
+                        value={option.value}
+                        className="bg-card text-foreground dark:text-white"
+                      >
+                        {option.label}
+                      </option>
+                    ))}
+                  </select>
+                  <button
+                    type="button"
+                    onClick={onClearRead}
+                    disabled={actionId !== null || loading || loadingMore}
+                    className="rounded-lg border border-border dark:border-white/10 px-2.5 py-1.5 text-[11px] font-medium text-muted-foreground transition hover:border-red-500/25 hover:bg-red-500/[0.06] hover:text-red-700 dark:hover:text-red-300 disabled:cursor-not-allowed disabled:opacity-50"
+                    title={
+                      clearScope === "all"
+                        ? "Delete all read notifications"
+                        : `Delete read notifications older than ${clearScope} days`
+                    }
+                  >
+                    {actionId === "clear-read" ? "Clearing..." : "Clear read"}
+                  </button>
+                </>
+              )}
+              {hasMore && (
+                <button
+                  type="button"
+                  onClick={onLoadMore}
+                  disabled={loadingMore || loading || actionId !== null}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-violet-500/20 bg-violet-500/[0.06] px-2.5 py-1.5 text-[11px] font-medium text-violet-600 dark:text-violet-300 transition hover:border-violet-500/30 hover:bg-violet-500/10 disabled:cursor-not-allowed disabled:opacity-50"
+                  title="Load more notifications"
+                >
+                  {loadingMore && (
+                    <Loader2 className="h-3 w-3 animate-spin" aria-hidden="true" />
+                  )}
+                  {loadingMore ? "Loading..." : "Load more"}
+                </button>
+              )}
+            </div>
+          )}
         </div>
       )}
     </div>

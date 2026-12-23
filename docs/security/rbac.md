@@ -63,8 +63,11 @@ write to `req.user.id`. The `admin` role does not bypass this scoping.
   notifications.
 - `PATCH /api/notifications/read-all` updates only `{ userId, read: false }`.
 - `DELETE /api/notifications/read` removes only `{ userId, read: true }` rows
-  and is registered before `/api/notifications/:id`. Unread rows and all other
-  users' notifications are unchanged.
+  and is registered before `/api/notifications/:id`. An optional
+  `olderThanDays` query (`1`-`3650`) is validated first and can only narrow the
+  delete to read rows created before that cutoff; invalid or repeated values
+  return a safe `400`. Unread rows and all other users' notifications are
+  unchanged.
 - `GET /api/notifications` returns `unreadCount`, global `counts`
   (`total`/`unread`/`read`), and filtered `pagination` (`total`/`limit`/
   `offset`/`hasMore`/`mode`/`nextCursor`); counts are derived from the caller's

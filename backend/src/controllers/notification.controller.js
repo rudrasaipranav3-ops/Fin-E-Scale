@@ -6,6 +6,8 @@ const NOTIFICATION_SORTS = ["newest", "oldest"];
 const NOTIFICATION_PRIORITIES = ["low", "medium", "high"];
 const NOTIFICATION_PAGE_DEFAULT = 20;
 const NOTIFICATION_PAGE_MAX = 100;
+const NOTIFICATION_RETENTION_MIN_DAYS = 1;
+const NOTIFICATION_RETENTION_MAX_DAYS = 3650;
 const NOTIFICATION_SEARCH_MAX = 100;
 const NOTIFICATION_CURSOR_PATTERN = /^[A-Za-z0-9_-]{1,100}$/;
 const NOTIFICATION_DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
@@ -334,6 +336,47 @@ export function parseNotificationListQuery(query = {}) {
       priority,
       from: fromResult.value,
       to: toResult.value,
+    },
+  };
+}
+
+export function parseNotificationRetentionQuery(query = {}) {
+  if (query.olderThanDays === undefined) {
+    return {
+      ok: true,
+      options: {
+        olderThanDays: null,
+      },
+    };
+  }
+
+  if (
+    typeof query.olderThanDays !== "string" ||
+    !/^\d+$/.test(query.olderThanDays)
+  ) {
+    return {
+      ok: false,
+      message: `olderThanDays must be an integer between ${NOTIFICATION_RETENTION_MIN_DAYS} and ${NOTIFICATION_RETENTION_MAX_DAYS}.`,
+    };
+  }
+
+  const olderThanDays = Number(query.olderThanDays);
+
+  if (
+    !Number.isSafeInteger(olderThanDays) ||
+    olderThanDays < NOTIFICATION_RETENTION_MIN_DAYS ||
+    olderThanDays > NOTIFICATION_RETENTION_MAX_DAYS
+  ) {
+    return {
+      ok: false,
+      message: `olderThanDays must be an integer between ${NOTIFICATION_RETENTION_MIN_DAYS} and ${NOTIFICATION_RETENTION_MAX_DAYS}.`,
+    };
+  }
+
+  return {
+    ok: true,
+    options: {
+      olderThanDays,
     },
   };
 }
@@ -790,14 +833,44 @@ export async function markAllNotificationsAsRead(
 ========================================================= */
 
 export async function clearReadNotifications(
-  userId
+  userId,
+  options = {}
 ) {
+  const hasRetentionWindow =
+    options.olderThanDays !== undefined &&
+    options.olderThanDays !== null;
+
+  const olderThanDays =
+    Number.isInteger(options.olderThanDays) &&
+    options.olderThanDays >= NOTIFICATION_RETENTION_MIN_DAYS &&
+    options.olderThanDays <= NOTIFICATION_RETENTION_MAX_DAYS
+      ? options.olderThanDays
+      : null;
+
+  if (hasRetentionWindow && olderThanDays === null) {
+    throw new NotificationQueryError(
+      `olderThanDays must be an integer between ${NOTIFICATION_RETENTION_MIN_DAYS} and ${NOTIFICATION_RETENTION_MAX_DAYS}.`
+    );
+  }
+
+  const where = {
+    userId,
+    read: true,
+  };
+
+  if (olderThanDays !== null) {
+    const cutoff = new Date(
+      Date.now() - olderThanDays * 24 * 60 * 60 * 1000
+    );
+
+    where.createdAt = {
+      lt: cutoff,
+    };
+  }
+
   const result =
     await prisma.notification.deleteMany({
-      where: {
-        userId,
-        read: true,
-      },
+      where,
     });
 
   return {

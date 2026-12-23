@@ -711,3 +711,113 @@ test("filters notifications by priority and date range, and clears filters", asy
     dialog.getByText("Recommendations refreshed", { exact: true })
   ).toBeVisible();
 });
+
+test("customizes notification page size and clear-read scope", async ({
+  page,
+}) => {
+  await login(page);
+
+  const bell = page.getByRole("button", { name: /^Notifications/ });
+
+  await bell.click();
+
+  const dialog = page.getByRole("dialog", { name: "Notifications" });
+
+  await expect(dialog).toBeVisible();
+  await expect(
+    dialog.getByText("Showing 3 of 3", { exact: true })
+  ).toBeVisible();
+
+  const pageSizeSelect = dialog.getByRole("combobox", {
+    name: "Per page",
+  });
+
+  await expect(pageSizeSelect).toBeVisible();
+  await expect(pageSizeSelect).toHaveValue("20");
+  await expect(pageSizeSelect.locator("option")).toHaveText([
+    "10",
+    "20",
+    "50",
+    "100",
+  ]);
+
+  const pageSizeResponse = waitForNotificationList(
+    page,
+    (params) =>
+      params.get("limit") === "50" &&
+      params.get("offset") === "0" &&
+      !params.has("cursor")
+  );
+
+  await pageSizeSelect.selectOption("50");
+  await pageSizeResponse;
+
+  await expect(pageSizeSelect).toHaveValue("50");
+  await expect
+    .poll(() =>
+      page.evaluate(() =>
+        window.localStorage.getItem("fin-e-scale.notification-page-size")
+      )
+    )
+    .toBe("50");
+  await expect(
+    dialog.getByText("Showing 3 of 3", { exact: true })
+  ).toBeVisible();
+
+  const clearScopeSelect = dialog.getByRole("combobox", {
+    name: "Clear read scope",
+  });
+
+  await expect(clearScopeSelect).toBeVisible();
+  await expect(clearScopeSelect).toHaveValue("all");
+  await expect(clearScopeSelect.locator("option")).toHaveText([
+    "All read",
+    "Older than 30 days",
+    "Older than 90 days",
+    "Older than 180 days",
+  ]);
+
+  await clearScopeSelect.selectOption("30");
+  await expect(clearScopeSelect).toHaveValue("30");
+
+  const clearOldResponse = page.waitForResponse((response) => {
+    if (response.request().method() !== "DELETE") {
+      return false;
+    }
+
+    const url = new URL(response.url());
+
+    return (
+      url.pathname === "/api/notifications/read" &&
+      url.searchParams.get("olderThanDays") === "30"
+    );
+  });
+  const refreshAfterClear = waitForNotificationList(
+    page,
+    (params) =>
+      params.get("limit") === "50" &&
+      params.get("offset") === "0" &&
+      !params.has("cursor")
+  );
+
+  await dialog
+    .getByRole("button", { name: "Clear read", exact: true })
+    .click();
+
+  expect((await clearOldResponse).status()).toBe(200);
+  await refreshAfterClear;
+
+  await page.reload();
+  await expect(
+    page.getByRole("heading", { name: "Welcome back, E2E." })
+  ).toBeVisible({ timeout: 20_000 });
+
+  await page.getByRole("button", { name: /^Notifications/ }).click();
+
+  const reloadedDialog = page.getByRole("dialog", { name: "Notifications" });
+
+  await expect(reloadedDialog).toBeVisible();
+  await expect(
+    reloadedDialog.getByRole("combobox", { name: "Per page" })
+  ).toHaveValue("50");
+});

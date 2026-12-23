@@ -85,6 +85,12 @@ for (const theme of THEMES) {
     ).toBeVisible();
     await expect(notifications.getByLabel("From date")).toBeVisible();
     await expect(notifications.getByLabel("To date")).toBeVisible();
+    await expect(
+      notifications.getByRole("combobox", { name: "Per page" })
+    ).toBeVisible();
+    await expect(
+      notifications.getByRole("combobox", { name: "Clear read scope" })
+    ).toBeVisible();
     await waitForVisualStability(page);
     await expectNoSeriousAccessibilityViolations(page);
 

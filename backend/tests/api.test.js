@@ -737,6 +737,121 @@ describe("authenticated API flows", () => {
     }
   });
 
+  it("clears read notifications older than a retention window", async () => {
+    assert.ok(sessionCookie, "login must run first");
+
+    const prefix = `notification-retention-${Date.now()}`;
+    const now = Date.now();
+    const dayMs = 24 * 60 * 60 * 1000;
+    const createdIds = [];
+
+    const createFixture = async ({ userId, title, read, daysAgo }) => {
+      const row = await prisma.notification.create({
+        data: {
+          userId,
+          type: "forecast",
+          priority: "low",
+          title: `${prefix}-${title}`,
+          message: `${prefix} retention fixture`,
+          read,
+          createdAt: new Date(now - daysAgo * dayMs),
+        },
+      });
+
+      createdIds.push(row.id);
+
+      return row;
+    };
+
+    try {
+      const oldRead = await createFixture({
+        userId: E2E_USER.id,
+        title: "old-read",
+        read: true,
+        daysAgo: 40,
+      });
+      const recentRead = await createFixture({
+        userId: E2E_USER.id,
+        title: "recent-read",
+        read: true,
+        daysAgo: 5,
+      });
+      const oldUnread = await createFixture({
+        userId: E2E_USER.id,
+        title: "old-unread",
+        read: false,
+        daysAgo: 40,
+      });
+      const foreignOldRead = await createFixture({
+        userId: E2E_ADMIN.id,
+        title: "foreign-old-read",
+        read: true,
+        daysAgo: 40,
+      });
+
+      const invalidQueries = [
+        "olderThanDays=0",
+        "olderThanDays=-1",
+        "olderThanDays=abc",
+        "olderThanDays=1.5",
+        "olderThanDays=3651",
+        "olderThanDays=30&olderThanDays=60",
+      ];
+
+      for (const query of invalidQueries) {
+        const invalid = await request(app)
+          .delete(`/api/notifications/read?${query}`)
+          .set("Cookie", sessionCookie)
+          .expect(400);
+
+        assert.equal(invalid.body.success, false);
+        assert.match(
+          invalid.body.message,
+          /olderThanDays must be an integer between 1 and 3650/i
+        );
+      }
+
+      const cleared = await request(app)
+        .delete("/api/notifications/read?olderThanDays=30")
+        .set("Cookie", sessionCookie)
+        .expect(200);
+
+      assert.equal(cleared.body.success, true);
+      assert.ok(
+        cleared.body.data.deletedCount >= 1,
+        "expected the old read fixture to be deleted"
+      );
+      assert.equal(
+        await prisma.notification.findUnique({ where: { id: oldRead.id } }),
+        null
+      );
+      assert.ok(
+        await prisma.notification.findUnique({
+          where: { id: recentRead.id },
+        }),
+        "recent read notifications must be preserved"
+      );
+      assert.ok(
+        await prisma.notification.findUnique({
+          where: { id: oldUnread.id },
+        }),
+        "old unread notifications must be preserved"
+      );
+      assert.ok(
+        await prisma.notification.findUnique({
+          where: { id: foreignOldRead.id },
+        }),
+        "another user's old read notification must be preserved"
+      );
+    } finally {
+      if (createdIds.length > 0) {
+        await prisma.notification.deleteMany({
+          where: { id: { in: createdIds } },
+        });
+      }
+    }
+  });
+
   it("searches, sorts, and cursor-paginates notifications", async () => {
     assert.ok(sessionCookie, "login must run first");
 

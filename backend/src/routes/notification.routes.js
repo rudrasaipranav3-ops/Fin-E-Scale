@@ -4,6 +4,7 @@ import {
   getNotifications,
   NotificationQueryError,
   parseNotificationListQuery,
+  parseNotificationRetentionQuery,
   createNotification,
   markNotificationAsRead,
   markAllNotificationsAsRead,
@@ -167,9 +168,22 @@ router.delete(
   "/read",
   async (req, res, next) => {
     try {
+      const parsedRetentionQuery =
+        parseNotificationRetentionQuery(
+          req.query
+        );
+
+      if (!parsedRetentionQuery.ok) {
+        return res.status(400).json({
+          success: false,
+          message: parsedRetentionQuery.message,
+        });
+      }
+
       const result =
         await clearReadNotifications(
-          req.user.id
+          req.user.id,
+          parsedRetentionQuery.options
         );
 
       return res.status(200).json({
@@ -177,6 +191,13 @@ router.delete(
         data: result,
       });
     } catch (error) {
+      if (error instanceof NotificationQueryError) {
+        return res.status(400).json({
+          success: false,
+          message: error.message,
+        });
+      }
+
       next(error);
     }
   }

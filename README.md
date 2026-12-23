@@ -607,11 +607,11 @@ The notification system converts important analytical events into user-facing no
 ## Supported Operations
 
 - Retrieve notifications with server-side type/read-status/priority filtering, inclusive UTC creation-date (`from`/`to`) filtering, case-insensitive search, and newest/oldest sorting
-- Paginate notifications with validated `limit` and `offset` parameters or keyset `cursor` pagination
+- Paginate notifications with validated `limit` and `offset` parameters or keyset `cursor` pagination, with a customizable dashboard page size (`10`, `20`, `50`, or `100`) remembered in browser `localStorage`
 - Display global unread, read, total, and filtered pagination counts
 - Mark an individual notification as read
 - Mark all notifications as read
-- Clear all read notifications while preserving unread ones
+- Clear all read notifications while preserving unread ones, or limit the clear to read notifications older than a validated `olderThanDays` retention window (`1`-`3650` days)
 - Delete individual notifications
 - Refresh notifications
 - Display notification priority
@@ -621,12 +621,13 @@ The notification system converts important analytical events into user-facing no
 The dashboard notification dialog exposes filter chips (**All**, **Unread**,
 **Risk**, **Forecast**, **Recommendations**, **Monitoring**), a debounced
 search box, a newest/oldest sort selector, a priority selector, inclusive
-**From date**/**To date** inputs, **Load more** pagination using keyset
-cursors, **Mark all read**, **Clear read**, and **Clear filters** actions. Every
-notification route is authenticated and scoped to the signed-in user; query
-validation rejects invalid pagination, filter, priority, date-range, search,
-sort, or cursor values with safe `400` responses rather than relying on masked
-production error messages.
+**From date**/**To date** inputs, a **Per page** selector, a **Clear read
+scope** selector (**All read**, **Older than 30/90/180 days**), **Load more**
+pagination using keyset cursors, **Mark all read**, **Clear read**, and **Clear
+filters** actions. Every notification route is authenticated and scoped to the
+signed-in user; query validation rejects invalid pagination, filter, priority,
+date-range, search, sort, cursor, or retention-window values with safe `400`
+responses rather than relying on masked production error messages.
 
 API and workflow details live in
 [`docs/operations/notifications.md`](docs/operations/notifications.md).
@@ -1228,7 +1229,7 @@ npm run test:lighthouse
 
 ### Backend
 
-Integration tests use Node's built-in test runner and Supertest. They cover API metadata, security headers, CORS, health/readiness, authentication protection, auth input validation, RBAC/admin controls (401/403 behavior, database-authoritative roles, user listing/search/pagination, role updates, self/last-admin protection, bootstrap CLI, and aggregate platform monitoring without account records), model monitoring (401 protection, seeded model health/coverage/metrics, churn drift history, cross-user isolation, anchored revenue-window drift), monitoring alert sync (deduplication, alert preferences, cross-user isolation), notification center behavior (metadata, `401` protection, type/read-status/priority filtering, inclusive UTC date-range filtering, case-insensitive title/message/metric search, newest/oldest sorting, offset and keyset cursor pagination, global counts, invalid query `400` responses, bulk clear-read, and cross-user isolation including foreign cursor rejection), forecast notification preference enforcement (created, deduplicated, and suppressed categories), settings preference validation (density, default forecast horizon, and default date range persisted with invalid values rejected as safe `400`), sales forecast run response coverage (combined historical and forecast points, observed flags and revenues, persisted forecast replacement, and ML request payload), and authenticated login → cookie session → `/auth/me` → dashboard summary → customer search/profile → notifications → settings → logout flows:
+Integration tests use Node's built-in test runner and Supertest. They cover API metadata, security headers, CORS, health/readiness, authentication protection, auth input validation, RBAC/admin controls (401/403 behavior, database-authoritative roles, user listing/search/pagination, role updates, self/last-admin protection, bootstrap CLI, and aggregate platform monitoring without account records), model monitoring (401 protection, seeded model health/coverage/metrics, churn drift history, cross-user isolation, anchored revenue-window drift), monitoring alert sync (deduplication, alert preferences, cross-user isolation), notification center behavior (metadata, `401` protection, type/read-status/priority filtering, inclusive UTC date-range filtering, case-insensitive title/message/metric search, newest/oldest sorting, offset and keyset cursor pagination, global counts, invalid query `400` responses, bulk clear-read, retention-bounded read cleanup with `olderThanDays` validation, and cross-user isolation including foreign cursor rejection), forecast notification preference enforcement (created, deduplicated, and suppressed categories), settings preference validation (density, default forecast horizon, and default date range persisted with invalid values rejected as safe `400`), sales forecast run response coverage (combined historical and forecast points, observed flags and revenues, persisted forecast replacement, and ML request payload), and authenticated login → cookie session → `/auth/me` → dashboard summary → customer search/profile → notifications → settings → logout flows:
 
 ```powershell
 cd backend
@@ -1418,7 +1419,8 @@ Notification functionality was validated for:
 - Invalid query validation with safe `400` responses
 - Marking notifications as read
 - Marking all as read
-- Clearing read notifications without touching unread or other users' rows
+- Clearing read notifications without touching unread or other users' rows, including bounded `olderThanDays` retention cleanup
+- Customizable notification page size persisted in browser `localStorage`
 - Deletion
 - Forecast-triggered generation with per-category alert preference enforcement
 - Deduplication
@@ -1933,6 +1935,8 @@ Phase 16 applies saved dashboard preferences without schema changes: `frontend/s
 Phase 17 connects the forecast history series to the dashboard without schema changes: `POST /api/analytics/forecasting/run` now returns the continuous 90-day historical series (with `observed` flags) combined with the forecast points in `points`, matching the `GET /api/dashboard/forecasting` point shape, and removes verbose per-request pipeline logging; `frontend/src/utils/forecast-series.ts` splits the combined series and applies the saved date range, the dashboard historical table shows populated rows with observed/no-orders status, and `RevenueForecastChart` renders the historical revenue line with a corrected forecast-day count and tooltip label. Backend forecast-run coverage, frontend unit tests, and full-stack preference/history-filter assertions were added; details and verification evidence are tracked in `docs/operations/phase-17-checklist.md`.
 
 Phase 18 separates the dashboard's historical display window from the fixed V4.1 model input without schema changes: `POST /api/analytics/forecasting/run` now returns up to 365 continuous UTC calendar days of historical points while continuing to send only the latest 90 days to the ML service and to data-quality, insight, and explainability processing, and adds `modelHistoryPoints` alongside `historyPoints`. Orders older than the model window remain visible (including `observed` revenue) but are display-only. The dashboard response types and historical copy, backend integration test, frontend unit tests, and full-stack assertions now cover **Last 180 Days** and **All History**; details and verification evidence are tracked in `docs/operations/phase-18-checklist.md`.
+
+Phase 19 adds notification-center page-size customization and bounded retention cleanup without schema changes: the dashboard dialog now offers a **Per page** selector (`10`/`20`/`50`/`100`, default `20`) whose choice is saved in browser `localStorage` and restored on reload, and a **Clear read scope** selector (**All read** or older than `30`/`90`/`180` days) that sends an optional `olderThanDays` query. `DELETE /api/notifications/read` validates `olderThanDays` as an integer from `1` to `3650` (rejecting invalid or repeated values with safe `400` responses) and still deletes only the caller's read rows; unread, recent, and other users' notifications are untouched. Frontend unit tests, backend integration coverage, full-stack notification/accessibility assertions, and `docs/operations/notifications.md` were updated; details and verification evidence are tracked in `docs/operations/phase-19-checklist.md`.
 
 ---
 

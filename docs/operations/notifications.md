@@ -3,15 +3,18 @@
 Phase 13 added server-side filtering, offset pagination, and bulk cleanup of read
 notifications. Phase 14 added case-insensitive search, newest/oldest sorting, and
 keyset cursor pagination while preserving the existing offset contract. Phase 15
-adds priority and inclusive UTC date-range (`from`/`to`) filters and enforces the
-existing per-category alert preferences when forecast analytics generates
-notifications. The dashboard notification dialog exposes these capabilities
-directly. No Prisma migration, scheduler, or external delivery channel is
-required.
+added priority and inclusive UTC date-range (`from`/`to`) filters and enforces
+the existing per-category alert preferences when forecast analytics generates
+notifications. Phase 19 adds a customizable notification page size (persisted in
+browser `localStorage`) and an optional bounded retention window
+(`olderThanDays`) for the user-initiated clear-read action. The dashboard
+notification dialog exposes these capabilities directly. No Prisma migration,
+scheduler, or external delivery channel is required.
 
 Related documents:
 
-- [`phase-15-checklist.md`](./phase-15-checklist.md) - current implementation and verification record
+- [`phase-19-checklist.md`](./phase-19-checklist.md) - current implementation and verification record
+- [`phase-15-checklist.md`](./phase-15-checklist.md) - prior priority/date-range implementation and verification record
 - [`phase-14-checklist.md`](./phase-14-checklist.md) — current implementation and verification record
 - [`phase-13-checklist.md`](./phase-13-checklist.md) — prior filtering, pagination, and read-cleanup record
 - [`../security/rbac.md`](../security/rbac.md) — user-scoping policy for notification routes
@@ -30,8 +33,9 @@ user's notifications; administrators only read and modify their own rows.
 - Per-notification `PATCH` and `DELETE` operations first look up the row with
   both `id` and `userId`; missing or foreign rows receive `404`.
 - `DELETE /api/notifications/read` deletes only rows matching
-  `{ userId, read: true }`. Unread rows and all rows belonging to other users
-  are preserved.
+  `{ userId, read: true }`, optionally narrowed to rows created before the
+  requested `olderThanDays` cutoff. Unread rows and all rows belonging to other
+  users are preserved.
 - `GET /api/notifications` filters, searches, sorts, counts, and paginates only
   the caller's rows. A cursor is looked up with `{ id, userId }`; an unknown
   cursor or another user's notification id receives a safe `400` and never
@@ -47,7 +51,7 @@ user's notifications; administrators only read and modify their own rows.
 | `POST` | `/api/notifications` | Create a notification for the signed-in user |
 | `PATCH` | `/api/notifications/read-all` | Mark every unread notification for the signed-in user as read |
 | `PATCH` | `/api/notifications/:id/read` | Mark one owned notification as read |
-| `DELETE` | `/api/notifications/read` | Delete every read notification owned by the signed-in user |
+| `DELETE` | `/api/notifications/read` | Delete every read notification owned by the signed-in user, or only read notifications older than `olderThanDays` |
 | `DELETE` | `/api/notifications/:id` | Delete one owned notification |
 
 `DELETE /api/notifications/read` is registered before
@@ -191,6 +195,28 @@ through the same owned-row `where` clause. If the cursor row is deleted between
 pages, the next request receives a safe `400` and the client should refresh the
 first page.
 
+### Clear-read retention query parameters
+
+| Parameter | Values | Default | Notes |
+| --- | --- | --- | --- |
+| `olderThanDays` | Integer `1`-`3650` | no cutoff | Deletes only read notifications with `createdAt` strictly before `now - olderThanDays` days |
+
+`olderThanDays` is validated in the route/controller before any database call.
+Non-integer, zero, negative, out-of-range, and repeated values (for example
+`?olderThanDays=30&olderThanDays=60`) return a safe `400`:
+
+```json
+{
+  "success": false,
+  "message": "olderThanDays must be an integer between 1 and 3650."
+}
+```
+
+The cutoff is computed from the server's current time in UTC; the query only
+narrows the existing `{ userId, read: true }` delete, so unread notifications,
+recent read notifications, and other users' rows remain untouched. Omitting
+`olderThanDays` preserves the original clear-all-read behavior.
+
 ### Bulk clear-read response
 
 ```json
@@ -261,6 +287,15 @@ The notification dialog in `frontend/src/app/dashboard/page.tsx` provides:
 - A dynamic summary showing global unread count and either the filtered total or
   the global notification total when no filter, priority, date range, or search
   is active.
+- A labelled **Per page** selector with `10`, `20` (default), `50`, and `100`
+  options that triggers a fresh first-page query with the chosen `limit`. The
+  choice is saved in browser `localStorage`
+  (`fin-e-scale.notification-page-size`) and restored on reload; missing,
+  malformed, or unsupported stored values fall back to `20`.
+- A labelled **Clear read scope** selector (**All read**, **Older than 30
+  days**, **Older than 90 days**, **Older than 180 days**) that sends
+  `olderThanDays` on the clear-read request for time-bounded cleanup. The scope
+  is page state only and defaults to **All read** on reload.
 - **Refresh** (reloads the first page for the active filter/priority/date
   range/search/sort), **Mark all read** (shown while any unread notifications
   exist), **Clear read** (shown when the active filter is not **Unread** and at
@@ -284,15 +319,17 @@ The notification dialog in `frontend/src/app/dashboard/page.tsx` provides:
 Accessibility details:
 
 - The filter chips sit in a `role="group"` labelled **Filter notifications**.
-- The search box, sort selector, priority selector, and date inputs have
-  associated labels; icon-only controls have explicit `aria-label` values.
+- The search box, sort selector, priority selector, date inputs, **Per page**
+  selector, and **Clear read scope** selector have associated labels; icon-only
+  controls have explicit `aria-label` values.
 - Decorative unread indicators are hidden from assistive technology while the
   visible **Unread** text label conveys state.
 - Buttons with visible text keep their accessible name aligned with the
   visible label (no mismatched `aria-label` overrides).
 - The full-stack axe scan opens the notification dialog in both dark and light
-  themes, confirms the search, sort, priority, and date controls are present,
-  and checks critical/serious violations alongside the rest of the dashboard.
+  themes, confirms the search, sort, priority, date, page-size, and clear-scope
+  controls are present, and checks critical/serious violations alongside the
+  rest of the dashboard.
 
 ---
 
@@ -321,6 +358,10 @@ Accessibility details:
     categories while preserving deduplication.
   - Bulk clear-read deletes only the caller's read rows, preserves unread rows,
     and leaves another user's notification untouched.
+  - Retention-bounded clear-read deletes only read notifications older than the
+    validated cutoff, preserves recent read rows, old unread rows, and another
+    user's old read notification, and rejects invalid or repeated
+    `olderThanDays` values with safe `400` messages.
 - `frontend/e2e-fullstack/notifications.spec.ts` verifies:
   - Seeded list, summary counts, and unread bell badge.
   - Filter chip requests and empty-filter states.
@@ -334,6 +375,12 @@ Accessibility details:
     **Oldest first** sorting with ordered results.
   - Priority requests, `from`/`to` date-range requests, the combined no-match
     state, and **Clear filters** restoring the unfiltered list.
+  - Notification page-size selection (request `limit`, `localStorage`
+    persistence across reload), clear-read scope selection (the
+    `olderThanDays` query), and the refresh after deletion.
+- `frontend/src/utils/notification-preferences.test.ts` verifies the page-size
+  and clear-scope option lists, defaults, persistence parsing, and malformed
+  value fallbacks.
 - `frontend/e2e-fullstack/accessibility.spec.ts` verifies the notification
   dialog's search box, sort selector, priority selector, and date inputs are
   rendered and scans the open dialog in both themes.
@@ -356,9 +403,13 @@ Accessibility details:
   Cursor pagination is preferred for large lists because it is stable across
   inserts and avoids deep offsets; the cursor contract is strict and clients
   must reset it when filter/search/sort changes.
-- No background job, retention policy, or external delivery (email/webhook) is
-  added. Read notifications remain until a user deletes them individually or
-  uses **Clear read**.
+- No background job, scheduled retention policy, or external delivery
+  (email/webhook) is added. Read notifications remain until a user deletes them
+  individually or uses **Clear read**; the optional `olderThanDays` scope makes
+  that user-initiated cleanup bounded by creation age.
+- The page-size preference is browser-local only (not stored in
+  `UserSettings`), so it requires no schema migration and does not sync across
+  devices.
 - Query validation is intentionally strict (integer limits, allowlisted filter,
   sort, and priority values, validated calendar dates and range order, one value
   per parameter, bounded search text, validated cursor ids). Clients should send
