@@ -46,9 +46,21 @@ Related documents:
 
 ---
 
-## 22C. Release Verification
+## 22C. Release Verification (2026-12-23)
 
-Pending push to `main`, CI/CodeQL, and production verification.
+| Check | Result |
+| --- | --- |
+| Commit pushed to `main` | Done - implementation commit `d490e8947c74da81e5e4c43dec26ca2ccabc6ea3` (`feat: apply Phase 22 account-synced theme preferences`), which is the verified production release; this evidence update is a follow-up docs commit |
+| GitHub Actions CI (`frontend`, `backend`, `full-stack-e2e`, `lighthouse`, `ml`) | Success on `d490e89` - run `51372839069`, 5/5 jobs green (`Frontend typecheck, build, lint, test`, `Backend integration tests`, `Full-stack authenticated E2E`, `Lighthouse performance budgets`, `ML service tests`) |
+| CodeQL status | Success - run `51372838723` on `d490e89` (`Analyze (javascript-typescript)` and `Analyze (python)`) |
+| Open CodeQL / Dependabot alerts and open PRs | 0 open CodeQL alerts, 0 open Dependabot alerts; 2 open Dependabot major PRs deferred (#17 `motion` 12 -> 15 and #18 `typescript` 5.9 -> 7.1) |
+| Vercel production release | Frontend `X-Release` and `app-release` meta tag `d490e8947c74da81e5e4c43dec26ca2ccabc6ea3`; `/api/health` and `/api/ready` JSON `release` match |
+| Production `/api/health` and `/api/ready` | `/api/health` 200 (`status=OK`, PostgreSQL connected, production); `/api/ready` 200 (`status=READY`, database + ML service true) |
+| Production unauthenticated route protection | `GET /api/settings`, `PATCH /api/settings` with `{ "theme": "light" }`, `DELETE /api/admin/users/nonexistent-user` with a JSON `confirmEmail` body, `DELETE /api/notifications/read?olderThanDays=30`, and `POST /api/auth/change-password` with a JSON body all returned `401` with `success: false`, `authenticated: false`, and `"Authentication required."` |
+| Production manual smoke workflow | Success - run `51373878063` on `d490e89` |
+| Production manual uptime workflow | Success - run `51373883365` on `d490e89` |
+| Scheduled workflow recheck | Latest observed scheduled uptime success `51301206649` and scheduled smoke success `51340181967` on `2df928e` |
+| Working tree clean except untouched `recommendation-log.json` | Confirmed before the evidence commit; `recommendation-log.json` remains untracked and untouched |
 
 ---
 
