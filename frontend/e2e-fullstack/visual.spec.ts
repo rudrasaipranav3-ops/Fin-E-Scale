@@ -6,6 +6,7 @@ import {
   expectVisualSnapshot,
 } from "../e2e/support/visual";
 import { resetE2EData } from "./support/seed";
+import { setAccountThemePreference } from "./support/theme";
 
 const EMAIL = "e2e@fin-e-scale.test";
 const PASSWORD = "E2ePassword!2345";
@@ -45,6 +46,11 @@ for (const theme of THEMES) {
     await page.emulateMedia({ reducedMotion: "reduce" });
     await setThemePreference(page, theme);
     await login(page);
+    await setAccountThemePreference(page, theme);
+    await page.reload();
+    await expect(
+      page.getByRole("heading", { name: "Welcome back, E2E." })
+    ).toBeVisible({ timeout: 20_000 });
     await applyVisualStyles(page);
 
     await expect(page.locator("html")).toHaveClass(

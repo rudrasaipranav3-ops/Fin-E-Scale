@@ -4,11 +4,18 @@ import {
   createContext,
   useCallback,
   useContext,
+  useEffect,
   useState,
   type ReactNode,
 } from "react";
 
-export type Theme = "light" | "dark";
+import {
+  THEME_STORAGE_KEY,
+  normalizeTheme,
+  type Theme,
+} from "@/utils/theme-preference";
+
+export type { Theme } from "@/utils/theme-preference";
 
 type ThemeContextValue = {
   theme: Theme;
@@ -26,6 +33,14 @@ function applyTheme(theme: Theme) {
   root.style.colorScheme = theme;
 }
 
+function persistLocalTheme(theme: Theme) {
+  try {
+    window.localStorage.setItem(THEME_STORAGE_KEY, theme);
+  } catch {
+    // Storage can be unavailable in private/incognito contexts.
+  }
+}
+
 export function ThemeProvider({ children }: { children: ReactNode }) {
   /*
    * The inline script in the root layout sets the class before paint.
@@ -40,19 +55,38 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
   });
 
   const setTheme = useCallback((next: Theme) => {
-    setThemeState(next);
-    applyTheme(next);
+    const normalized = normalizeTheme(next);
 
-    try {
-      window.localStorage.setItem("theme", next);
-    } catch {
-      // Storage can be unavailable in private/incognito contexts.
-    }
+    setThemeState(normalized);
+    applyTheme(normalized);
+    persistLocalTheme(normalized);
   }, []);
 
   const toggleTheme = useCallback(() => {
     setTheme(theme === "dark" ? "light" : "dark");
   }, [setTheme, theme]);
+
+  /*
+   * Keep other open tabs in sync when the local preference changes. Account
+   * preferences loaded after sign-in also update localStorage, so this covers
+   * both header toggles and settings synchronization.
+   */
+  useEffect(() => {
+    const handleStorage = (event: StorageEvent) => {
+      if (event.key !== THEME_STORAGE_KEY) return;
+
+      const nextTheme = normalizeTheme(event.newValue);
+
+      setThemeState(nextTheme);
+      applyTheme(nextTheme);
+    };
+
+    window.addEventListener("storage", handleStorage);
+
+    return () => {
+      window.removeEventListener("storage", handleStorage);
+    };
+  }, []);
 
   return (
     <ThemeContext.Provider value={{ theme, setTheme, toggleTheme }}>

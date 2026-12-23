@@ -220,6 +220,119 @@ test("applies saved dashboard preferences to the dashboard", async ({
   ).toBeVisible();
 });
 
+test("syncs account color theme across signed-in browser sessions", async ({
+  page,
+  browser,
+}) => {
+  await login(page);
+  await page.goto("/settings");
+
+  await expect(
+    page.getByRole("heading", { level: 1, name: "Settings", exact: true })
+  ).toBeVisible();
+
+  const themeSelect = page.getByLabel("Color theme", { exact: true });
+
+  await expect(themeSelect).toHaveValue("dark");
+  await expect(page.locator("html")).toHaveClass(/dark/);
+
+  const firstThemeSave = page.waitForResponse(
+    (response) =>
+      response.url().endsWith("/api/settings") &&
+      response.request().method() === "PATCH" &&
+      response.status() === 200
+  );
+
+  await themeSelect.selectOption("light");
+  await firstThemeSave;
+
+  await expect(page.locator("html")).not.toHaveClass(/dark/);
+  await expect(themeSelect).toHaveValue("light");
+  await expect
+    .poll(() => page.evaluate(() => localStorage.getItem("theme")))
+    .toBe("light");
+
+  const secondContext = await browser.newContext();
+
+  try {
+    const secondPage = await secondContext.newPage();
+
+    await login(secondPage);
+    await expect(secondPage.locator("html")).not.toHaveClass(/dark/);
+
+    await secondPage.goto("/settings");
+    await expect(
+      secondPage.getByRole("heading", {
+        level: 1,
+        name: "Settings",
+        exact: true,
+      })
+    ).toBeVisible();
+    await expect(secondPage.locator("html")).not.toHaveClass(/dark/);
+    await expect(
+      secondPage.getByLabel("Color theme", { exact: true })
+    ).toHaveValue("light");
+
+    const secondThemeSave = secondPage.waitForResponse(
+      (response) =>
+        response.url().endsWith("/api/settings") &&
+        response.request().method() === "PATCH" &&
+        response.status() === 200
+    );
+
+    await secondPage
+      .getByRole("button", { name: "Toggle color theme", exact: true })
+      .click();
+    await secondThemeSave;
+
+    await expect(secondPage.locator("html")).toHaveClass(/dark/);
+
+    await secondPage.reload();
+    await expect(
+      secondPage.getByRole("heading", {
+        level: 1,
+        name: "Settings",
+        exact: true,
+      })
+    ).toBeVisible();
+    await expect(secondPage.locator("html")).toHaveClass(/dark/);
+    await expect(
+      secondPage.getByLabel("Color theme", { exact: true })
+    ).toHaveValue("dark");
+
+    await secondPage.goto("/dashboard");
+    await expect(
+      secondPage.getByRole("heading", { name: "Welcome back, E2E." })
+    ).toBeVisible({ timeout: 20_000 });
+    await expect(secondPage.locator("html")).toHaveClass(/dark/);
+
+    const dashboardThemeSave = secondPage.waitForResponse(
+      (response) =>
+        response.url().endsWith("/api/settings") &&
+        response.request().method() === "PATCH" &&
+        response.status() === 200
+    );
+
+    await secondPage
+      .getByRole("button", { name: "Toggle color theme", exact: true })
+      .click();
+    await dashboardThemeSave;
+
+    await expect(secondPage.locator("html")).not.toHaveClass(/dark/);
+    await expect
+      .poll(() => secondPage.evaluate(() => localStorage.getItem("theme")))
+      .toBe("light");
+
+    await secondPage.reload();
+    await expect(
+      secondPage.getByRole("heading", { name: "Welcome back, E2E." })
+    ).toBeVisible({ timeout: 20_000 });
+    await expect(secondPage.locator("html")).not.toHaveClass(/dark/);
+  } finally {
+    await secondContext.close();
+  }
+});
+
 test("falls back to default dashboard preferences when settings cannot load", async ({
   page,
 }) => {

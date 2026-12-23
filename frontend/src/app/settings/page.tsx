@@ -3,6 +3,13 @@
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { ThemeToggle } from "@/components/theme/theme-toggle";
+import { useTheme } from "@/components/theme/theme-provider";
+import { useAccountThemePersistence } from "@/components/theme/use-account-theme";
+import {
+  getThemeFromSettings,
+  normalizeTheme,
+  type Theme,
+} from "@/utils/theme-preference";
 import {
   Activity,
   User,
@@ -31,7 +38,7 @@ type UserSettings = {
   riskAlerts: boolean;
   recommendationAlerts: boolean;
   emailNotifications: boolean;
-  theme: string;
+  theme: Theme;
   dashboardDensity: "comfortable" | "compact";
   defaultForecastHorizon: number;
   defaultDateRange: "7d" | "30d" | "90d" | "180d";
@@ -96,6 +103,17 @@ export default function SettingsPage() {
 
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
+
+  const { setTheme } = useTheme();
+
+  const handleAuthenticationFailure = useCallback(() => {
+    router.replace("/auth");
+  }, [router]);
+
+  const persistThemePreference = useAccountThemePersistence(API_URL, {
+    onAuthenticationFailure: handleAuthenticationFailure,
+    onError: setError,
+  });
 
   const [showPasswordModal, setShowPasswordModal] = useState(false);
 
@@ -223,7 +241,12 @@ export default function SettingsPage() {
           throw new Error("Invalid settings response");
         }
 
-        setSettings(settingsData.settings);
+        const loadedTheme = getThemeFromSettings(settingsData.settings);
+        setSettings({
+          ...settingsData.settings,
+          theme: loadedTheme,
+        });
+        setTheme(loadedTheme);
 
         if (String(userData.user.role || "").toLowerCase() === "admin") {
           setAdminUsersLoading(true);
@@ -274,7 +297,7 @@ export default function SettingsPage() {
     };
 
     loadSettings();
-  }, [API_URL, loadAdminMonitoring, router]);
+  }, [API_URL, loadAdminMonitoring, router, setTheme]);
 
   const handleSave = async () => {
     if (!settings || saving) return;
@@ -311,7 +334,12 @@ export default function SettingsPage() {
         );
       }
 
-      setSettings(data.settings);
+      const savedTheme = getThemeFromSettings(data.settings);
+      setSettings({
+        ...data.settings,
+        theme: savedTheme,
+      });
+      setTheme(savedTheme);
       setSuccess("Settings saved successfully.");
 
       window.setTimeout(() => {
@@ -484,6 +512,39 @@ export default function SettingsPage() {
       setChangingPassword(false);
     }
   };
+
+  const handleThemeToggle = useCallback(
+    (nextTheme: Theme) => {
+      setSettings((current) =>
+        current
+          ? {
+              ...current,
+              theme: nextTheme,
+            }
+          : current
+      );
+      persistThemePreference(nextTheme);
+    },
+    [persistThemePreference]
+  );
+
+  const handleThemeSelect = useCallback(
+    (value: string) => {
+      const nextTheme = normalizeTheme(value);
+
+      setSettings((current) =>
+        current
+          ? {
+              ...current,
+              theme: nextTheme,
+            }
+          : current
+      );
+      setTheme(nextTheme);
+      persistThemePreference(nextTheme);
+    },
+    [persistThemePreference, setTheme]
+  );
 
   const handleRoleChange = async (
     managedUser: ManagedUser,
@@ -724,7 +785,7 @@ export default function SettingsPage() {
             </div>
 
             <div className="flex items-center gap-2">
-              <ThemeToggle />
+              <ThemeToggle onThemeChange={handleThemeToggle} />
 
               <button
                 type="button"
@@ -1036,6 +1097,17 @@ export default function SettingsPage() {
             description="Customize the default behavior of your analytics dashboard."
           >
             <div className="grid gap-6 sm:grid-cols-2">
+
+              <SelectField
+                label="Color theme"
+                description="Choose the interface theme. Applied immediately and saved to your account."
+                value={settings?.theme ?? "dark"}
+                onChange={handleThemeSelect}
+                options={[
+                  { value: "dark", label: "Dark" },
+                  { value: "light", label: "Light" },
+                ]}
+              />
 
               <SelectField
                 label="Default forecast horizon"

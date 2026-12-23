@@ -63,6 +63,8 @@ import CustomerProfileDrawer from "@/components/dashboard/CustomerProfileDrawer"
 import CommandPalette from "@/components/dashboard/CommandPalette";
 import ModelMonitoringModule from "@/components/dashboard/ModelMonitoringModule";
 import { ThemeToggle } from "@/components/theme/theme-toggle";
+import { useTheme } from "@/components/theme/theme-provider";
+import { useAccountThemePersistence } from "@/components/theme/use-account-theme";
 
 import ForecastSummaryCards from "@/components/forecast/ForecastSummaryCards";
 import ForecastTrendCards from "@/components/forecast/ForecastTrendCards";
@@ -98,6 +100,7 @@ import {
   filterHistoricalSeries,
   splitForecastSeries,
 } from "@/utils/forecast-series";
+import { getThemeFromSettings } from "@/utils/theme-preference";
 import {
   DEFAULT_NOTIFICATION_CLEAR_SCOPE,
   DEFAULT_NOTIFICATION_PAGE_SIZE,
@@ -476,6 +479,7 @@ const sidebarItems: SidebarItem[] = [
 export default function DashboardPage() {
   const router = useRouter();
   const { success: toastSuccess, error: toastError } = useToast();
+  const { setTheme } = useTheme();
   /*
    * Deep links such as /dashboard?tab=recommendations arrive from the
    * Explore page. Read the requested tab while initialising state so the
@@ -636,6 +640,10 @@ export default function DashboardPage() {
     router.refresh();
   }, [router]);
 
+  const persistThemePreference = useAccountThemePersistence(API_URL, {
+    onAuthenticationFailure: handleSessionExpired,
+  });
+
   useEffect(() => {
     if (!user) return;
 
@@ -672,6 +680,7 @@ export default function DashboardPage() {
 
           if (result?.success) {
             nextPreferences = normalizeDashboardPreferences(result.settings);
+            setTheme(getThemeFromSettings(result.settings));
           }
         } else {
           console.error(
@@ -700,7 +709,7 @@ export default function DashboardPage() {
       active = false;
       dashboardPreferencesRequestIdRef.current += 1;
     };
-  }, [handleSessionExpired, user]);
+  }, [handleSessionExpired, setTheme, user]);
 
   const fetchNotifications = useCallback(
     async ({
@@ -1698,7 +1707,7 @@ export default function DashboardPage() {
           </div>
 
           <div className="flex shrink-0 items-center gap-2 sm:gap-3">
-            <ThemeToggle />
+            <ThemeToggle onThemeChange={persistThemePreference} />
 
             <button
               type="button"

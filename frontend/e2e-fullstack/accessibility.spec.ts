@@ -7,6 +7,7 @@ import {
   type Theme,
 } from "../e2e/support/axe";
 import { resetE2EData } from "./support/seed";
+import { setAccountThemePreference } from "./support/theme";
 
 const EMAIL = "e2e@fin-e-scale.test";
 const PASSWORD = "E2ePassword!2345";
@@ -54,6 +55,11 @@ for (const theme of THEMES) {
     test.setTimeout(60_000);
     await setThemePreference(page, theme);
     await login(page);
+    await setAccountThemePreference(page, theme);
+    await page.reload();
+    await expect(
+      page.getByRole("heading", { name: "Welcome back, E2E." })
+    ).toBeVisible({ timeout: 20_000 });
     await waitForVisualStability(page);
 
     await expect(page.locator("html")).toHaveClass(
@@ -165,11 +171,15 @@ for (const theme of THEMES) {
     test.setTimeout(60_000);
     await setThemePreference(page, theme);
     await login(page, ADMIN_EMAIL, ADMIN_PASSWORD);
+    await setAccountThemePreference(page, theme);
     await page.goto("/settings");
 
     await expect(
       page.getByRole("heading", { level: 1, name: "Settings", exact: true })
     ).toBeVisible();
+    await expect(page.locator("html")).toHaveClass(
+      theme === "dark" ? /dark/ : /^(?!.*dark)/
+    );
     await expect(
       page.getByRole("heading", { level: 2, name: "Platform Monitoring" })
     ).toBeVisible({ timeout: 20_000 });

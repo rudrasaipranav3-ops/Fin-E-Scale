@@ -1409,6 +1409,7 @@ describe("authenticated API flows", () => {
       .expect(200);
 
     assert.equal(initial.body.success, true);
+    assert.equal(initial.body.settings.theme, "dark");
     assert.equal(initial.body.settings.dashboardDensity, "comfortable");
     assert.equal(initial.body.settings.defaultForecastHorizon, 30);
     assert.equal(initial.body.settings.defaultDateRange, "30d");
@@ -1417,6 +1418,7 @@ describe("authenticated API flows", () => {
       .patch("/api/settings")
       .set("Cookie", sessionCookie)
       .send({
+        theme: "light",
         dashboardDensity: "compact",
         defaultForecastHorizon: 60,
         defaultDateRange: "180d",
@@ -1425,6 +1427,7 @@ describe("authenticated API flows", () => {
       .expect(200);
 
     assert.equal(updated.body.success, true);
+    assert.equal(updated.body.settings.theme, "light");
     assert.equal(updated.body.settings.dashboardDensity, "compact");
     assert.equal(updated.body.settings.defaultForecastHorizon, 60);
     assert.equal(updated.body.settings.defaultDateRange, "180d");
@@ -1435,12 +1438,15 @@ describe("authenticated API flows", () => {
       .set("Cookie", sessionCookie)
       .expect(200);
 
+    assert.equal(persisted.body.settings.theme, "light");
     assert.equal(persisted.body.settings.dashboardDensity, "compact");
     assert.equal(persisted.body.settings.defaultForecastHorizon, 60);
     assert.equal(persisted.body.settings.defaultDateRange, "180d");
     assert.equal(persisted.body.settings.emailNotifications, false);
 
     const invalidPreferences = [
+      [{ theme: "system" }, /theme must be one of/i],
+      [{ theme: 1 }, /theme must be one of/i],
       [{ defaultForecastHorizon: 45 }, /defaultForecastHorizon must be one of/i],
       [{ defaultDateRange: "60d" }, /defaultDateRange must be one of/i],
       [{ dashboardDensity: "cozy" }, /dashboardDensity must be one of/i],

@@ -3,15 +3,26 @@
 import { Moon, Sun } from "lucide-react";
 
 import { cn } from "@/lib/utils";
-import { useTheme } from "./theme-provider";
+import { useTheme, type Theme } from "./theme-provider";
 
-export function ThemeToggle({ className }: { className?: string }) {
-  const { toggleTheme } = useTheme();
+export function ThemeToggle({
+  className,
+  onThemeChange,
+}: {
+  className?: string;
+  onThemeChange?: (theme: Theme) => void;
+}) {
+  const { theme, toggleTheme } = useTheme();
 
   return (
     <button
       type="button"
-      onClick={toggleTheme}
+      onClick={() => {
+        const nextTheme = theme === "dark" ? "light" : "dark";
+
+        toggleTheme();
+        onThemeChange?.(nextTheme);
+      }}
       aria-label="Toggle color theme"
       title="Toggle color theme"
       className={cn(
