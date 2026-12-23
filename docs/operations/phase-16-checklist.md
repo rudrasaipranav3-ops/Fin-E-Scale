@@ -47,7 +47,19 @@ Related documents:
 
 ## 16C. Release Verification
 
-Pending - to be recorded after the implementation commit passes CI/CodeQL and deploys to production.
+| Check | Result |
+| --- | --- |
+| Commit pushed to `main` | Done - implementation commit `95da2ccb48ff6cf4a862d2b82e43caed3d3385fa` (`feat: apply Phase 16 dashboard preferences`), which is the verified production release; this evidence update is a follow-up docs commit |
+| GitHub Actions CI (`frontend`, `backend`, `full-stack-e2e`, `lighthouse`, `ml`) | Success on `95da2cc` - run `50992857045`, 5/5 jobs green (`Frontend typecheck, build, lint, test`, `Backend integration tests`, `Full-stack authenticated E2E`, `Lighthouse performance budgets`, `ML service tests`) |
+| CodeQL status | Success - run `50992856855` on `95da2cc` |
+| Open CodeQL / Dependabot alerts and open PRs | 0 open CodeQL alerts, 0 open Dependabot alerts; 2 open Dependabot major PRs deferred (#17 `motion` 12 -> 15 and #18 `typescript` 5.9 -> 7.1) |
+| Vercel production release | Frontend `X-Release` and `app-release` meta tag `95da2ccb48ff6cf4a862d2b82e43caed3d3385fa`; `/api/health` and `/api/ready` JSON `release` match |
+| Production `/api/health` and `/api/ready` | `/api/health` 200 (`status=OK`, PostgreSQL connected, production); `/api/ready` 200 (`status=READY`, database + ML service true) |
+| Production unauthenticated settings/forecast protection | `GET /api/settings` and `POST /api/analytics/forecasting/run` returned `401` with `success: false`, `authenticated: false`, and `"Authentication required."` |
+| Production manual smoke workflow | Success - run `51246506011` on `95da2cc` |
+| Production manual uptime workflow | Success - run `51246511393` on `95da2cc` |
+| Scheduled workflow recheck | Latest observed scheduled uptime success `51231592191` and scheduled smoke success `51070278540` on `95da2cc` |
+| Working tree clean except untouched `recommendation-log.json` | Confirmed before the evidence commit; `recommendation-log.json` remains untracked and untouched |
 
 ---
 
