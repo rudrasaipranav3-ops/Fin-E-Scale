@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useId, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { ThemeToggle } from "@/components/theme/theme-toggle";
 import {
@@ -16,6 +16,7 @@ import {
   Users,
   Loader2,
   RefreshCw,
+  Trash2,
 } from "lucide-react";
 
 type AuthUser = {
@@ -111,6 +112,15 @@ export default function SettingsPage() {
   const [adminUsersError, setAdminUsersError] = useState("");
   const [adminUsersSuccess, setAdminUsersSuccess] = useState("");
   const [updatingUserId, setUpdatingUserId] = useState<string | null>(null);
+
+  const [deleteTarget, setDeleteTarget] = useState<ManagedUser | null>(null);
+  const [deleteConfirmEmail, setDeleteConfirmEmail] = useState("");
+  const [deleteUserError, setDeleteUserError] = useState("");
+  const [deletingUserId, setDeletingUserId] = useState<string | null>(null);
+  const deleteConfirmInputRef = useRef<HTMLInputElement>(null);
+  const deleteDialogRef = useRef<HTMLDivElement>(null);
+  const deleteReturnFocusRef = useRef<HTMLElement | null>(null);
+  const deletingUserIdRef = useRef<string | null>(null);
 
   const [adminMonitoring, setAdminMonitoring] =
     useState<AdminMonitoringOverview | null>(null);
@@ -455,6 +465,146 @@ export default function SettingsPage() {
     }
   };
 
+  const resetDeleteDialog = useCallback(() => {
+    setDeleteTarget(null);
+    setDeleteConfirmEmail("");
+    setDeleteUserError("");
+  }, []);
+
+  useEffect(() => {
+    if (!deleteTarget) return;
+
+    deleteConfirmInputRef.current?.focus();
+
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        if (!deletingUserIdRef.current) {
+          event.preventDefault();
+          resetDeleteDialog();
+        }
+        return;
+      }
+
+      if (event.key !== "Tab") return;
+
+      const container = deleteDialogRef.current;
+      if (!container) return;
+
+      const focusable = Array.from(
+        container.querySelectorAll<HTMLElement>(
+          'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
+        )
+      ).filter((element) => element.tabIndex !== -1);
+
+      if (focusable.length === 0) {
+        event.preventDefault();
+        return;
+      }
+
+      const first = focusable[0];
+      const last = focusable[focusable.length - 1];
+      const activeElement = document.activeElement;
+
+      if (event.shiftKey) {
+        if (activeElement === first || !container.contains(activeElement)) {
+          event.preventDefault();
+          last.focus();
+        }
+      } else if (
+        activeElement === last ||
+        !container.contains(activeElement)
+      ) {
+        event.preventDefault();
+        first.focus();
+      }
+    };
+
+    document.addEventListener("keydown", handleKeyDown);
+
+    return () => {
+      document.removeEventListener("keydown", handleKeyDown);
+
+      const previousFocus = deleteReturnFocusRef.current;
+
+      if (previousFocus?.isConnected) {
+        previousFocus.focus();
+      }
+
+      deleteReturnFocusRef.current = null;
+    };
+  }, [deleteTarget, resetDeleteDialog]);
+
+  const deleteConfirmationMatches =
+    deleteTarget !== null &&
+    deleteConfirmEmail.trim().toLowerCase() ===
+      deleteTarget.email.trim().toLowerCase();
+
+  const handleDeleteUser = async () => {
+    if (
+      !deleteTarget ||
+      deletingUserId ||
+      !deleteConfirmationMatches
+    ) {
+      return;
+    }
+
+    const target = deleteTarget;
+
+    setDeleteUserError("");
+    setAdminUsersError("");
+    setAdminUsersSuccess("");
+    deletingUserIdRef.current = target.id;
+    setDeletingUserId(target.id);
+
+    try {
+      const response = await fetch(
+        `${API_URL}/api/admin/users/${encodeURIComponent(target.id)}`,
+        {
+          method: "DELETE",
+          credentials: "include",
+          headers: {
+            "Content-Type": "application/json",
+            Accept: "application/json",
+          },
+          body: JSON.stringify({
+            confirmEmail: deleteConfirmEmail.trim(),
+          }),
+        }
+      );
+
+      const data = await response.json().catch(() => null);
+
+      if (!response.ok || !data?.success) {
+        throw new Error(
+          data?.message || "Unable to delete user account."
+        );
+      }
+
+      setAdminUsers((current) =>
+        current.filter((item) => item.id !== target.id)
+      );
+      setAdminUsersSuccess(
+        data?.message || "User account deleted successfully."
+      );
+      resetDeleteDialog();
+      void loadAdminMonitoring();
+
+      window.setTimeout(() => {
+        setAdminUsersSuccess("");
+      }, 3000);
+    } catch (err) {
+      console.error("Delete user account error:", err);
+      setDeleteUserError(
+        err instanceof Error
+          ? err.message
+          : "Unable to delete user account."
+      );
+    } finally {
+      deletingUserIdRef.current = null;
+      setDeletingUserId(null);
+    }
+  };
+
   const isAdmin =
     String(user?.role || "").toLowerCase() === "admin";
 
@@ -563,7 +713,7 @@ export default function SettingsPage() {
             <SettingsCard
               icon={<Users className="h-5 w-5" />}
               title="User Management"
-              description="Review user accounts and manage administrator access."
+              description="Review user accounts, manage administrator access, and delete accounts."
             >
               <div className="space-y-4">
 
@@ -610,6 +760,11 @@ export default function SettingsPage() {
 
                       const updating =
                         updatingUserId === managedUser.id;
+                      const deleting =
+                        deletingUserId === managedUser.id;
+                      const actionsBusy =
+                        updatingUserId !== null ||
+                        deletingUserId !== null;
 
                       const roleValue =
                         String(managedUser.role || "user").toLowerCase() ===
@@ -640,7 +795,7 @@ export default function SettingsPage() {
                             </p>
                           </div>
 
-                          <div className="flex items-center gap-3">
+                          <div className="flex flex-wrap items-center gap-3">
                             <label
                               htmlFor={`role-${managedUser.id}`}
                               className="sr-only"
@@ -651,7 +806,7 @@ export default function SettingsPage() {
                             <select
                               id={`role-${managedUser.id}`}
                               value={roleValue}
-                              disabled={isSelf || updating}
+                              disabled={isSelf || actionsBusy}
                               onChange={(event) =>
                                 void handleRoleChange(
                                   managedUser,
@@ -674,7 +829,29 @@ export default function SettingsPage() {
                               </option>
                             </select>
 
-                            {updating && (
+                            {!isSelf && (
+                              <button
+                                type="button"
+                                onClick={(event) => {
+                                  deleteReturnFocusRef.current =
+                                    event.currentTarget;
+                                  setDeleteTarget(managedUser);
+                                  setDeleteConfirmEmail("");
+                                  setDeleteUserError("");
+                                }}
+                                disabled={actionsBusy}
+                                aria-label={`Delete account for ${managedUser.email}`}
+                                className="inline-flex items-center gap-1.5 rounded-lg border border-red-500/20 bg-red-500/[0.06] px-3 py-2 text-sm font-medium text-red-700 transition hover:border-red-500/30 hover:bg-red-500/10 focus:outline-none focus-visible:ring-2 focus-visible:ring-red-400/40 disabled:cursor-not-allowed disabled:opacity-50 dark:text-red-300"
+                              >
+                                <Trash2
+                                  className="h-4 w-4"
+                                  aria-hidden="true"
+                                />
+                                Delete account
+                              </button>
+                            )}
+
+                            {(updating || deleting) && (
                               <Loader2
                                 className="h-4 w-4 animate-spin text-violet-500"
                                 aria-hidden="true"
@@ -689,7 +866,9 @@ export default function SettingsPage() {
 
                 <p className="text-xs text-foreground/60 dark:text-white/60">
                   Role changes take effect immediately and are enforced from
-                  your current database role. You cannot change your own role.
+                  your current database role. You cannot change your own role
+                  or delete your own account. Deleting an account requires
+                  email confirmation and permanently removes its data.
                 </p>
 
               </div>
@@ -1055,6 +1234,106 @@ export default function SettingsPage() {
                 {changingPassword
                   ? "Changing..."
                   : "Change Password"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {deleteTarget && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 px-4 backdrop-blur-sm"
+          onMouseDown={(event) => {
+            if (
+              event.target === event.currentTarget &&
+              !deletingUserId
+            ) {
+              resetDeleteDialog();
+            }
+          }}
+        >
+          <div
+            ref={deleteDialogRef}
+            className="w-full max-w-md rounded-2xl border border-border dark:border-white/10 bg-card p-6 shadow-2xl"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="delete-user-title"
+            aria-describedby="delete-user-description"
+          >
+            <div className="mb-5">
+              <h2
+                id="delete-user-title"
+                className="text-lg font-semibold text-foreground dark:text-white"
+              >
+                Delete user account
+              </h2>
+
+              <p
+                id="delete-user-description"
+                className="mt-2 text-sm text-foreground/60 dark:text-white/60"
+              >
+                This permanently deletes{" "}
+                <span className="font-medium text-foreground dark:text-white">
+                  {deleteTarget.name}
+                </span>{" "}
+                ({deleteTarget.email}) and all datasets, customers, orders,
+                analytics, notifications, and settings owned by this account.
+                This action cannot be undone.
+              </p>
+            </div>
+
+            {deleteUserError && (
+              <div
+                role="alert"
+                className="mb-4 rounded-xl border border-red-400/20 bg-red-400/10 px-4 py-3 text-sm text-red-700 dark:text-red-300"
+              >
+                {deleteUserError}
+              </div>
+            )}
+
+            <div>
+              <label
+                htmlFor="delete-user-confirm-email"
+                className="mb-2 block text-sm font-medium text-foreground dark:text-white"
+              >
+                Type {deleteTarget.email} to confirm
+              </label>
+
+              <input
+                ref={deleteConfirmInputRef}
+                id="delete-user-confirm-email"
+                type="email"
+                autoComplete="off"
+                spellCheck={false}
+                value={deleteConfirmEmail}
+                onChange={(event) =>
+                  setDeleteConfirmEmail(event.target.value)
+                }
+                disabled={deletingUserId !== null}
+                placeholder={deleteTarget.email}
+                className="w-full rounded-xl border border-border dark:border-white/10 bg-muted dark:bg-black/30 px-4 py-3 text-sm text-foreground dark:text-white outline-none transition placeholder:text-muted-foreground dark:placeholder:text-white/30 focus:border-red-400/60 focus:ring-2 focus:ring-red-400/20 disabled:cursor-not-allowed disabled:opacity-50"
+              />
+            </div>
+
+            <div className="mt-6 flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
+              <button
+                type="button"
+                onClick={resetDeleteDialog}
+                disabled={deletingUserId !== null}
+                className="inline-flex items-center justify-center rounded-xl border border-border dark:border-white/10 bg-muted dark:bg-white/5 px-4 py-2.5 text-sm font-medium text-foreground dark:text-white transition hover:bg-muted dark:hover:bg-white/10 disabled:cursor-not-allowed disabled:opacity-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-400"
+              >
+                Cancel
+              </button>
+
+              <button
+                type="button"
+                onClick={() => void handleDeleteUser()}
+                disabled={
+                  !deleteConfirmationMatches || deletingUserId !== null
+                }
+                className="inline-flex items-center justify-center gap-2 rounded-xl bg-red-600 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-red-500 disabled:cursor-not-allowed disabled:opacity-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-red-400"
+              >
+                {deletingUserId ? "Deleting..." : "Delete account"}
               </button>
             </div>
           </div>

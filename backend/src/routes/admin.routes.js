@@ -4,6 +4,7 @@ import { authenticate } from "../middleware/auth.middleware.js";
 import { requireAdmin } from "../middleware/rbac.middleware.js";
 
 import {
+  deleteUser,
   getAdminMonitoringOverview,
   getAdminSummary,
   getUser,
@@ -35,5 +36,7 @@ router.get("/users", listUsers);
 router.get("/users/:id", getUser);
 
 router.patch("/users/:id/role", updateUserRole);
+
+router.delete("/users/:id", deleteUser);
 
 export default router;

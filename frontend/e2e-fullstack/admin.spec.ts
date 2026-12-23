@@ -74,6 +74,100 @@ test("admin can manage user roles from settings", async ({ page }) => {
   await expect(userRole).toHaveValue("user");
 });
 
+test("admin can delete a user account with email confirmation", async ({
+  page,
+}) => {
+  await login(page, ADMIN_EMAIL, ADMIN_PASSWORD);
+
+  await page.goto("/settings");
+
+  await expect(
+    page.getByRole("heading", { level: 2, name: "User Management" })
+  ).toBeVisible();
+
+  const deleteButton = page.getByRole("button", {
+    name: `Delete account for ${USER_EMAIL}`,
+  });
+
+  await expect(deleteButton).toBeVisible({ timeout: 20_000 });
+  await expect(
+    page.getByRole("button", {
+      name: `Delete account for ${ADMIN_EMAIL}`,
+    })
+  ).toHaveCount(0);
+
+  await deleteButton.click();
+
+  const dialog = page.getByRole("dialog", {
+    name: "Delete user account",
+  });
+  const confirmInput = dialog.getByLabel(
+    `Type ${USER_EMAIL} to confirm`
+  );
+  const confirmDelete = dialog.getByRole("button", {
+    name: "Delete account",
+    exact: true,
+  });
+
+  const cancelButton = dialog.getByRole("button", {
+    name: "Cancel",
+    exact: true,
+  });
+
+  await expect(dialog).toBeVisible();
+  await expect(confirmInput).toBeVisible();
+  await expect(confirmInput).toBeFocused();
+  await expect(confirmDelete).toBeDisabled();
+
+  await confirmInput.fill("wrong@fin-e-scale.test");
+  await expect(confirmDelete).toBeDisabled();
+
+  await page.keyboard.press("Tab");
+  await expect(cancelButton).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(confirmInput).toBeFocused();
+
+  await cancelButton.click();
+  await expect(dialog).toBeHidden();
+  await expect(deleteButton).toBeVisible();
+  await expect(deleteButton).toBeFocused();
+
+  await deleteButton.click();
+  await expect(dialog).toBeVisible();
+  await confirmInput.fill(`  ${USER_EMAIL.toUpperCase()}  `);
+  await expect(confirmDelete).toBeEnabled();
+
+  const deleteResponse = page.waitForResponse((response) => {
+    if (response.request().method() !== "DELETE") {
+      return false;
+    }
+
+    const url = new URL(response.url());
+
+    return url.pathname.startsWith("/api/admin/users/");
+  });
+  const monitoringRefresh = page.waitForResponse(
+    (response) =>
+      response.url().endsWith("/api/admin/monitoring/overview") &&
+      response.request().method() === "GET" &&
+      response.status() === 200
+  );
+
+  await confirmDelete.click();
+
+  expect((await deleteResponse).status()).toBe(200);
+  await monitoringRefresh;
+
+  await expect(dialog).toBeHidden();
+  await expect(
+    page
+      .getByRole("status")
+      .filter({ hasText: "User account deleted successfully." })
+  ).toBeVisible();
+  await expect(page.getByText(USER_EMAIL, { exact: true })).toHaveCount(0);
+  await expect(deleteButton).toHaveCount(0);
+});
+
 test("admin can view aggregate platform monitoring without account detail", async ({
   page,
 }) => {

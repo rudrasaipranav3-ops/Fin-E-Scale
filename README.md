@@ -694,8 +694,14 @@ operational runbook.
 - Standard users receive `403` on admin routes; unauthenticated requests receive
   `401`.
 - Admin user management supports paginated/searchable user listing, safe
-  single-user lookup, aggregate summary counts, and role updates with no
-  credential or password-hash exposure.
+  single-user lookup, aggregate summary counts, role updates, and
+  admin-initiated account deletion with no credential or password-hash
+  exposure.
+- Account deletion (`DELETE /api/admin/users/:id`) requires the target
+  account email in `confirmEmail`, blocks self-deletion and deleting the last
+  remaining admin inside a serializable transaction, cascades to owned
+  datasets/customers/orders/analytics/notifications/settings through existing
+  schema relations, and emits a structured audit log without secrets or PII.
 - The admin-only `GET /api/admin/monitoring/overview` and **Platform
   Monitoring** Settings card reduce each account's computed monitoring
   overview to aggregate counts (accounts, models, active signals, revenue
@@ -713,10 +719,10 @@ npm run admin:promote -- --email operator@example.com
 npm run admin:demote -- --email operator@example.com
 ```
 
-- Admin accounts see a **User Management** card and an aggregate **Platform
-  Monitoring** card in Settings
-  (`frontend/src/app/settings/page.tsx`); standard users do not, and the API
-  enforces authorization independently.
+- Admin accounts see a **User Management** card (role changes and
+  email-confirmed account deletion) and an aggregate **Platform Monitoring**
+  card in Settings (`frontend/src/app/settings/page.tsx`); standard users do
+  not, and the API enforces authorization independently.
 
 ---
 
@@ -827,6 +833,7 @@ GET   /api/admin/monitoring/overview
 GET   /api/admin/users
 GET   /api/admin/users/:id
 PATCH /api/admin/users/:id/role
+DELETE /api/admin/users/:id
 ```
 
 `GET /api/admin/monitoring/overview` recomputes each account's monitoring
@@ -1141,7 +1148,7 @@ npm run test:e2e
 
 The public Playwright suite starts its own Next.js server on port 3100, so a running dev server is not required. It uses the installed Chrome channel, which is available locally and on GitHub's Ubuntu runners.
 
-Authenticated full-stack tests cover login and session handling, every dashboard analytics tab (including model monitoring health, revenue drift, refresh, alert sync, and empty state), saved dashboard preferences (compact density spacing, default forecast horizon on the initial forecast run, historical date-range selection, and fallback when settings cannot load), the customer 360 drawer, CSV export, share-link copying, notification center filtering, priority/date-range filters, search, sorting, cursor/offset pagination, mark-read/clear-read flows, invalid credentials, logout, and admin user-role management and aggregate platform monitoring in Settings (including hidden admin controls for standard users):
+Authenticated full-stack tests cover login and session handling, every dashboard analytics tab (including model monitoring health, revenue drift, refresh, alert sync, and empty state), saved dashboard preferences (compact density spacing, default forecast horizon on the initial forecast run, historical date-range selection, and fallback when settings cannot load), the customer 360 drawer, CSV export, share-link copying, notification center filtering, priority/date-range filters, search, sorting, cursor/offset pagination, mark-read/clear-read flows, invalid credentials, logout, and admin user-role management, email-confirmed account deletion with focus trap/restore, and aggregate platform monitoring in Settings (including hidden admin controls for standard users):
 
 ```powershell
 cd frontend
@@ -1159,7 +1166,7 @@ The frontend suites include accessibility, keyboard-only navigation, visual regr
 The shared helper `frontend/e2e/support/axe.ts` seeds the light or dark theme before paint, waits for fonts, network idle, and entrance animations, and runs axe-core through Playwright. Only `critical` and `serious` violations fail the build; moderate/minor findings remain available in the full axe report.
 
 - `frontend/e2e/accessibility.spec.ts` scans the public landing page, login page, signup mode, and explore page in both themes.
-- `frontend/e2e-fullstack/accessibility.spec.ts` signs in and scans the dashboard overview, notification center dialog (search, sort, priority, and date controls, filters, and footer actions), command palette, customer 360 drawer, and every analytics module in both themes, plus the admin Settings page with the Platform Monitoring card.
+- `frontend/e2e-fullstack/accessibility.spec.ts` signs in and scans the dashboard overview, notification center dialog (search, sort, priority, and date controls, filters, and footer actions), command palette, customer 360 drawer, and every analytics module in both themes, plus the admin Settings page with the Platform Monitoring card and open delete-account confirmation dialog.
 
 App fixes behind these checks include theme-aware contrast tokens, explicit accessible names for icon-only controls and selects, semantic search-button labels, keyboard-focusable scrollable tables and drawer content, `aria-current` on the active palette option and dashboard section, and focus trapping/restoration for the command palette and customer drawer.
 
@@ -1229,7 +1236,7 @@ npm run test:lighthouse
 
 ### Backend
 
-Integration tests use Node's built-in test runner and Supertest. They cover API metadata, security headers, CORS, health/readiness, authentication protection, auth input validation, RBAC/admin controls (401/403 behavior, database-authoritative roles, user listing/search/pagination, role updates, self/last-admin protection, bootstrap CLI, and aggregate platform monitoring without account records), model monitoring (401 protection, seeded model health/coverage/metrics, churn drift history, cross-user isolation, anchored revenue-window drift), monitoring alert sync (deduplication, alert preferences, cross-user isolation), notification center behavior (metadata, `401` protection, type/read-status/priority filtering, inclusive UTC date-range filtering, case-insensitive title/message/metric search, newest/oldest sorting, offset and keyset cursor pagination, global counts, invalid query `400` responses, bulk clear-read, retention-bounded read cleanup with `olderThanDays` validation, and cross-user isolation including foreign cursor rejection), forecast notification preference enforcement (created, deduplicated, and suppressed categories), settings preference validation (density, default forecast horizon, and default date range persisted with invalid values rejected as safe `400`), sales forecast run response coverage (combined historical and forecast points, observed flags and revenues, persisted forecast replacement, and ML request payload), and authenticated login → cookie session → `/auth/me` → dashboard summary → customer search/profile → notifications → settings → logout flows:
+Integration tests use Node's built-in test runner and Supertest. They cover API metadata, security headers, CORS, health/readiness, authentication protection, auth input validation, RBAC/admin controls (401/403 behavior, database-authoritative roles, user listing/search/pagination, role updates, email-confirmed account deletion with input validation, self/last-admin protection, cascade cleanup, bootstrap CLI, and aggregate platform monitoring without account records), model monitoring (401 protection, seeded model health/coverage/metrics, churn drift history, cross-user isolation, anchored revenue-window drift), monitoring alert sync (deduplication, alert preferences, cross-user isolation), notification center behavior (metadata, `401` protection, type/read-status/priority filtering, inclusive UTC date-range filtering, case-insensitive title/message/metric search, newest/oldest sorting, offset and keyset cursor pagination, global counts, invalid query `400` responses, bulk clear-read, retention-bounded read cleanup with `olderThanDays` validation, and cross-user isolation including foreign cursor rejection), forecast notification preference enforcement (created, deduplicated, and suppressed categories), settings preference validation (density, default forecast horizon, and default date range persisted with invalid values rejected as safe `400`), sales forecast run response coverage (combined historical and forecast points, observed flags and revenues, persisted forecast replacement, and ML request payload), and authenticated login → cookie session → `/auth/me` → dashboard summary → customer search/profile → notifications → settings → logout flows:
 
 ```powershell
 cd backend
@@ -1517,7 +1524,7 @@ The backend applies:
 - Helmet security headers: locked-down JSON-only CSP (`default-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'`), `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`, HSTS, COOP/CORP defaults, plus `Permissions-Policy` and `X-Permitted-Cross-Domain-Policies: none`; `X-Powered-By` is removed
 - A CORS allow-list covering the production frontend and scoped Vercel preview URLs
 - CSRF defense-in-depth: allowlisted-origin CORS, `Origin`/`Referer` validation for unsafe methods, and `HttpOnly` `SameSite=Lax` session cookies (`Secure` in production)
-- Role-based access control on `/api/admin/*` with database-authoritative admin middleware, safe user projections (no password hashes), self-role change prevention, last-admin protection in a serializable transaction, structured role-change audit logs, and a credential-safe operator CLI for admin bootstrap
+- Role-based access control on `/api/admin/*` with database-authoritative admin middleware, safe user projections (no password hashes), self-role change prevention, email-confirmed admin account deletion with self-delete and last-admin protection, cascade cleanup in serializable transactions, structured role-change/deletion audit logs, and a credential-safe operator CLI for admin bootstrap
 - Read-only, authenticated, user-scoped model monitoring on `GET /api/monitoring/overview` computed from persisted ML outputs and completed-order windows with no cross-user data exposure
 - Authenticated, user-scoped `POST /api/monitoring/alerts` syncs active model health and revenue drift signals to deduplicated in-app notifications under the user's alert preferences, with no schema migration or external delivery
 - Admin-only `GET /api/admin/monitoring/overview` returns aggregate account/model/signal/revenue-drift/monitoring-notification counts across all accounts with no PII, per-account rows, or side effects
@@ -1937,6 +1944,8 @@ Phase 17 connects the forecast history series to the dashboard without schema ch
 Phase 18 separates the dashboard's historical display window from the fixed V4.1 model input without schema changes: `POST /api/analytics/forecasting/run` now returns up to 365 continuous UTC calendar days of historical points while continuing to send only the latest 90 days to the ML service and to data-quality, insight, and explainability processing, and adds `modelHistoryPoints` alongside `historyPoints`. Orders older than the model window remain visible (including `observed` revenue) but are display-only. The dashboard response types and historical copy, backend integration test, frontend unit tests, and full-stack assertions now cover **Last 180 Days** and **All History**; details and verification evidence are tracked in `docs/operations/phase-18-checklist.md`.
 
 Phase 19 adds notification-center page-size customization and bounded retention cleanup without schema changes: the dashboard dialog now offers a **Per page** selector (`10`/`20`/`50`/`100`, default `20`) whose choice is saved in browser `localStorage` and restored on reload, and a **Clear read scope** selector (**All read** or older than `30`/`90`/`180` days) that sends an optional `olderThanDays` query. `DELETE /api/notifications/read` validates `olderThanDays` as an integer from `1` to `3650` (rejecting invalid or repeated values with safe `400` responses) and still deletes only the caller's read rows; unread, recent, and other users' notifications are untouched. Frontend unit tests, backend integration coverage, full-stack notification/accessibility assertions, and `docs/operations/notifications.md` were updated; details and verification evidence are tracked in `docs/operations/phase-19-checklist.md`.
+
+Phase 20 adds admin-initiated account deletion without schema changes: `DELETE /api/admin/users/:id` requires `confirmEmail` to repeat the target account email, returns safe `400` responses for missing/blank/invalid/mismatched confirmation or self-deletion, `404` for unknown users, and `409` for deleting the last remaining admin or a serializable-transaction conflict. Deletion runs inside a serializable transaction and relies on existing schema cascade relations to remove owned datasets, customers, orders, analytics, notifications, settings, and reset OTPs, returning only the safe user projection and emitting a structured `admin.user.deleted` audit log without secrets or PII. The Settings **User Management** card adds a focus-trapped, focus-restoring confirmation dialog requiring the target email and refreshes aggregate platform monitoring after deletion. Backend integration tests, full-stack admin/accessibility coverage, and `docs/security/rbac.md` were updated; details and verification evidence are tracked in `docs/operations/phase-20-checklist.md`.
 
 ---
 

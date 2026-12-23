@@ -18,7 +18,7 @@ Related documents:
 | Role | Intended use | Capabilities |
 | --- | --- | --- |
 | `user` | Default for every self-registered account | Own datasets, dashboard, analytics, notifications, settings, and account security |
-| `admin` | Trusted operator account | Everything a `user` can do, plus `/api/admin/*` user listing, user inspection, role management, platform summary counts, and aggregate-only platform monitoring counts |
+| `admin` | Trusted operator account | Everything a `user` can do, plus `/api/admin/*` user listing, user inspection, role management, email-confirmed account deletion, platform summary counts, and aggregate-only platform monitoring counts |
 
 Rules enforced by the backend:
 
@@ -111,6 +111,7 @@ CSRF origin checks.
 | `GET` | `/api/admin/users` | Paginated, searchable, role-filterable user list |
 | `GET` | `/api/admin/users/:id` | Single user profile (safe fields only) |
 | `PATCH` | `/api/admin/users/:id/role` | Update a user's role with `{ "role": "user" \| "admin" }` |
+| `DELETE` | `/api/admin/users/:id` | Permanently delete a user account with `{ "confirmEmail": "<target account email>" }` |
 
 `GET /api/admin/users` query parameters:
 
@@ -124,11 +125,11 @@ Status codes:
 | Status | Meaning |
 | --- | --- |
 | `200` | Success (role PATCH also returns `200` with `"User already has this role."` when unchanged) |
-| `400` | Invalid role/query value, or an admin attempting to change their own role |
+| `400` | Invalid role/query value, missing/blank/overlong or mismatched `confirmEmail`, an admin attempting to change their own role, or an admin attempting to delete their own account |
 | `401` | No valid/verified session |
 | `403` | Authenticated account does not have the `admin` role |
 | `404` | Target user does not exist |
-| `409` | Last-admin demotion attempted, or a concurrent role-update conflict (`P2034`) |
+| `409` | Last-admin demotion or deletion attempted, or a concurrent transaction conflict (`P2034`) |
 
 Role-update safeguards:
 
@@ -140,15 +141,42 @@ Role-update safeguards:
   "admin.user.role_updated"`, actor ID, target ID, previous role, new role,
   request ID) and never include passwords or tokens.
 
+Account-deletion safeguards:
+
+- `DELETE /api/admin/users/:id` requires `confirmEmail` in the JSON body to
+  match the target account email (case-insensitive, surrounding whitespace
+  ignored). Missing, blank, non-string, overlong (more than 254 characters), or
+  mismatched values return `400` without deleting anything.
+- An admin cannot delete their own account through the API (`400`).
+- Deleting the last remaining admin account is refused (`409`); deletion runs
+  inside a serializable transaction so concurrent deletions cannot remove all
+  admin accounts and serialization conflicts return `409` (`P2034`).
+- Deletion uses existing schema foreign keys with `ON DELETE CASCADE` for
+  owned records (datasets, customers, products, orders, predictions,
+  recommendations, forecasts, monitoring/notifications, settings, and
+  password-reset OTPs) and `SET NULL` for optional market-basket rule
+  ownership. No schema migration is required.
+- The response returns only the safe user projection, never `passwordHash` or
+  reset data. Successful deletion logs `action: "admin.user.deleted"` with
+  actor ID, target ID, previous role, and request ID, and never includes the
+  target email, passwords, or tokens.
+
 ---
 
 ## Admin UI
 
 `frontend/src/app/settings/page.tsx` renders a **User Management** card only
 when the authenticated user's role is `admin`. Admins can review user
-name/email and change roles from the settings page; the admin's own role
-selector is disabled. Standard users do not see the card, and the API still
-enforces authorization if a non-admin calls the endpoint directly.
+name/email, change roles, and delete other accounts from the settings page;
+the admin's own role selector is disabled and no delete button is rendered for
+their own row. Deleting an account opens a confirmation dialog that moves
+focus to the email confirmation field, traps Tab/Shift+Tab inside the dialog,
+closes with Escape or Cancel (restoring focus to the trigger), and enables the
+**Delete account** action only when the typed email matches the target
+(case-insensitive). A successful deletion removes the row, announces the
+result, and refreshes aggregate platform monitoring. Standard users do not see
+the card, and the API still enforces authorization if a non-admin calls the
+endpoint directly.
 
 Admins also see a read-only **Platform Monitoring** card backed by
 `GET /api/admin/monitoring/overview`. It displays aggregate account, model,
@@ -205,11 +233,17 @@ Behavior and safety properties:
     values, or notification mutations)
   - invalid role/query validation, self-change denial, last-admin guard
     (service and CLI), and immediate promotion/demotion/revocation semantics
+  - account-deletion confirmation validation, mismatch and self-deletion
+    rejection, unknown-user `404`, last-admin refusal, case-insensitive
+    confirmation, cascade cleanup of owned fixtures, safe response projection,
+    and preservation of unrelated accounts
   - bootstrap CLI promote/demote flow
 - `frontend/e2e-fullstack/admin.spec.ts` verifies the admin settings cards,
-  role updates, disabled self-role selector, aggregate platform monitoring
-  metrics and refresh with no account detail, and that standard users do not
-  see admin controls.
+  role updates, disabled self-role selector, email-confirmed account deletion
+  dialog (wrong-email disabled state, focus trap, cancel/focus restore,
+  successful deletion with monitoring refresh and row removal), aggregate
+  platform monitoring metrics and refresh with no account detail, and that
+  standard users do not see admin controls.
 - `frontend/e2e-fullstack/notifications.spec.ts` verifies notification-center
   filtering, priority/date-range filtering, search, sorting, cursor pagination,
   mark-read, and bulk clear-read flows against the seeded standard account;
@@ -221,8 +255,9 @@ Behavior and safety properties:
   caller's settings.
 - `frontend/e2e-fullstack/accessibility.spec.ts` scans the open notification
   dialog on the standard dashboard and the admin Settings page with the
-  Platform Monitoring card in both themes; the Settings page passes label
-  association for preference selects and contrast checks.
+  Platform Monitoring card and open delete-account confirmation dialog in both
+  themes; the Settings page passes label association for preference selects
+  and contrast checks.
 
 ---
 
@@ -231,14 +266,15 @@ Behavior and safety properties:
 - Role assignment is application-enforced against the existing string column;
   no database constraint or enum migration was added to preserve deployment
   compatibility.
-- There is no self-service admin request flow, audit-log UI, or user deletion
-  endpoint. Use the CLI and structured application logs for bootstrap and audit
-  review.
+- Admin account deletion is permanent (hard delete with no soft-delete or
+  recovery window). There is no self-service admin request flow, account
+  suspension workflow, or audit-log UI; use the CLI and structured
+  application logs for bootstrap and audit review.
 - Aggregate platform monitoring is counts-only; per-account cross-user
   monitoring drill-down, scheduled evaluations, and configurable thresholds
   remain future work.
 - Settings only control in-app notification generation/sync. Email or webhook
   delivery and cross-user administrative notification access remain out of
   scope.
-- Account verification/suspension is unchanged; `isVerified` remains the
-  existing authentication gate.
+- Account verification/suspension flags are unchanged; `isVerified` remains
+  the existing authentication gate and suspension remains future work.

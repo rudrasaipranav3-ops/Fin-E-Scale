@@ -24,6 +24,9 @@ const { E2E_ADMIN, E2E_USER, deleteE2EData, seedE2EData } = await import(
 const { updateUserRole } = await import(
   "../src/services/user-role.service.js"
 );
+const { deleteUserAccount } = await import(
+  "../src/services/user-account.service.js"
+);
 const { createSafeFileName } = await import(
   "../src/middleware/upload.middleware.js"
 );
@@ -77,6 +80,10 @@ describe("api metadata", () => {
     assert.equal(
       response.body.endpoints.admin.monitoringOverview,
       "GET /api/admin/monitoring/overview"
+    );
+    assert.equal(
+      response.body.endpoints.admin.deleteUser,
+      "DELETE /api/admin/users/:id"
     );
   });
 
@@ -1824,6 +1831,14 @@ describe("RBAC and admin controls", () => {
       .expect(401);
 
     assert.equal(update.body.success, false);
+
+    const remove = await request(app)
+      .delete(`/api/admin/users/${E2E_USER.id}`)
+      .send({ confirmEmail: E2E_USER.email })
+      .expect(401);
+
+    assert.equal(remove.body.success, false);
+    assert.equal(remove.body.authenticated, false);
   });
 
   it("never lets registration assign an elevated role", async () => {
@@ -1886,6 +1901,15 @@ describe("RBAC and admin controls", () => {
       .expect(403);
 
     assert.equal(escalation.body.success, false);
+
+    const deletion = await request(app)
+      .delete(`/api/admin/users/${E2E_ADMIN.id}`)
+      .set("Cookie", userCookie)
+      .send({ confirmEmail: E2E_ADMIN.email })
+      .expect(403);
+
+    assert.equal(deletion.body.success, false);
+    assert.equal(deletion.body.message, "Admin access required.");
 
     const stored = await prisma.user.findUnique({
       where: { id: E2E_USER.id },
@@ -2196,6 +2220,178 @@ describe("RBAC and admin controls", () => {
 
     assert.equal(unchanged.body.success, true);
     assert.equal(unchanged.body.message, "User already has this role.");
+  });
+
+  it("deletes a user account with confirmation, safeguards, and cascade cleanup", async () => {
+    const email = `admin-delete-${Date.now()}@fin-e-scale.test`;
+
+    const tempUser = await prisma.user.create({
+      data: {
+        name: "Deletion Fixture",
+        email,
+        passwordHash: "test-only-password-hash",
+        role: "user",
+        isVerified: true,
+      },
+    });
+
+    await prisma.dataset.create({
+      data: {
+        name: "Deletion fixture dataset",
+        userId: tempUser.id,
+      },
+    });
+    await prisma.customer.create({
+      data: {
+        externalId: "DEL-001",
+        name: "Deletion Fixture Customer",
+        userId: tempUser.id,
+      },
+    });
+    await prisma.notification.create({
+      data: {
+        userId: tempUser.id,
+        type: "forecast",
+        priority: "low",
+        title: "Deletion fixture notification",
+        message: "Fixture row owned by the account being deleted.",
+      },
+    });
+    await prisma.userSettings.create({
+      data: {
+        userId: tempUser.id,
+      },
+    });
+
+    try {
+      for (const body of [
+        {},
+        { confirmEmail: "" },
+        { confirmEmail: "   " },
+        { confirmEmail: 123 },
+        { confirmEmail: "x".repeat(255) },
+      ]) {
+        const invalid = await request(app)
+          .delete(`/api/admin/users/${tempUser.id}`)
+          .set("Cookie", adminCookie)
+          .send(body)
+          .expect(400);
+
+        assert.equal(invalid.body.success, false);
+        assert.match(invalid.body.message, /confirmEmail is required/i);
+      }
+
+      const mismatch = await request(app)
+        .delete(`/api/admin/users/${tempUser.id}`)
+        .set("Cookie", adminCookie)
+        .send({ confirmEmail: "wrong@fin-e-scale.test" })
+        .expect(400);
+
+      assert.equal(mismatch.body.success, false);
+      assert.equal(
+        mismatch.body.message,
+        "Confirmation email does not match the target account email."
+      );
+
+      const selfDelete = await request(app)
+        .delete(`/api/admin/users/${E2E_ADMIN.id}`)
+        .set("Cookie", adminCookie)
+        .send({ confirmEmail: E2E_ADMIN.email })
+        .expect(400);
+
+      assert.equal(selfDelete.body.success, false);
+      assert.equal(
+        selfDelete.body.message,
+        "You cannot delete your own account."
+      );
+
+      await request(app)
+        .delete("/api/admin/users/missing-delete-user")
+        .set("Cookie", adminCookie)
+        .send({ confirmEmail: "missing@fin-e-scale.test" })
+        .expect(404);
+
+      const serviceSelf = await deleteUserAccount(prisma, {
+        targetUserId: E2E_ADMIN.id,
+        actorId: E2E_ADMIN.id,
+        confirmEmail: E2E_ADMIN.email,
+        preventSelfDelete: true,
+      });
+
+      assert.equal(serviceSelf.outcome, "self_delete");
+
+      const serviceLastAdmin = await deleteUserAccount(prisma, {
+        targetUserId: E2E_ADMIN.id,
+        confirmEmail: E2E_ADMIN.email,
+      });
+
+      assert.equal(serviceLastAdmin.outcome, "last_admin");
+
+      const serviceMismatch = await deleteUserAccount(prisma, {
+        targetUserId: tempUser.id,
+        confirmEmail: "other@fin-e-scale.test",
+      });
+
+      assert.equal(serviceMismatch.outcome, "confirmation_mismatch");
+
+      assert.ok(
+        await prisma.user.findUnique({ where: { id: tempUser.id } }),
+        "rejected deletions must not remove the target account"
+      );
+
+      const deleted = await request(app)
+        .delete(`/api/admin/users/${tempUser.id}`)
+        .set("Cookie", adminCookie)
+        .send({ confirmEmail: `  ${email.toUpperCase()}  ` })
+        .expect(200);
+
+      assert.equal(deleted.body.success, true);
+      assert.equal(deleted.body.message, "User account deleted successfully.");
+      assert.equal(deleted.body.data.user.id, tempUser.id);
+      assert.equal(deleted.body.data.user.email, email);
+      assert.equal(deleted.body.data.user.passwordHash, undefined);
+
+      assert.equal(
+        await prisma.user.findUnique({ where: { id: tempUser.id } }),
+        null
+      );
+      assert.equal(
+        await prisma.dataset.count({ where: { userId: tempUser.id } }),
+        0
+      );
+      assert.equal(
+        await prisma.customer.count({ where: { userId: tempUser.id } }),
+        0
+      );
+      assert.equal(
+        await prisma.notification.count({ where: { userId: tempUser.id } }),
+        0
+      );
+      assert.equal(
+        await prisma.userSettings.count({ where: { userId: tempUser.id } }),
+        0
+      );
+
+      const survivingUser = await prisma.user.findUnique({
+        where: { id: E2E_USER.id },
+        include: {
+          _count: {
+            select: {
+              datasets: true,
+              customers: true,
+              notifications: true,
+            },
+          },
+        },
+      });
+
+      assert.ok(survivingUser, "unrelated accounts must remain");
+      assert.ok(survivingUser._count.datasets >= 1);
+      assert.ok(survivingUser._count.customers >= 4);
+      assert.ok(survivingUser._count.notifications >= 1);
+    } finally {
+      await prisma.user.deleteMany({ where: { email } });
+    }
   });
 
   it("applies promotions and demotions immediately using database state", async () => {

@@ -12,6 +12,7 @@ import {
   updateUserRole as applyUserRoleUpdate,
 } from "../services/user-role.service.js";
 import { buildAdminMonitoringOverview } from "../services/admin-monitoring.service.js";
+import { deleteUserAccount } from "../services/user-account.service.js";
 
 /* =========================================================
    QUERY PARSING HELPERS
@@ -335,6 +336,114 @@ export async function updateUserRole(req, res) {
     return res.status(500).json({
       success: false,
       message: "Unable to update user role.",
+    });
+  }
+}
+
+/* =========================================================
+   DELETE USER ACCOUNT
+
+   DELETE /api/admin/users/:id
+
+   Requires the request body to repeat the target account
+   email as an explicit confirmation. Self-deletion and
+   deleting the last remaining admin are refused.
+========================================================= */
+
+export async function deleteUser(req, res) {
+  try {
+    const confirmEmail = req.body?.confirmEmail;
+
+    if (
+      typeof confirmEmail !== "string" ||
+      !confirmEmail.trim() ||
+      confirmEmail.trim().length > 254
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: "confirmEmail is required and must match the target account email.",
+      });
+    }
+
+    if (String(req.params.id) === String(req.user.id)) {
+      return res.status(400).json({
+        success: false,
+        message: "You cannot delete your own account.",
+      });
+    }
+
+    const result = await deleteUserAccount(prisma, {
+      targetUserId: req.params.id,
+      actorId: req.user.id,
+      confirmEmail,
+      preventSelfDelete: true,
+    });
+
+    if (result.outcome === "self_delete") {
+      return res.status(400).json({
+        success: false,
+        message: "You cannot delete your own account.",
+      });
+    }
+
+    if (result.outcome === "not_found") {
+      return res.status(404).json({
+        success: false,
+        message: "User not found.",
+      });
+    }
+
+    if (result.outcome === "confirmation_mismatch") {
+      return res.status(400).json({
+        success: false,
+        message: "Confirmation email does not match the target account email.",
+      });
+    }
+
+    if (result.outcome === "last_admin") {
+      return res.status(409).json({
+        success: false,
+        message: "At least one admin account is required.",
+      });
+    }
+
+    logger.info(
+      {
+        action: "admin.user.deleted",
+        actorId: req.user.id,
+        targetUserId: req.params.id,
+        targetRole: result.previousRole,
+        requestId: req.id,
+      },
+      "Admin deleted user account"
+    );
+
+    return res.status(200).json({
+      success: true,
+      message: "User account deleted successfully.",
+      data: {
+        user: result.user,
+      },
+    });
+  } catch (error) {
+    if (error?.code === "P2034") {
+      return res.status(409).json({
+        success: false,
+        message: "Account deletion conflicted with another change. Please retry.",
+      });
+    }
+
+    logger.error(
+      {
+        err: error,
+        requestId: req.id,
+      },
+      "Admin delete user error"
+    );
+
+    return res.status(500).json({
+      success: false,
+      message: "Unable to delete user account.",
     });
   }
 }

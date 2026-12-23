@@ -179,5 +179,29 @@ for (const theme of THEMES) {
 
     await waitForVisualStability(page);
     await expectNoSeriousAccessibilityViolations(page);
+
+    const deleteButton = page.getByRole("button", {
+      name: `Delete account for ${EMAIL}`,
+    });
+
+    await expect(deleteButton).toBeVisible({ timeout: 20_000 });
+    await deleteButton.click();
+
+    const deleteDialog = page.getByRole("dialog", {
+      name: "Delete user account",
+    });
+
+    await expect(deleteDialog).toBeVisible();
+    await expect(
+      deleteDialog.getByLabel(`Type ${EMAIL} to confirm`)
+    ).toBeFocused();
+
+    await waitForVisualStability(page);
+    await expectNoSeriousAccessibilityViolations(page);
+
+    await deleteDialog
+      .getByRole("button", { name: "Cancel", exact: true })
+      .click();
+    await expect(deleteDialog).toBeHidden();
   });
 }
