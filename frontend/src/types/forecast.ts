@@ -115,6 +115,8 @@ export interface ForecastResponseData {
 
   historyPoints: number;
 
+  modelHistoryPoints: number;
+
   forecastCount: number;
 
   totalPredictedRevenue: number;

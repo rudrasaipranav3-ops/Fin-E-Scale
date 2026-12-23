@@ -1354,7 +1354,14 @@ describe("authenticated API flows", () => {
 });
 
 describe("sales forecast run", () => {
+  const MODEL_LOOKBACK_DAYS = 90;
+  const DISPLAY_LOOKBACK_DAYS = 365;
+  const WITHIN_CAP_ORDER_ID = "e2e-order-phase18-within-cap";
+  const BEYOND_CAP_ORDER_ID = "e2e-order-phase18-beyond-cap";
+
   let sessionCookie;
+  let olderWithinCapDate;
+  let olderBeyondCapDate;
 
   function cookieFrom(response) {
     const setCookie = response.headers["set-cookie"];
@@ -1366,6 +1373,47 @@ describe("sales forecast run", () => {
 
   before(async () => {
     await seedE2EData(prisma);
+
+    const referenceDate = new Date();
+    referenceDate.setUTCHours(0, 0, 0, 0);
+
+    olderWithinCapDate = new Date(referenceDate);
+    olderWithinCapDate.setUTCDate(olderWithinCapDate.getUTCDate() - 250);
+    olderWithinCapDate.setUTCHours(12, 0, 0, 0);
+
+    olderBeyondCapDate = new Date(referenceDate);
+    olderBeyondCapDate.setUTCDate(olderBeyondCapDate.getUTCDate() - 400);
+    olderBeyondCapDate.setUTCHours(12, 0, 0, 0);
+
+    await prisma.order.createMany({
+      data: [
+        {
+          id: WITHIN_CAP_ORDER_ID,
+          externalId: "ORD-E2E-PHASE18-WITHIN-CAP",
+          orderDate: olderWithinCapDate,
+          status: "completed",
+          totalAmount: 77.77,
+          paymentMethod: "card",
+          channel: "online",
+          userId: E2E_USER.id,
+          customerId: "e2e-customer-alice",
+          datasetId: "e2e-dataset",
+        },
+        {
+          id: BEYOND_CAP_ORDER_ID,
+          externalId: "ORD-E2E-PHASE18-BEYOND-CAP",
+          orderDate: olderBeyondCapDate,
+          status: "completed",
+          totalAmount: 999.99,
+          paymentMethod: "card",
+          channel: "online",
+          userId: E2E_USER.id,
+          customerId: "e2e-customer-alice",
+          datasetId: "e2e-dataset",
+        },
+      ],
+    });
+
     const login = await request(app)
       .post("/api/auth/login")
       .send({
@@ -1377,7 +1425,17 @@ describe("sales forecast run", () => {
     sessionCookie = cookieFrom(login);
   });
 
-  it("returns the observed historical series alongside forecast points", async () => {
+  after(async () => {
+    await prisma.order.deleteMany({
+      where: {
+        id: {
+          in: [WITHIN_CAP_ORDER_ID, BEYOND_CAP_ORDER_ID],
+        },
+      },
+    });
+  });
+
+  it("returns the extended display history while keeping the 90-day model input", async () => {
     assert.ok(sessionCookie, "login must run first");
 
     const horizonDays = 7;
@@ -1441,7 +1499,8 @@ describe("sales forecast run", () => {
 
       const data = response.body.data;
       assert.equal(data.horizon, horizonDays);
-      assert.equal(data.historyPoints, 90);
+      assert.equal(data.historyPoints, DISPLAY_LOOKBACK_DAYS);
+      assert.equal(data.modelHistoryPoints, MODEL_LOOKBACK_DAYS);
       assert.equal(data.forecastCount, horizonDays);
       assert.equal(
         data.points.length,
@@ -1455,20 +1514,29 @@ describe("sales forecast run", () => {
         (point) => point.predictedRevenue != null
       );
 
-      assert.equal(historicalPoints.length, 90);
+      assert.equal(historicalPoints.length, DISPLAY_LOOKBACK_DAYS);
       assert.equal(forecastPoints.length, horizonDays);
 
       const endDate = new Date();
       endDate.setUTCHours(0, 0, 0, 0);
-      const startDate = new Date(endDate);
-      startDate.setUTCDate(startDate.getUTCDate() - 89);
 
-      const startKey = startDate.toISOString().slice(0, 10);
+      const displayStartDate = new Date(endDate);
+      displayStartDate.setUTCDate(
+        displayStartDate.getUTCDate() - (DISPLAY_LOOKBACK_DAYS - 1)
+      );
+
+      const modelStartDate = new Date(endDate);
+      modelStartDate.setUTCDate(
+        modelStartDate.getUTCDate() - (MODEL_LOOKBACK_DAYS - 1)
+      );
+
+      const displayStartKey = displayStartDate.toISOString().slice(0, 10);
+      const modelStartKey = modelStartDate.toISOString().slice(0, 10);
       const endKey = endDate.toISOString().slice(0, 10);
 
       assert.equal(
         historicalPoints[0].period,
-        `${startKey}T00:00:00.000Z`
+        `${displayStartKey}T00:00:00.000Z`
       );
       assert.equal(
         historicalPoints[historicalPoints.length - 1].period,
@@ -1489,7 +1557,7 @@ describe("sales forecast run", () => {
         where: {
           userId: E2E_USER.id,
           status: "completed",
-          orderDate: { gte: startDate },
+          orderDate: { gte: displayStartDate },
         },
         select: {
           orderDate: true,
@@ -1499,7 +1567,7 @@ describe("sales forecast run", () => {
 
       assert.ok(
         expectedOrders.length > 0,
-        "expected seeded completed orders inside the forecast lookback"
+        "expected seeded completed orders inside the display lookback"
       );
 
       const expectedRevenueByDate = new Map();
@@ -1509,6 +1577,35 @@ describe("sales forecast run", () => {
         const existing = expectedRevenueByDate.get(key) || 0;
         expectedRevenueByDate.set(key, existing + Number(order.totalAmount));
       }
+
+      const withinCapKey = olderWithinCapDate.toISOString().slice(0, 10);
+      const beyondCapKey = olderBeyondCapDate.toISOString().slice(0, 10);
+
+      const withinCapPoint = historicalPoints.find(
+        (point) => point.period.slice(0, 10) === withinCapKey
+      );
+
+      assert.equal(withinCapPoint?.historicalRevenue, 77.77);
+      assert.equal(withinCapPoint?.observed, true);
+      assert.equal(
+        historicalPoints.some(
+          (point) => point.period.slice(0, 10) === beyondCapKey
+        ),
+        false,
+        "orders older than the display cap must not appear in the response"
+      );
+      assert.ok(
+        withinCapKey < modelStartKey,
+        "test order should sit between the model and display windows"
+      );
+      assert.ok(
+        historicalPoints.some(
+          (point) =>
+            point.observed === true &&
+            point.period.slice(0, 10) < modelStartKey
+        ),
+        "expected observed historical revenue older than the 90-day model window"
+      );
 
       for (const point of historicalPoints) {
         const key = point.period.slice(0, 10);
@@ -1535,11 +1632,21 @@ describe("sales forecast run", () => {
 
       assert.match(capturedUrl, /\/api\/ml\/forecast\/predict$/);
       assert.equal(capturedPayload.horizonDays, horizonDays);
-      assert.equal(capturedPayload.history.length, 90);
-      assert.equal(capturedPayload.history[0].date, startKey);
-      assert.equal(capturedPayload.history[89].date, endKey);
+      assert.equal(capturedPayload.history.length, MODEL_LOOKBACK_DAYS);
+      assert.equal(capturedPayload.history[0].date, modelStartKey);
+      assert.equal(
+        capturedPayload.history[MODEL_LOOKBACK_DAYS - 1].date,
+        endKey
+      );
       assert.ok(
         capturedPayload.history.some((point) => point.observed === true)
+      );
+      assert.equal(
+        capturedPayload.history.some(
+          (point) => point.date === withinCapKey
+        ),
+        false,
+        "display-only history must not be sent to the ML model"
       );
 
       const persisted = await prisma.salesForecast.findMany({

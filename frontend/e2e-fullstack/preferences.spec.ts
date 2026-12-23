@@ -180,6 +180,29 @@ test("applies saved dashboard preferences to the dashboard", async ({
     page.getByText("No historical revenue available", { exact: true })
   ).toHaveCount(0);
 
+  const extendedHistoryRange = page.getByRole("button", {
+    name: "Last 180 Days",
+    exact: true,
+  });
+
+  await extendedHistoryRange.click();
+  await expect(extendedHistoryRange).toHaveAttribute(
+    "aria-pressed",
+    "true"
+  );
+  await expect(
+    page.getByText(/Showing 1\s*\u2013\s*10\s*of 180/)
+  ).toBeVisible();
+  await expect(historyTable.locator("tbody tr")).toHaveCount(10);
+
+  await page
+    .getByRole("button", { name: "All History", exact: true })
+    .click();
+  await expect(
+    page.getByText(/Showing 1\s*\u2013\s*10\s*of 365/)
+  ).toBeVisible();
+  await expect(historyTable.locator("tbody tr")).toHaveCount(10);
+
   await page
     .getByRole("button", { name: "Last 7 Days", exact: true })
     .click();

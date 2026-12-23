@@ -83,6 +83,18 @@ describe("filterHistoricalSeries", () => {
     expect(filterHistoricalSeries(points, "all")).toEqual(points);
   });
 
+  it("supports 180-day and All History filters beyond the model lookback", () => {
+    const extended = Array.from({ length: 365 }, (_, index) => ({
+      ...historicalPoint(1, index),
+      period: new Date(Date.UTC(2026, 0, 1 + index)).toISOString(),
+    }));
+
+    expect(filterHistoricalSeries(extended, "180")).toEqual(
+      extended.slice(-180)
+    );
+    expect(filterHistoricalSeries(extended, "all")).toEqual(extended);
+  });
+
   it("returns an empty array for a missing series", () => {
     expect(filterHistoricalSeries(null, "30")).toEqual([]);
     expect(filterHistoricalSeries(undefined, "all")).toEqual([]);

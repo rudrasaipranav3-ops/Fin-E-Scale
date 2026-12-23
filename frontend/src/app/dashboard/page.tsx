@@ -5516,6 +5516,7 @@ interface ForecastData {
   modelVersion: string | null;
   horizon: number;
   historyPoints?: number;
+  modelHistoryPoints?: number;
 
   mae: number | null;
   rmse: number | null;
@@ -6969,8 +6970,8 @@ function ForecastingModule({
                   </h3>
 
                   <p className="mt-1 text-xs text-muted-foreground">
-                    Historical sales used by the forecasting
-                    pipeline
+                    Historical sales overview up to 365 days;
+                    the model uses the latest 90 days
                   </p>
                 </div>
 
@@ -7012,7 +7013,7 @@ function ForecastingModule({
 
                   <div className="mt-3 flex flex-col items-center gap-2 sm:flex-row sm:justify-center">
                     <div className="inline-flex items-center rounded-full border border-border dark:border-white/10 bg-muted dark:bg-white/[0.035] px-3 py-1.5 text-[11px] font-medium text-muted-foreground sm:text-xs">
-                      {data?.historyPoints ?? 0} historical points available to the forecast pipeline
+                      {data?.historyPoints ?? 0} historical points available for review
                     </div>
 
                     <a

@@ -3457,7 +3457,14 @@ const MIN_FORECAST_HORIZON_DAYS = 1;
 const MAX_FORECAST_HORIZON_DAYS = 365;
 const DEFAULT_FORECAST_HORIZON_DAYS = 30;
 
-const FORECAST_HISTORY_LOOKBACK_DAYS = 90;
+/*
+ * V4.1 model input remains fixed at the latest 90 calendar days.
+ * The dashboard response may include a longer display window so the
+ * historical table and chart can honor the 180-day and All History
+ * filters without changing model behavior.
+ */
+const FORECAST_MODEL_HISTORY_LOOKBACK_DAYS = 90;
+const FORECAST_DISPLAY_HISTORY_LOOKBACK_DAYS = 365;
 const MIN_FORECAST_HISTORY_POINTS = 7;
 
 export async function runSalesForecast(req, res) {
@@ -3499,39 +3506,65 @@ export async function runSalesForecast(req, res) {
      * -------------------------------------------------------
      */
 
-    const historyStartDate = new Date();
+    const referenceDate = new Date();
 
-historyStartDate.setUTCHours(
-  0,
-  0,
-  0,
-  0
-);
+    referenceDate.setUTCHours(
+      0,
+      0,
+      0,
+      0
+    );
 
-historyStartDate.setUTCDate(
-  historyStartDate.getUTCDate() -
-    (FORECAST_HISTORY_LOOKBACK_DAYS - 1)
-);
+    const modelHistoryStartDate = new Date(
+      referenceDate
+    );
 
-const orders = await prisma.order.findMany({
-  where: {
-    userId,
-    status: COMPLETED_ORDER_STATUS,
+    modelHistoryStartDate.setUTCDate(
+      modelHistoryStartDate.getUTCDate() -
+        (FORECAST_MODEL_HISTORY_LOOKBACK_DAYS - 1)
+    );
 
-    orderDate: {
-      gte: historyStartDate,
-    },
-  },
+    const displayHistoryStartDate = new Date(
+      referenceDate
+    );
 
-  select: {
-    orderDate: true,
-    totalAmount: true,
-  },
+    displayHistoryStartDate.setUTCDate(
+      displayHistoryStartDate.getUTCDate() -
+        (FORECAST_DISPLAY_HISTORY_LOOKBACK_DAYS - 1)
+    );
 
-  orderBy: {
-    orderDate: "asc",
-  },
-});
+    const displayOrders = await prisma.order.findMany({
+      where: {
+        userId,
+        status: COMPLETED_ORDER_STATUS,
+
+        orderDate: {
+          gte: displayHistoryStartDate,
+        },
+      },
+
+      select: {
+        orderDate: true,
+        totalAmount: true,
+      },
+
+      orderBy: {
+        orderDate: "asc",
+      },
+    });
+
+    /*
+     * Only orders inside the fixed 90-day model window may influence
+     * data quality, ML input, insights, or explainability.
+     */
+    const orders = displayOrders.filter((order) => {
+      const orderDate = new Date(order.orderDate);
+
+      return (
+        !Number.isNaN(orderDate.getTime()) &&
+        orderDate >= modelHistoryStartDate
+      );
+    });
 
     if (orders.length === 0) {
       return res.status(400).json({
@@ -3547,8 +3580,14 @@ const orders = await prisma.order.findMany({
     const history =
       buildDailyRevenueHistory(
         orders,
-        historyStartDate,
-        new Date()
+        modelHistoryStartDate,
+        referenceDate
+      );
+    const displayHistory =
+      buildDailyRevenueHistory(
+        displayOrders,
+        displayHistoryStartDate,
+        referenceDate
       );
 
     if (
@@ -3925,7 +3964,7 @@ await generateForecastNotifications({
      * historical rows populate from this response.
      */
 
-    const historicalPoints = history.map((point) => ({
+    const historicalPoints = displayHistory.map((point) => ({
       period: `${point.date}T00:00:00.000Z`,
       historicalRevenue: point.revenue,
       observed: point.observed === true,
@@ -3962,7 +4001,9 @@ return res.status(200).json({
 
         horizon: horizonDays,
 
-        historyPoints: history.length,
+        historyPoints: displayHistory.length,
+
+        modelHistoryPoints: history.length,
 
         forecastCount: records.length,
 
