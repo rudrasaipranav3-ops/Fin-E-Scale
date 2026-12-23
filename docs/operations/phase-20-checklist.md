@@ -41,9 +41,21 @@ Related documents:
 
 ---
 
-## 20C. Release Verification
+## 20C. Release Verification (2026-12-23)
 
-Pending implementation commit push and production verification on `https://fin-e-scale.vercel.app`.
+| Check | Result |
+| --- | --- |
+| Commit pushed to `main` | Done - implementation commit `c4a5cc5809236286483c14bf4aeef84f1a7aede2` (`feat: apply Phase 20 admin account deletion`), which is the verified production release; this evidence update is a follow-up docs commit |
+| GitHub Actions CI (`frontend`, `backend`, `full-stack-e2e`, `lighthouse`, `ml`) | Success on `c4a5cc5` - run `51349103256`, 5/5 jobs green (`Frontend typecheck, build, lint, test`, `Backend integration tests`, `Full-stack authenticated E2E`, `Lighthouse performance budgets`, `ML service tests`) |
+| CodeQL status | Success - run `51349102995` on `c4a5cc5` (`Analyze (javascript-typescript)` and `Analyze (python)`) |
+| Open CodeQL / Dependabot alerts and open PRs | 0 open CodeQL alerts, 0 open Dependabot alerts; 2 open Dependabot major PRs deferred (#17 `motion` 12 -> 15 and #18 `typescript` 5.9 -> 7.1) |
+| Vercel production release | Frontend `X-Release` and `app-release` meta tag `c4a5cc5809236286483c14bf4aeef84f1a7aede2`; `/api/health` and `/api/ready` JSON `release` match |
+| Production `/api/health` and `/api/ready` | `/api/health` 200 (`status=OK`, PostgreSQL connected, production); `/api/ready` 200 (`status=READY`, database + ML service true) |
+| Production unauthenticated route protection | `GET /api/settings`, `DELETE /api/admin/users/nonexistent-user` with a JSON `confirmEmail` body, and `DELETE /api/notifications/read?olderThanDays=30` returned `401` with `success: false`, `authenticated: false`, and `"Authentication required."` |
+| Production manual smoke workflow | Success - run `51350114626` on `c4a5cc5` |
+| Production manual uptime workflow | Success - run `51350119932` on `c4a5cc5` |
+| Scheduled workflow recheck | Latest observed scheduled uptime success `51301206649` and scheduled smoke success `51340181967` on `2df928e` |
+| Working tree clean except untouched `recommendation-log.json` | Confirmed before the evidence commit; `recommendation-log.json` remains untracked and untouched |
 
 ---
 
