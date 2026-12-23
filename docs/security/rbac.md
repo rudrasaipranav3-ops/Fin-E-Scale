@@ -7,6 +7,7 @@ to administrative user-management endpoints. No schema migration is required.
 Related documents:
 
 - [`../operations/phase-9-checklist.md`](../operations/phase-9-checklist.md) — implementation and verification record
+- [`../operations/phase-21-checklist.md`](../operations/phase-21-checklist.md) — session-revocation and password-security record
 - [`secret-management.md`](./secret-management.md) — credential handling rules
 - [`../operations/monitoring.md`](../operations/monitoring.md) — production smoke and uptime checks
 - [`../operations/incident-response.md`](../operations/incident-response.md) — incident response runbook
@@ -33,6 +34,21 @@ Rules enforced by the backend:
 - Role changes and demotions take effect on the next request without requiring
   the affected user to log in again because authorization uses the database
   value, not the token claim.
+- Every issued session JWT includes a `credentialVersion` derived with
+  HMAC-SHA-256 from the current `User.passwordHash` and `JWT_SECRET`.
+  `authenticate` loads `passwordHash` server-side (never returned in responses)
+  and rejects missing or mismatched credential versions with a safe `401`,
+  clearing the stale `auth_token` cookie. Tokens issued before credential
+  binding are therefore invalidated.
+- `POST /api/auth/change-password` is rate limited, requires the current
+  password, updates `passwordHash` and marks all unused `PasswordResetOtp` rows
+  used in one transaction, reissues the current device's cookie, and signs out
+  every other session on its next request.
+- `POST /api/auth/reset-password` updates `passwordHash` and invalidates all
+  unused reset OTPs for the account in one transaction, which signs out all
+  existing sessions. Registration, password change, and password reset enforce
+  an 8-128 character password bound and return safe `400` responses for invalid
+  types or values.
 - Only the normalized values `user` and `admin` can be assigned through the API
   or the bootstrap CLI. Unknown values assigned directly in the database grant no
   admin access (`requireAdmin` denies them with `403`).
@@ -82,11 +98,42 @@ Details are documented in
 
 ---
 
+## Session Credential Binding and Password Changes
+
+- `backend/src/lib/auth-session.js` centralizes `auth_token` cookie options
+  (`HttpOnly`, `SameSite=Lax`, `Secure` in production, 24-hour lifetime), JWT
+  signing, cookie writing/clearing, and credential-version derivation.
+- `credentialVersion` is `HMAC-SHA-256(JWT_SECRET, User.passwordHash)`.
+  Comparison uses timing-safe equality after loading the current user in
+  `authenticate`; changing the password hash changes the fingerprint and
+  invalidates old tokens without a schema migration or server-side session
+  store.
+- A successful password change reissues a fresh cookie for the current device
+  so the caller stays signed in while all other devices receive `401` on their
+  next request. A successful password reset does not issue a cookie, so every
+  existing session is revoked. Both operations mark all unused reset OTP rows
+  for the account as used inside the password-update transaction.
+- The Settings change-password dialog states that other sessions will be signed
+  out, focuses the current-password field, traps Tab/Shift+Tab, closes with
+  Escape, Cancel, or backdrop while idle, and restores focus to the trigger.
+  Password inputs are capped at 128 characters.
+- Unauthenticated password-change attempts return `401`; validation failures
+  and an incorrect current password return safe `400` responses. Password
+  change and reset failures never expose hashes, OTP values, or tokens.
+- Password changes and resets incrementally revoke other sessions only when
+  the password hash actually changes; sessions issued with a missing or
+  mismatched `credentialVersion` are rejected with the safe message
+  `"Your session is no longer valid. Please log in again."`.
+
+---
+
 ## Middleware
 
 - `backend/src/middleware/auth.middleware.js` — verifies the `auth_token`
-  HttpOnly cookie, loads the current verified database user, normalizes the
-  role, and attaches `req.user`.
+  HttpOnly cookie and signature, loads the current database user including
+  `passwordHash`, validates the token credential version against the current
+  password hash, rejects unverified accounts, normalizes the role, and attaches
+  `req.user`.
 - `backend/src/middleware/rbac.middleware.js` — `requireRole(...roles)` and
   `requireAdmin`. Missing authentication returns `401`; an authenticated
   non-admin returns `403` with `{ "success": false, "message": "Admin access required." }`.
@@ -227,6 +274,13 @@ Behavior and safety properties:
   - `401` for unauthenticated admin requests and `403` for standard users
   - blocked privilege escalation through registration and role PATCH
   - forged JWT `role: "admin"` claim ignored in favor of the database role
+    when the token carries a valid current credential version
+  - credential-change session revocation: unbound and mismatched credential
+    tokens rejected with `401` and stale-cookie clearing; password change
+    reissues the current cookie, revokes other sessions, invalidates pending
+    reset OTPs, and rejects old credentials; password reset revokes existing
+    sessions and invalidates used/pending OTPs; invalid types and password
+    bounds return safe `400` responses
   - safe user listing/search/filter/pagination and single-user lookup
   - admin summary and aggregate platform monitoring counts (response keys
     limited to aggregate counts; no user IDs, names, emails, dataset/customer
@@ -253,11 +307,16 @@ Behavior and safety properties:
   matching row is excluded and a foreign cursor id is rejected with `400`), and
   that forecast notification preference enforcement applies only to the
   caller's settings.
+- `frontend/e2e-fullstack/security.spec.ts` verifies the change-password dialog
+  copy, focus trap, Escape/focus restore, reissued current session, revoked
+  second browser session (`401`), old-password rejection, and new-password
+  login against the seeded account, reseeding the fixtures before and after the
+  test.
 - `frontend/e2e-fullstack/accessibility.spec.ts` scans the open notification
   dialog on the standard dashboard and the admin Settings page with the
-  Platform Monitoring card and open delete-account confirmation dialog in both
-  themes; the Settings page passes label association for preference selects
-  and contrast checks.
+  Platform Monitoring card, open change-password dialog, and open
+  delete-account confirmation dialog in both themes; the Settings page passes
+  label association for preference selects and contrast checks.
 
 ---
 
@@ -278,3 +337,8 @@ Behavior and safety properties:
   scope.
 - Account verification/suspension flags are unchanged; `isVerified` remains
   the existing authentication gate and suspension remains future work.
+- Session revocation is credential-wide and stateless: changing or resetting a
+  password revokes all sessions except the reissued current device for a change,
+  but there is no per-device session list, individual remote-device sign-out,
+  server-side session store, password history, or MFA. Tokens are invalidated on
+  credential change rather than via a schema migration.

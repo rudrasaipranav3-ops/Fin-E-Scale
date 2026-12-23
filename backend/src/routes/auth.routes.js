@@ -73,6 +73,7 @@ router.get(
 router.post(
   "/change-password",
   authenticate,
+  authRateLimiter,
   changePassword
 );
 

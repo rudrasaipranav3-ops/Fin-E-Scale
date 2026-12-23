@@ -180,6 +180,33 @@ for (const theme of THEMES) {
     await waitForVisualStability(page);
     await expectNoSeriousAccessibilityViolations(page);
 
+    const changePasswordTrigger = page.getByRole("button", {
+      name: "Change Password",
+      exact: true,
+    });
+
+    await changePasswordTrigger.click();
+
+    const passwordDialog = page.getByRole("dialog", {
+      name: "Change Password",
+    });
+
+    await expect(passwordDialog).toBeVisible();
+    await expect(
+      passwordDialog.getByLabel("Current password")
+    ).toBeFocused();
+    await expect(
+      passwordDialog.getByText(/signs out all other sessions/i)
+    ).toBeVisible();
+
+    await waitForVisualStability(page);
+    await expectNoSeriousAccessibilityViolations(page);
+
+    await passwordDialog
+      .getByRole("button", { name: "Cancel", exact: true })
+      .click();
+    await expect(passwordDialog).toBeHidden();
+
     const deleteButton = page.getByRole("button", {
       name: `Delete account for ${EMAIL}`,
     });

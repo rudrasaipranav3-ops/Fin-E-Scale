@@ -494,6 +494,14 @@ app.get("/api", (req, res) => {
         currentUser: "GET /api/auth/me",
 
         logout: "POST /api/auth/logout",
+
+        changePassword: "POST /api/auth/change-password",
+
+        forgotPassword: "POST /api/auth/forgot-password",
+
+        verifyResetOtp: "POST /api/auth/verify-reset-otp",
+
+        resetPassword: "POST /api/auth/reset-password",
       },
 
       datasets: {

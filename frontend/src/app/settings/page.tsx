@@ -106,6 +106,10 @@ export default function SettingsPage() {
   const [changingPassword, setChangingPassword] = useState(false);
   const [passwordError, setPasswordError] = useState("");
   const [passwordSuccess, setPasswordSuccess] = useState("");
+  const passwordDialogRef = useRef<HTMLDivElement>(null);
+  const passwordCurrentInputRef = useRef<HTMLInputElement>(null);
+  const passwordReturnFocusRef = useRef<HTMLElement | null>(null);
+  const passwordBusyRef = useRef(false);
 
   const [adminUsers, setAdminUsers] = useState<ManagedUser[]>([]);
   const [adminUsersLoading, setAdminUsersLoading] = useState(false);
@@ -325,6 +329,80 @@ export default function SettingsPage() {
     }
   };
 
+  const closePasswordModal = useCallback(() => {
+    if (passwordBusyRef.current) return;
+
+    setShowPasswordModal(false);
+    setPasswordError("");
+    setPasswordSuccess("");
+    setCurrentPassword("");
+    setNewPassword("");
+    setConfirmPassword("");
+  }, []);
+
+  useEffect(() => {
+    if (!showPasswordModal) return;
+
+    passwordCurrentInputRef.current?.focus();
+
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        if (!passwordBusyRef.current) {
+          event.preventDefault();
+          closePasswordModal();
+        }
+        return;
+      }
+
+      if (event.key !== "Tab") return;
+
+      const container = passwordDialogRef.current;
+      if (!container) return;
+
+      const focusable = Array.from(
+        container.querySelectorAll<HTMLElement>(
+          'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
+        )
+      ).filter((element) => element.tabIndex !== -1);
+
+      if (focusable.length === 0) {
+        event.preventDefault();
+        return;
+      }
+
+      const first = focusable[0];
+      const last = focusable[focusable.length - 1];
+      const activeElement = document.activeElement;
+
+      if (event.shiftKey) {
+        if (activeElement === first || !container.contains(activeElement)) {
+          event.preventDefault();
+          last.focus();
+        }
+      } else if (
+        activeElement === last ||
+        !container.contains(activeElement)
+      ) {
+        event.preventDefault();
+        first.focus();
+      }
+    };
+
+    document.addEventListener("keydown", handleKeyDown);
+
+    return () => {
+      document.removeEventListener("keydown", handleKeyDown);
+
+      const previousFocus = passwordReturnFocusRef.current;
+
+      if (previousFocus?.isConnected) {
+        previousFocus.focus();
+      }
+
+      passwordReturnFocusRef.current = null;
+    };
+  }, [showPasswordModal, closePasswordModal]);
+
   const handleChangePassword = async () => {
     if (changingPassword) return;
 
@@ -358,6 +436,7 @@ export default function SettingsPage() {
     }
 
     try {
+      passwordBusyRef.current = true;
       setChangingPassword(true);
 
       const response = await fetch(
@@ -385,7 +464,8 @@ export default function SettingsPage() {
       }
 
       setPasswordSuccess(
-        data.message || "Password changed successfully."
+        data.message ||
+          "Password changed successfully. Other sessions have been signed out."
       );
 
       setCurrentPassword("");
@@ -400,6 +480,7 @@ export default function SettingsPage() {
           : "Unable to change password."
       );
     } finally {
+      passwordBusyRef.current = false;
       setChangingPassword(false);
     }
   };
@@ -1045,14 +1126,16 @@ export default function SettingsPage() {
                       Password
                     </p>
                     <p className="mt-1 text-xs sm:text-sm text-foreground/60 dark:text-white/60">
-                      Change your account password.
+                      Change your account password. You&apos;ll stay signed in
+                      here, and other sessions will be signed out.
                     </p>
                   </div>
                 </div>
 
                 <button
                   type="button"
-                  onClick={() => {
+                  onClick={(event) => {
+                    passwordReturnFocusRef.current = event.currentTarget;
                     setPasswordError("");
                     setPasswordSuccess("");
                     setShowPasswordModal(true);
@@ -1103,15 +1186,17 @@ export default function SettingsPage() {
           className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 px-4 backdrop-blur-sm"
           onMouseDown={(event) => {
             if (event.target === event.currentTarget) {
-              setShowPasswordModal(false);
+              closePasswordModal();
             }
           }}
         >
           <div
+            ref={passwordDialogRef}
             className="w-full max-w-md rounded-2xl border border-border dark:border-white/10 bg-card p-6 shadow-2xl"
             role="dialog"
             aria-modal="true"
             aria-labelledby="change-password-title"
+            aria-describedby="change-password-description"
           >
             <div className="mb-6">
               <h2
@@ -1121,8 +1206,12 @@ export default function SettingsPage() {
                 Change Password
               </h2>
 
-              <p className="mt-1 text-sm text-foreground/60 dark:text-white/60">
-                Enter your current password and choose a new password.
+              <p
+                id="change-password-description"
+                className="mt-1 text-sm text-foreground/60 dark:text-white/60"
+              >
+                Enter your current password and choose a new password. Changing
+                it signs out all other sessions.
               </p>
             </div>
 
@@ -1154,9 +1243,11 @@ export default function SettingsPage() {
                 </label>
 
                 <input
+                  ref={passwordCurrentInputRef}
                   id="current-password"
                   type="password"
                   autoComplete="current-password"
+                  maxLength={128}
                   value={currentPassword}
                   onChange={(event) =>
                     setCurrentPassword(event.target.value)
@@ -1178,6 +1269,7 @@ export default function SettingsPage() {
                   id="new-password"
                   type="password"
                   autoComplete="new-password"
+                  maxLength={128}
                   value={newPassword}
                   onChange={(event) =>
                     setNewPassword(event.target.value)
@@ -1199,6 +1291,7 @@ export default function SettingsPage() {
                   id="confirm-password"
                   type="password"
                   autoComplete="new-password"
+                  maxLength={128}
                   value={confirmPassword}
                   onChange={(event) =>
                     setConfirmPassword(event.target.value)
@@ -1212,15 +1305,9 @@ export default function SettingsPage() {
             <div className="mt-6 flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
               <button
                 type="button"
-                onClick={() => {
-                  setShowPasswordModal(false);
-                  setPasswordError("");
-                  setPasswordSuccess("");
-                  setCurrentPassword("");
-                  setNewPassword("");
-                  setConfirmPassword("");
-                }}
-                className="inline-flex items-center justify-center rounded-xl border border-border dark:border-white/10 bg-muted dark:bg-white/5 px-4 py-2.5 text-sm font-medium text-foreground dark:text-white transition hover:bg-muted dark:hover:bg-white/10 focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-400"
+                onClick={closePasswordModal}
+                disabled={changingPassword}
+                className="inline-flex items-center justify-center rounded-xl border border-border dark:border-white/10 bg-muted dark:bg-white/5 px-4 py-2.5 text-sm font-medium text-foreground dark:text-white transition hover:bg-muted dark:hover:bg-white/10 disabled:cursor-not-allowed disabled:opacity-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-400"
               >
                 Cancel
               </button>

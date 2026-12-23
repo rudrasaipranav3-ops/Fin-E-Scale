@@ -1,9 +1,11 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
+import crypto from "node:crypto";
 import path from "node:path";
-import { after, before, describe, it } from "node:test";
+import { after, afterEach, before, beforeEach, describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
 
+import bcrypt from "bcryptjs";
 import jwt from "jsonwebtoken";
 import request from "supertest";
 
@@ -42,6 +44,9 @@ const {
 } = await import("../src/lib/ml-readiness.js");
 const { generateForecastNotifications } = await import(
   "../src/services/notification.service.js"
+);
+const { createCredentialVersion } = await import(
+  "../src/lib/auth-session.js"
 );
 
 after(async () => {
@@ -84,6 +89,14 @@ describe("api metadata", () => {
     assert.equal(
       response.body.endpoints.admin.deleteUser,
       "DELETE /api/admin/users/:id"
+    );
+    assert.equal(
+      response.body.endpoints.authentication.changePassword,
+      "POST /api/auth/change-password"
+    );
+    assert.equal(
+      response.body.endpoints.authentication.resetPassword,
+      "POST /api/auth/reset-password"
     );
   });
 
@@ -403,6 +416,19 @@ describe("authentication validation", () => {
       .expect(400);
 
     assert.match(response.body.message, /at least 8 characters/i);
+  });
+
+  it("rejects an overlong registration password", async () => {
+    const response = await request(app)
+      .post("/api/auth/register")
+      .send({
+        name: "Test User",
+        email: "long-password@example.com",
+        password: "a".repeat(129),
+      })
+      .expect(400);
+
+    assert.match(response.body.message, /128 characters or fewer/i);
   });
 });
 
@@ -1475,6 +1501,313 @@ describe("authenticated API flows", () => {
   });
 });
 
+describe("credential-change session revocation", () => {
+  const EMAIL = "phase21-session@fin-e-scale.test";
+  const OLD_PASSWORD = "Phase21OldPassword!2345";
+  const NEW_PASSWORD = "Phase21NewPassword!6789";
+
+  let userId;
+
+  function cookieFrom(response) {
+    const setCookie = response.headers["set-cookie"];
+    const first = Array.isArray(setCookie) ? setCookie[0] : setCookie;
+
+    assert.ok(first, "expected a Set-Cookie header");
+    return first.split(";")[0];
+  }
+
+  function login(password) {
+    return request(app)
+      .post("/api/auth/login")
+      .send({ email: EMAIL, password });
+  }
+
+  beforeEach(async () => {
+    await prisma.user.deleteMany({ where: { email: EMAIL } });
+
+    const passwordHash = await bcrypt.hash(OLD_PASSWORD, 4);
+    const user = await prisma.user.create({
+      data: {
+        name: "Phase 21 Session User",
+        email: EMAIL,
+        passwordHash,
+        role: "user",
+        isVerified: true,
+      },
+      select: { id: true },
+    });
+
+    userId = user.id;
+  });
+
+  afterEach(async () => {
+    await prisma.user.deleteMany({ where: { email: EMAIL } });
+  });
+
+  it("rejects signed tokens without a current credential binding", async () => {
+    const unboundToken = jwt.sign(
+      {
+        userId,
+        email: EMAIL,
+        role: "user",
+      },
+      process.env.JWT_SECRET,
+      { expiresIn: "1h" }
+    );
+
+    const unbound = await request(app)
+      .get("/api/auth/me")
+      .set("Cookie", `auth_token=${unboundToken}`)
+      .expect(401);
+
+    assert.equal(unbound.body.success, false);
+    assert.equal(unbound.body.authenticated, false);
+    assert.match(unbound.body.message, /session is no longer valid/i);
+
+    const unboundCookie = unbound.headers["set-cookie"];
+    const serializedUnboundCookie = Array.isArray(unboundCookie)
+      ? unboundCookie.join(";")
+      : unboundCookie;
+
+    assert.match(serializedUnboundCookie, /auth_token=;/);
+
+    const wrongCredentialToken = jwt.sign(
+      {
+        userId,
+        email: EMAIL,
+        role: "user",
+        credentialVersion: "not-the-credential-version",
+      },
+      process.env.JWT_SECRET,
+      { expiresIn: "1h" }
+    );
+
+    const wrongCredential = await request(app)
+      .get("/api/auth/me")
+      .set("Cookie", `auth_token=${wrongCredentialToken}`)
+      .expect(401);
+
+    assert.equal(wrongCredential.body.success, false);
+    assert.match(wrongCredential.body.message, /session is no longer valid/i);
+  });
+
+  it("revokes other sessions after a password change and reissues the current session", async () => {
+    const loginA = await login(OLD_PASSWORD).expect(200);
+    const loginB = await login(OLD_PASSWORD).expect(200);
+
+    const cookieA = cookieFrom(loginA);
+    const cookieB = cookieFrom(loginB);
+
+    await request(app)
+      .get("/api/auth/me")
+      .set("Cookie", cookieA)
+      .expect(200);
+    await request(app)
+      .get("/api/auth/me")
+      .set("Cookie", cookieB)
+      .expect(200);
+
+    const invalidPayloads = [
+      [{}, "Current password and new password are required."],
+      [{ currentPassword: OLD_PASSWORD }, "Current password and new password are required."],
+      [{ currentPassword: 12345, newPassword: NEW_PASSWORD }, "Invalid password data."],
+      [{ currentPassword: OLD_PASSWORD, newPassword: 12345678 }, "Invalid password data."],
+      [{ currentPassword: OLD_PASSWORD, newPassword: "short" }, "New password must be at least 8 characters."],
+      [{ currentPassword: OLD_PASSWORD, newPassword: "a".repeat(129) }, "New password must contain 128 characters or fewer."],
+      [{ currentPassword: OLD_PASSWORD, newPassword: OLD_PASSWORD }, "New password must be different from your current password."],
+      [{ currentPassword: "WrongPassword!1", newPassword: NEW_PASSWORD }, "Current password is incorrect."],
+    ];
+
+    for (const [payload, expectedMessage] of invalidPayloads) {
+      const invalid = await request(app)
+        .post("/api/auth/change-password")
+        .set("Cookie", cookieA)
+        .send(payload)
+        .expect(400);
+
+      assert.equal(invalid.body.success, false);
+      assert.equal(invalid.body.message, expectedMessage);
+    }
+
+    const pendingOtp = await prisma.passwordResetOtp.create({
+      data: {
+        userId,
+        otpHash: "phase21-pending-otp",
+        expiresAt: new Date(Date.now() + 10 * 60 * 1000),
+        attempts: 0,
+        verified: false,
+        used: false,
+      },
+      select: { id: true },
+    });
+
+    const unchangedSession = await request(app)
+      .get("/api/auth/me")
+      .set("Cookie", cookieB)
+      .expect(200);
+
+    assert.equal(unchangedSession.body.user.email, EMAIL);
+
+    const changed = await request(app)
+      .post("/api/auth/change-password")
+      .set("Cookie", cookieA)
+      .send({
+        currentPassword: OLD_PASSWORD,
+        newPassword: NEW_PASSWORD,
+      })
+      .expect(200);
+
+    assert.equal(changed.body.success, true);
+    assert.match(changed.body.message, /other sessions have been signed out/i);
+    assert.equal(changed.body.user, undefined);
+    assert.equal(changed.body.passwordHash, undefined);
+
+    const setCookie = changed.headers["set-cookie"];
+    const serialized = Array.isArray(setCookie) ? setCookie.join(";") : setCookie;
+
+    assert.match(serialized, /auth_token=/);
+    assert.match(serialized, /HttpOnly/i);
+    assert.match(serialized, /SameSite=Lax/i);
+
+    const newCookie = cookieFrom(changed);
+    assert.notEqual(newCookie, cookieA);
+
+    const pendingOtpAfterChange = await prisma.passwordResetOtp.findUnique({
+      where: { id: pendingOtp.id },
+      select: { used: true },
+    });
+
+    assert.equal(pendingOtpAfterChange.used, true);
+
+    for (const staleCookie of [cookieA, cookieB]) {
+      const stale = await request(app)
+        .get("/api/auth/me")
+        .set("Cookie", staleCookie)
+        .expect(401);
+
+      assert.equal(stale.body.success, false);
+      assert.equal(stale.body.authenticated, false);
+      assert.match(stale.body.message, /session is no longer valid/i);
+
+      const staleSetCookie = stale.headers["set-cookie"];
+      const serializedStale = Array.isArray(staleSetCookie)
+        ? staleSetCookie.join(";")
+        : staleSetCookie;
+
+      assert.match(serializedStale, /auth_token=;/);
+      assert.match(serializedStale, /Expires=Thu, 01 Jan 1970/i);
+    }
+
+    const currentSession = await request(app)
+      .get("/api/auth/me")
+      .set("Cookie", newCookie)
+      .expect(200);
+
+    assert.equal(currentSession.body.user.email, EMAIL);
+    assert.equal(currentSession.body.user.passwordHash, undefined);
+
+    await login(OLD_PASSWORD).expect(401);
+    const newLogin = await login(NEW_PASSWORD).expect(200);
+    assert.equal(newLogin.body.user.email, EMAIL);
+    assert.equal(newLogin.body.user.passwordHash, undefined);
+  });
+
+  it("revokes existing sessions after password reset and invalidates used and pending OTPs", async () => {
+    const oldLogin = await login(OLD_PASSWORD).expect(200);
+    const oldCookie = cookieFrom(oldLogin);
+    const otp = "246810";
+    const otpHash = crypto
+      .createHash("sha256")
+      .update(otp)
+      .digest("hex");
+
+    const resetRow = await prisma.passwordResetOtp.create({
+      data: {
+        userId,
+        otpHash,
+        expiresAt: new Date(Date.now() + 10 * 60 * 1000),
+        attempts: 0,
+        verified: false,
+        used: false,
+      },
+      select: { id: true },
+    });
+
+    const verified = await request(app)
+      .post("/api/auth/verify-reset-otp")
+      .send({ email: EMAIL, otp })
+      .expect(200);
+
+    assert.equal(verified.body.success, true);
+
+    const invalidPayloads = [
+      [{}, "Email, OTP and new password are required."],
+      [{ email: EMAIL, otp, newPassword: 12345678 }, "Invalid password reset data."],
+      [{ email: EMAIL, otp: 246810, newPassword: NEW_PASSWORD }, "Invalid password reset data."],
+      [{ email: EMAIL, otp, newPassword: "short" }, "Password must be at least 8 characters."],
+      [{ email: EMAIL, otp, newPassword: "a".repeat(129) }, "Password must contain 128 characters or fewer."],
+      [{ email: EMAIL, otp: "000000", newPassword: NEW_PASSWORD }, "Invalid password reset request."],
+    ];
+
+    for (const [payload, expectedMessage] of invalidPayloads) {
+      const invalid = await request(app)
+        .post("/api/auth/reset-password")
+        .send(payload)
+        .expect(400);
+
+      assert.equal(invalid.body.success, false);
+      assert.equal(invalid.body.message, expectedMessage);
+    }
+
+    const stillValid = await request(app)
+      .get("/api/auth/me")
+      .set("Cookie", oldCookie)
+      .expect(200);
+
+    assert.equal(stillValid.body.user.email, EMAIL);
+
+    const reset = await request(app)
+      .post("/api/auth/reset-password")
+      .send({
+        email: EMAIL,
+        otp,
+        newPassword: NEW_PASSWORD,
+      })
+      .expect(200);
+
+    assert.equal(reset.body.success, true);
+    assert.match(reset.body.message, /sessions have been signed out/i);
+
+    const otpAfterReset = await prisma.passwordResetOtp.findUnique({
+      where: { id: resetRow.id },
+      select: { used: true },
+    });
+
+    assert.equal(otpAfterReset.used, true);
+
+    const stale = await request(app)
+      .get("/api/auth/me")
+      .set("Cookie", oldCookie)
+      .expect(401);
+
+    assert.equal(stale.body.success, false);
+    assert.match(stale.body.message, /session is no longer valid/i);
+
+    await request(app)
+      .post("/api/auth/reset-password")
+      .send({
+        email: EMAIL,
+        otp,
+        newPassword: "AnotherPassword!99",
+      })
+      .expect(400);
+
+    await login(OLD_PASSWORD).expect(401);
+    const newLogin = await login(NEW_PASSWORD).expect(200);
+    assert.equal(newLogin.body.user.email, EMAIL);
+  });
+});
+
 describe("sales forecast run", () => {
   const MODEL_LOOKBACK_DAYS = 90;
   const DISPLAY_LOOKBACK_DAYS = 365;
@@ -1920,11 +2253,17 @@ describe("RBAC and admin controls", () => {
   });
 
   it("authorizes from the database role, not the JWT role claim", async () => {
+    const storedUser = await prisma.user.findUnique({
+      where: { id: E2E_USER.id },
+      select: { passwordHash: true },
+    });
+
     const token = jwt.sign(
       {
         userId: E2E_USER.id,
         email: E2E_USER.email,
         role: "admin",
+        credentialVersion: createCredentialVersion(storedUser.passwordHash),
       },
       process.env.JWT_SECRET,
       { expiresIn: "1h" }

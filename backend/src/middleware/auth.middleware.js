@@ -1,6 +1,11 @@
 import jwt from "jsonwebtoken";
 import prisma from "../lib/prisma.js";
 import { normalizeRole, ROLES } from "../lib/roles.js";
+import {
+  AUTH_COOKIE_NAME,
+  clearAuthCookie,
+  isValidCredentialVersion,
+} from "../lib/auth-session.js";
 
 /* =========================================================
    AUTHENTICATION MIDDLEWARE
@@ -11,7 +16,8 @@ import { normalizeRole, ROLES } from "../lib/roles.js";
    3. JWT signature is valid
    4. JWT contains userId
    5. User still exists in PostgreSQL
-   6. User account is verified
+   6. Token credential version matches the current password
+   7. User account is verified
 ========================================================= */
 
 export async function authenticate(req, res, next) {
@@ -40,7 +46,7 @@ export async function authenticate(req, res, next) {
     ===================================================== */
 
     const token =
-      req.cookies?.auth_token;
+      req.cookies?.[AUTH_COOKIE_NAME];
 
     /* =====================================================
        VERIFY JWT
@@ -148,6 +154,7 @@ export async function authenticate(req, res, next) {
           role: true,
           isVerified: true,
           createdAt: true,
+          passwordHash: true,
         },
       });
 
@@ -156,11 +163,36 @@ export async function authenticate(req, res, next) {
     ===================================================== */
 
     if (!user) {
+      clearAuthCookie(res);
+
       return res.status(401).json({
         success: false,
         authenticated: false,
         message:
           "User account not found.",
+      });
+    }
+
+    /* =====================================================
+       CREDENTIAL VERSION CHECK
+
+       Password changes and resets alter the password hash, so tokens issued
+       with an older credential version are rejected immediately.
+    ===================================================== */
+
+    if (
+      !isValidCredentialVersion(
+        decoded.credentialVersion,
+        user.passwordHash
+      )
+    ) {
+      clearAuthCookie(res);
+
+      return res.status(401).json({
+        success: false,
+        authenticated: false,
+        message:
+          "Your session is no longer valid. Please log in again.",
       });
     }
 

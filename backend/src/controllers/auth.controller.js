@@ -1,131 +1,20 @@
 import bcrypt from "bcryptjs";
-import jwt from "jsonwebtoken";
 import crypto from "crypto";
 import { sendPasswordResetOtp } from "../lib/email.js";
+import logger from "../lib/logger.js";
 import prisma from "../lib/prisma.js";
 import { normalizeRole, ROLES } from "../lib/roles.js";
+import {
+  clearAuthCookie,
+  createSessionToken,
+  setAuthCookie,
+} from "../lib/auth-session.js";
 
 /* =========================================================
-   CONFIGURATION
+   PASSWORD POLICY
 ========================================================= */
 
-const COOKIE_NAME = "auth_token";
-
-const COOKIE_MAX_AGE =
-  24 * 60 * 60 * 1000; // 24 hours
-
-const JWT_EXPIRES_IN = "24h";
-
-/* =========================================================
-   COOKIE OPTIONS
-========================================================= */
-
-/**
- * Cookie configuration used when creating
- * the authentication session.
- */
-function getCookieOptions() {
-  const isProduction =
-    process.env.NODE_ENV === "production";
-
-  return {
-    /*
-     * Prevent JavaScript running in the browser
-     * from accessing the authentication token.
-     */
-    httpOnly: true,
-
-    /*
-     * Production cookies require HTTPS.
-     *
-     * Development:
-     * http://localhost:3000
-     * http://localhost:5000
-     */
-    secure: isProduction,
-
-    /*
-     * Production is served same-origin through Vercel /api rewrites, so
-     * SameSite=Lax works in every environment. Lax prevents cross-site
-     * state-changing requests from carrying the session cookie, adding
-     * browser-level CSRF protection on top of the Origin/Referer guard.
-     *
-     * Only use SameSite=None if a future deployment intentionally splits the
-     * frontend and API across different sites; that requires a separate
-     * token-based CSRF control.
-     */
-    sameSite: "lax",
-
-    /*
-     * Session lifetime: 24 hours.
-     */
-    maxAge: COOKIE_MAX_AGE,
-
-    /*
-     * Cookie is available across all
-     * backend API routes.
-     */
-    path: "/",
-  };
-}
-
-/* =========================================================
-   COOKIE CLEAR OPTIONS
-========================================================= */
-
-/**
- * clearCookie should use the same cookie
- * scope/security configuration used when
- * creating the cookie.
- *
- * maxAge is intentionally omitted.
- */
-function getClearCookieOptions() {
-  const {
-    maxAge,
-    ...options
-  } = getCookieOptions();
-
-  return options;
-}
-
-/* =========================================================
-   JWT SECRET
-========================================================= */
-
-function getJwtSecret() {
-  const secret =
-    process.env.JWT_SECRET;
-
-  if (!secret) {
-    throw new Error(
-      "JWT_SECRET is not configured."
-    );
-  }
-
-  return secret;
-}
-
-/* =========================================================
-   CREATE JWT
-========================================================= */
-
-function createToken(user) {
-  return jwt.sign(
-    {
-      userId: user.id,
-      email: user.email,
-      role: normalizeRole(user.role) || ROLES.USER,
-    },
-
-    getJwtSecret(),
-
-    {
-      expiresIn:
-        JWT_EXPIRES_IN,
-    }
-  );
-}
+const MAX_PASSWORD_LENGTH = 128;
 
 /* =========================================================
    PUBLIC USER OBJECT
@@ -321,6 +210,19 @@ export const register = async (
       });
     }
 
+    if (
+      password.length > MAX_PASSWORD_LENGTH
+    ) {
+      return res.status(400).json({
+        success: false,
+
+        authenticated: false,
+
+        message:
+          "Password must contain 128 characters or fewer.",
+      });
+    }
+
     /* =====================================================
        CHECK EXISTING USER
     ===================================================== */
@@ -405,17 +307,16 @@ export const register = async (
     ===================================================== */
 
     const token =
-      createToken(user);
+      createSessionToken({
+        ...user,
+        passwordHash,
+      });
 
     /* =====================================================
        SET HTTPONLY COOKIE
     ===================================================== */
 
-    res.cookie(
-      COOKIE_NAME,
-      token,
-      getCookieOptions()
-    );
+    setAuthCookie(res, token);
 
     /* =====================================================
        RESPONSE
@@ -603,17 +504,13 @@ export const login = async (
     ===================================================== */
 
     const token =
-      createToken(user);
+      createSessionToken(user);
 
     /* =====================================================
        STORE JWT IN HTTPONLY COOKIE
     ===================================================== */
 
-    res.cookie(
-      COOKIE_NAME,
-      token,
-      getCookieOptions()
-    );
+    setAuthCookie(res, token);
 
     /* =====================================================
        RESPONSE
@@ -732,10 +629,7 @@ export const me = async (
     ===================================================== */
 
     if (!user) {
-      res.clearCookie(
-        COOKIE_NAME,
-        getClearCookieOptions()
-      );
+      clearAuthCookie(res);
 
       return res.status(401).json({
         success: false,
@@ -812,10 +706,7 @@ export const logout = async (
        CLEAR AUTHENTICATION COOKIE
     ===================================================== */
 
-    res.clearCookie(
-      COOKIE_NAME,
-      getClearCookieOptions()
-    );
+    clearAuthCookie(res);
 
     return res.status(200).json({
       success: true,
@@ -1025,7 +916,7 @@ export async function resetPassword(req, res) {
       email,
       otp,
       newPassword,
-    } = req.body;
+    } = req.body || {};
 
     if (!email || !otp || !newPassword) {
       return res.status(400).json({
@@ -1034,10 +925,28 @@ export async function resetPassword(req, res) {
       });
     }
 
+    if (
+      typeof email !== "string" ||
+      typeof otp !== "string" ||
+      typeof newPassword !== "string"
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid password reset data.",
+      });
+    }
+
     if (newPassword.length < 8) {
       return res.status(400).json({
         success: false,
         message: "Password must be at least 8 characters.",
+      });
+    }
+
+    if (newPassword.length > MAX_PASSWORD_LENGTH) {
+      return res.status(400).json({
+        success: false,
+        message: "Password must contain 128 characters or fewer.",
       });
     }
 
@@ -1104,9 +1013,10 @@ export async function resetPassword(req, res) {
         },
       }),
 
-      prisma.passwordResetOtp.update({
+      prisma.passwordResetOtp.updateMany({
         where: {
-          id: resetOtp.id,
+          userId: user.id,
+          used: false,
         },
         data: {
           used: true,
@@ -1114,10 +1024,20 @@ export async function resetPassword(req, res) {
       }),
     ]);
 
+    logger.info(
+      {
+        action: "auth.password.reset",
+        userId: user.id,
+        sessionsRevoked: true,
+        requestId: req.id,
+      },
+      "Password reset completed"
+    );
+
     return res.status(200).json({
       success: true,
       message:
-        "Password reset successfully. You can now log in.",
+        "Password reset successfully. All existing sessions have been signed out. You can now log in.",
     });
   } catch (error) {
     console.error("Reset password error:", error);
@@ -1185,6 +1105,13 @@ export async function changePassword(req, res) {
       });
     }
 
+    if (newPassword.length > MAX_PASSWORD_LENGTH) {
+      return res.status(400).json({
+        success: false,
+        message: "New password must contain 128 characters or fewer.",
+      });
+    }
+
     if (currentPassword === newPassword) {
       return res.status(400).json({
         success: false,
@@ -1203,6 +1130,9 @@ export async function changePassword(req, res) {
       },
       select: {
         id: true,
+        name: true,
+        email: true,
+        role: true,
         passwordHash: true,
       },
     });
@@ -1239,18 +1169,57 @@ export async function changePassword(req, res) {
       12
     );
 
-    await prisma.user.update({
-      where: {
-        id: user.id,
+    await prisma.$transaction([
+      prisma.user.update({
+        where: {
+          id: user.id,
+        },
+        data: {
+          passwordHash,
+        },
+      }),
+
+      /*
+       * Invalidate any pending password-reset OTPs so a previously requested
+       * reset code cannot be used after the password has been changed.
+       */
+      prisma.passwordResetOtp.updateMany({
+        where: {
+          userId: user.id,
+          used: false,
+        },
+        data: {
+          used: true,
+        },
+      }),
+    ]);
+
+    logger.info(
+      {
+        action: "auth.password.changed",
+        userId: user.id,
+        sessionsRevoked: true,
+        requestId: req.id,
       },
-      data: {
-        passwordHash,
-      },
+      "Password changed"
+    );
+
+    /*
+     * The password hash changed, so all previously issued session tokens are
+     * now stale. Reissue a fresh session cookie for the current device while
+     * other devices are signed out on their next request.
+     */
+    const token = createSessionToken({
+      ...user,
+      passwordHash,
     });
+
+    setAuthCookie(res, token);
 
     return res.status(200).json({
       success: true,
-      message: "Password changed successfully.",
+      message:
+        "Password changed successfully. Other sessions have been signed out.",
     });
   } catch (error) {
     console.error("Change password error:", error);
