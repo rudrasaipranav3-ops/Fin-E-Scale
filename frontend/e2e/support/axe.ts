@@ -2,12 +2,16 @@ import AxeBuilder from "@axe-core/playwright";
 import { expect, type Page } from "@playwright/test";
 
 export type Theme = "light" | "dark";
+export type ThemePreference = Theme | "system";
 
 /**
  * Seed the theme preference before any app code runs so the pre-paint theme
  * script in the root layout picks it up (no flash, no reload required).
  */
-export async function setThemePreference(page: Page, theme: Theme) {
+export async function setThemePreference(
+  page: Page,
+  theme: ThemePreference
+) {
   await page.addInitScript((value) => {
     window.localStorage.setItem("theme", value);
   }, theme);

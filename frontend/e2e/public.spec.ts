@@ -123,4 +123,45 @@ test.describe("theme persistence", () => {
       )
       .toBe(true);
   });
+
+  test("follows the system color scheme for a stored system preference", async ({
+    page,
+  }) => {
+    await page.emulateMedia({ colorScheme: "light" });
+    await page.addInitScript(() => {
+      window.localStorage.setItem("theme", "system");
+    });
+    await page.goto("/");
+
+    await expect
+      .poll(() =>
+        page.evaluate(() =>
+          document.documentElement.classList.contains("dark")
+        )
+      )
+      .toBe(false);
+    await expect
+      .poll(() =>
+        page.evaluate(() => document.documentElement.style.colorScheme)
+      )
+      .toBe("light");
+
+    await page.emulateMedia({ colorScheme: "dark" });
+
+    await expect
+      .poll(() =>
+        page.evaluate(() =>
+          document.documentElement.classList.contains("dark")
+        )
+      )
+      .toBe(true);
+    await expect
+      .poll(() =>
+        page.evaluate(() => document.documentElement.style.colorScheme)
+      )
+      .toBe("dark");
+    await expect
+      .poll(() => page.evaluate(() => localStorage.getItem("theme")))
+      .toBe("system");
+  });
 });

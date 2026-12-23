@@ -10,20 +10,35 @@ import {
 } from "react";
 
 import {
+  DEFAULT_THEME_PREFERENCE,
   THEME_STORAGE_KEY,
-  normalizeTheme,
+  normalizeThemePreference,
+  resolveThemePreference,
   type Theme,
+  type ThemePreference,
 } from "@/utils/theme-preference";
 
-export type { Theme } from "@/utils/theme-preference";
+export type { Theme, ThemePreference } from "@/utils/theme-preference";
 
 type ThemeContextValue = {
   theme: Theme;
-  setTheme: (theme: Theme) => void;
+  setTheme: (preference: ThemePreference) => void;
   toggleTheme: () => void;
 };
 
 const ThemeContext = createContext<ThemeContextValue | null>(null);
+
+function getSystemPrefersDark() {
+  if (
+    typeof window === "undefined" ||
+    typeof window.matchMedia !== "function"
+  ) {
+    // Preserve the original dark look when the OS preference is unavailable.
+    return true;
+  }
+
+  return window.matchMedia("(prefers-color-scheme: dark)").matches;
+}
 
 function applyTheme(theme: Theme) {
   if (typeof document === "undefined") return;
@@ -33,20 +48,34 @@ function applyTheme(theme: Theme) {
   root.style.colorScheme = theme;
 }
 
-function persistLocalTheme(theme: Theme) {
+function persistLocalPreference(preference: ThemePreference) {
   try {
-    window.localStorage.setItem(THEME_STORAGE_KEY, theme);
+    window.localStorage.setItem(THEME_STORAGE_KEY, preference);
   } catch {
     // Storage can be unavailable in private/incognito contexts.
   }
 }
 
+function readInitialPreference(): ThemePreference {
+  if (typeof window === "undefined") return DEFAULT_THEME_PREFERENCE;
+
+  try {
+    return normalizeThemePreference(
+      window.localStorage.getItem(THEME_STORAGE_KEY)
+    );
+  } catch {
+    return DEFAULT_THEME_PREFERENCE;
+  }
+}
+
 export function ThemeProvider({ children }: { children: ReactNode }) {
   /*
-   * The inline script in the root layout sets the class before paint.
-   * Reading it back here keeps the first client render in sync without an
-   * effect, which would otherwise cause a flash or a cascading render.
+   * The inline script in the root layout resolves the stored preference
+   * (including "system") and sets the class before paint. Reading both values
+   * back here keeps the first client render in sync without an extra effect.
    */
+  const [preference, setPreferenceState] =
+    useState<ThemePreference>(readInitialPreference);
   const [theme, setThemeState] = useState<Theme>(() => {
     if (typeof document === "undefined") return "dark";
     return document.documentElement.classList.contains("dark")
@@ -54,12 +83,17 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
       : "light";
   });
 
-  const setTheme = useCallback((next: Theme) => {
-    const normalized = normalizeTheme(next);
+  const setTheme = useCallback((next: ThemePreference) => {
+    const normalized = normalizeThemePreference(next);
+    const resolved = resolveThemePreference(
+      normalized,
+      getSystemPrefersDark()
+    );
 
-    setThemeState(normalized);
-    applyTheme(normalized);
-    persistLocalTheme(normalized);
+    setPreferenceState(normalized);
+    setThemeState(resolved);
+    applyTheme(resolved);
+    persistLocalPreference(normalized);
   }, []);
 
   const toggleTheme = useCallback(() => {
@@ -75,8 +109,13 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     const handleStorage = (event: StorageEvent) => {
       if (event.key !== THEME_STORAGE_KEY) return;
 
-      const nextTheme = normalizeTheme(event.newValue);
+      const nextPreference = normalizeThemePreference(event.newValue);
+      const nextTheme = resolveThemePreference(
+        nextPreference,
+        getSystemPrefersDark()
+      );
 
+      setPreferenceState(nextPreference);
       setThemeState(nextTheme);
       applyTheme(nextTheme);
     };
@@ -87,6 +126,33 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
       window.removeEventListener("storage", handleStorage);
     };
   }, []);
+
+  /*
+   * When the account follows the device, react to live OS color-scheme
+   * changes without rewriting the saved "system" preference.
+   */
+  useEffect(() => {
+    if (
+      preference !== "system" ||
+      typeof window.matchMedia !== "function"
+    ) {
+      return;
+    }
+
+    const mediaQuery = window.matchMedia("(prefers-color-scheme: dark)");
+    const handleChange = (event: MediaQueryListEvent) => {
+      const nextTheme = resolveThemePreference("system", event.matches);
+
+      setThemeState(nextTheme);
+      applyTheme(nextTheme);
+    };
+
+    mediaQuery.addEventListener("change", handleChange);
+
+    return () => {
+      mediaQuery.removeEventListener("change", handleChange);
+    };
+  }, [preference]);
 
   return (
     <ThemeContext.Provider value={{ theme, setTheme, toggleTheme }}>

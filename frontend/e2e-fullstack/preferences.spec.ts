@@ -269,9 +269,47 @@ test("syncs account color theme across signed-in browser sessions", async ({
       })
     ).toBeVisible();
     await expect(secondPage.locator("html")).not.toHaveClass(/dark/);
+    const secondPageThemeSelect = secondPage.getByLabel("Color theme", {
+      exact: true,
+    });
+
+    await expect(secondPageThemeSelect).toHaveValue("light");
+
+    await secondPage.emulateMedia({ colorScheme: "light" });
+
+    const systemThemeSave = secondPage.waitForResponse(
+      (response) =>
+        response.url().endsWith("/api/settings") &&
+        response.request().method() === "PATCH" &&
+        response.status() === 200
+    );
+
+    await secondPageThemeSelect.selectOption("system");
+    await systemThemeSave;
+
+    await expect(secondPage.locator("html")).not.toHaveClass(/dark/);
+    await expect(secondPageThemeSelect).toHaveValue("system");
+    await expect
+      .poll(() => secondPage.evaluate(() => localStorage.getItem("theme")))
+      .toBe("system");
+
+    await secondPage.emulateMedia({ colorScheme: "dark" });
+    await expect(secondPage.locator("html")).toHaveClass(/dark/);
+    await expect(secondPageThemeSelect).toHaveValue("system");
+    await expect
+      .poll(() => secondPage.evaluate(() => localStorage.getItem("theme")))
+      .toBe("system");
+
+    await secondPage.reload();
     await expect(
-      secondPage.getByLabel("Color theme", { exact: true })
-    ).toHaveValue("light");
+      secondPage.getByRole("heading", {
+        level: 1,
+        name: "Settings",
+        exact: true,
+      })
+    ).toBeVisible();
+    await expect(secondPage.locator("html")).toHaveClass(/dark/);
+    await expect(secondPageThemeSelect).toHaveValue("system");
 
     const secondThemeSave = secondPage.waitForResponse(
       (response) =>
@@ -285,7 +323,11 @@ test("syncs account color theme across signed-in browser sessions", async ({
       .click();
     await secondThemeSave;
 
-    await expect(secondPage.locator("html")).toHaveClass(/dark/);
+    await expect(secondPage.locator("html")).not.toHaveClass(/dark/);
+    await expect(secondPageThemeSelect).toHaveValue("light");
+    await expect
+      .poll(() => secondPage.evaluate(() => localStorage.getItem("theme")))
+      .toBe("light");
 
     await secondPage.reload();
     await expect(
@@ -295,16 +337,14 @@ test("syncs account color theme across signed-in browser sessions", async ({
         exact: true,
       })
     ).toBeVisible();
-    await expect(secondPage.locator("html")).toHaveClass(/dark/);
-    await expect(
-      secondPage.getByLabel("Color theme", { exact: true })
-    ).toHaveValue("dark");
+    await expect(secondPage.locator("html")).not.toHaveClass(/dark/);
+    await expect(secondPageThemeSelect).toHaveValue("light");
 
     await secondPage.goto("/dashboard");
     await expect(
       secondPage.getByRole("heading", { name: "Welcome back, E2E." })
     ).toBeVisible({ timeout: 20_000 });
-    await expect(secondPage.locator("html")).toHaveClass(/dark/);
+    await expect(secondPage.locator("html")).not.toHaveClass(/dark/);
 
     const dashboardThemeSave = secondPage.waitForResponse(
       (response) =>
@@ -318,16 +358,16 @@ test("syncs account color theme across signed-in browser sessions", async ({
       .click();
     await dashboardThemeSave;
 
-    await expect(secondPage.locator("html")).not.toHaveClass(/dark/);
+    await expect(secondPage.locator("html")).toHaveClass(/dark/);
     await expect
       .poll(() => secondPage.evaluate(() => localStorage.getItem("theme")))
-      .toBe("light");
+      .toBe("dark");
 
     await secondPage.reload();
     await expect(
       secondPage.getByRole("heading", { name: "Welcome back, E2E." })
     ).toBeVisible({ timeout: 20_000 });
-    await expect(secondPage.locator("html")).not.toHaveClass(/dark/);
+    await expect(secondPage.locator("html")).toHaveClass(/dark/);
   } finally {
     await secondContext.close();
   }

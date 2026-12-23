@@ -14,7 +14,7 @@ const DEFAULT_SETTINGS = {
 const ALLOWED_FORECAST_HORIZONS = [7, 14, 30, 60, 90];
 const ALLOWED_DATE_RANGES = ["7d", "30d", "90d", "180d"];
 const ALLOWED_DENSITIES = ["comfortable", "compact"];
-const ALLOWED_THEMES = ["dark", "light"];
+const ALLOWED_THEMES = ["dark", "light", "system"];
 
 function validateBoolean(value, fieldName) {
   if (typeof value !== "boolean") {

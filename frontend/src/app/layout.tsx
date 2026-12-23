@@ -24,7 +24,18 @@ const themeScript = `
 (function () {
   try {
     var stored = localStorage.getItem("theme");
-    var theme = stored === "light" ? "light" : "dark";
+    var prefersDark = true;
+    if (stored === "system" && typeof window.matchMedia === "function") {
+      prefersDark = window.matchMedia("(prefers-color-scheme: dark)").matches;
+    }
+    var theme =
+      stored === "light"
+        ? "light"
+        : stored === "system"
+          ? prefersDark
+            ? "dark"
+            : "light"
+          : "dark";
     var root = document.documentElement;
     root.classList.toggle("dark", theme === "dark");
     root.style.colorScheme = theme;

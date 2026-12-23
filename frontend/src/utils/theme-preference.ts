@@ -1,30 +1,45 @@
-export const THEME_OPTIONS = ["dark", "light"] as const;
+export const THEME_PREFERENCES = ["dark", "light", "system"] as const;
 
-export type Theme = (typeof THEME_OPTIONS)[number];
+export type ThemePreference = (typeof THEME_PREFERENCES)[number];
 
-export const DEFAULT_THEME: Theme = "dark";
+export const RESOLVED_THEMES = ["dark", "light"] as const;
+
+export type Theme = (typeof RESOLVED_THEMES)[number];
+
+export const DEFAULT_THEME_PREFERENCE: ThemePreference = "dark";
 
 export const THEME_STORAGE_KEY = "theme";
 
-export function normalizeTheme(
+export function normalizeThemePreference(
   value: unknown,
-  fallback: Theme = DEFAULT_THEME
-): Theme {
+  fallback: ThemePreference = DEFAULT_THEME_PREFERENCE
+): ThemePreference {
   return typeof value === "string" &&
-    (THEME_OPTIONS as readonly string[]).includes(value)
-    ? (value as Theme)
+    (THEME_PREFERENCES as readonly string[]).includes(value)
+    ? (value as ThemePreference)
     : fallback;
 }
 
+export function resolveThemePreference(
+  preference: ThemePreference,
+  systemPrefersDark: boolean
+): Theme {
+  if (preference === "system") {
+    return systemPrefersDark ? "dark" : "light";
+  }
+
+  return preference;
+}
+
 /**
- * Read the theme from a settings API payload and fall back to dark for
- * missing or invalid values, matching the backend default.
+ * Read the theme preference from a settings API payload and fall back to
+ * dark for missing or invalid values, matching the backend default.
  */
-export function getThemeFromSettings(value: unknown): Theme {
+export function getThemePreferenceFromSettings(value: unknown): ThemePreference {
   const source =
     value && typeof value === "object"
       ? (value as Record<string, unknown>)
       : {};
 
-  return normalizeTheme(source.theme);
+  return normalizeThemePreference(source.theme);
 }

@@ -100,7 +100,7 @@ import {
   filterHistoricalSeries,
   splitForecastSeries,
 } from "@/utils/forecast-series";
-import { getThemeFromSettings } from "@/utils/theme-preference";
+import { getThemePreferenceFromSettings } from "@/utils/theme-preference";
 import {
   DEFAULT_NOTIFICATION_CLEAR_SCOPE,
   DEFAULT_NOTIFICATION_PAGE_SIZE,
@@ -680,7 +680,7 @@ export default function DashboardPage() {
 
           if (result?.success) {
             nextPreferences = normalizeDashboardPreferences(result.settings);
-            setTheme(getThemeFromSettings(result.settings));
+            setTheme(getThemePreferenceFromSettings(result.settings));
           }
         } else {
           console.error(

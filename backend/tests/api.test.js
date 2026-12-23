@@ -1444,8 +1444,24 @@ describe("authenticated API flows", () => {
     assert.equal(persisted.body.settings.defaultDateRange, "180d");
     assert.equal(persisted.body.settings.emailNotifications, false);
 
+    const systemUpdated = await request(app)
+      .patch("/api/settings")
+      .set("Cookie", sessionCookie)
+      .send({ theme: "system" })
+      .expect(200);
+
+    assert.equal(systemUpdated.body.success, true);
+    assert.equal(systemUpdated.body.settings.theme, "system");
+
+    const systemPersisted = await request(app)
+      .get("/api/settings")
+      .set("Cookie", sessionCookie)
+      .expect(200);
+
+    assert.equal(systemPersisted.body.settings.theme, "system");
+
     const invalidPreferences = [
-      [{ theme: "system" }, /theme must be one of/i],
+      [{ theme: "auto" }, /theme must be one of/i],
       [{ theme: 1 }, /theme must be one of/i],
       [{ defaultForecastHorizon: 45 }, /defaultForecastHorizon must be one of/i],
       [{ defaultDateRange: "60d" }, /defaultDateRange must be one of/i],

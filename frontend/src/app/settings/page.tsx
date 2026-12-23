@@ -6,9 +6,9 @@ import { ThemeToggle } from "@/components/theme/theme-toggle";
 import { useTheme } from "@/components/theme/theme-provider";
 import { useAccountThemePersistence } from "@/components/theme/use-account-theme";
 import {
-  getThemeFromSettings,
-  normalizeTheme,
-  type Theme,
+  getThemePreferenceFromSettings,
+  normalizeThemePreference,
+  type ThemePreference,
 } from "@/utils/theme-preference";
 import {
   Activity,
@@ -38,7 +38,7 @@ type UserSettings = {
   riskAlerts: boolean;
   recommendationAlerts: boolean;
   emailNotifications: boolean;
-  theme: Theme;
+  theme: ThemePreference;
   dashboardDensity: "comfortable" | "compact";
   defaultForecastHorizon: number;
   defaultDateRange: "7d" | "30d" | "90d" | "180d";
@@ -241,7 +241,7 @@ export default function SettingsPage() {
           throw new Error("Invalid settings response");
         }
 
-        const loadedTheme = getThemeFromSettings(settingsData.settings);
+        const loadedTheme = getThemePreferenceFromSettings(settingsData.settings);
         setSettings({
           ...settingsData.settings,
           theme: loadedTheme,
@@ -334,7 +334,7 @@ export default function SettingsPage() {
         );
       }
 
-      const savedTheme = getThemeFromSettings(data.settings);
+      const savedTheme = getThemePreferenceFromSettings(data.settings);
       setSettings({
         ...data.settings,
         theme: savedTheme,
@@ -514,7 +514,7 @@ export default function SettingsPage() {
   };
 
   const handleThemeToggle = useCallback(
-    (nextTheme: Theme) => {
+    (nextTheme: ThemePreference) => {
       setSettings((current) =>
         current
           ? {
@@ -530,7 +530,7 @@ export default function SettingsPage() {
 
   const handleThemeSelect = useCallback(
     (value: string) => {
-      const nextTheme = normalizeTheme(value);
+      const nextTheme = normalizeThemePreference(value);
 
       setSettings((current) =>
         current
@@ -1100,12 +1100,13 @@ export default function SettingsPage() {
 
               <SelectField
                 label="Color theme"
-                description="Choose the interface theme. Applied immediately and saved to your account."
+                description="Choose the interface theme. System follows your device color scheme. Applied immediately and saved to your account."
                 value={settings?.theme ?? "dark"}
                 onChange={handleThemeSelect}
                 options={[
                   { value: "dark", label: "Dark" },
                   { value: "light", label: "Light" },
+                  { value: "system", label: "System" },
                 ]}
               />
 

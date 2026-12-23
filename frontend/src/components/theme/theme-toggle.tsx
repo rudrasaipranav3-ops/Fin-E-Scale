@@ -3,14 +3,14 @@
 import { Moon, Sun } from "lucide-react";
 
 import { cn } from "@/lib/utils";
-import { useTheme, type Theme } from "./theme-provider";
+import { useTheme, type ThemePreference } from "./theme-provider";
 
 export function ThemeToggle({
   className,
   onThemeChange,
 }: {
   className?: string;
-  onThemeChange?: (theme: Theme) => void;
+  onThemeChange?: (theme: ThemePreference) => void;
 }) {
   const { theme, toggleTheme } = useTheme();
 

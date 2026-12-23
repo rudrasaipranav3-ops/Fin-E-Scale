@@ -100,7 +100,7 @@ with credentials; CORS remains restricted by the allow-list in
 
 The public pages are statically rendered at build time. Next.js injects inline
 hydration/bootstrap scripts into the HTML, and the app includes one inline,
-static theme bootstrap script to set light/dark mode before first paint
+static theme bootstrap script to resolve the stored light/dark/system preference before first paint
 (`frontend/src/app/layout.tsx`). Tailwind/Next styling also uses inline style
 attributes and style tags.
 

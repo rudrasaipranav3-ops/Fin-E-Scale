@@ -2,7 +2,10 @@
 
 import { useCallback, useEffect, useRef } from "react";
 
-import { normalizeTheme, type Theme } from "@/utils/theme-preference";
+import {
+  normalizeThemePreference,
+  type ThemePreference,
+} from "@/utils/theme-preference";
 
 type AccountThemePersistenceOptions = {
   onAuthenticationFailure?: () => void;
@@ -23,7 +26,7 @@ export function useAccountThemePersistence(
   API_URL: string,
   options: AccountThemePersistenceOptions = {}
 ) {
-  const pendingThemeRef = useRef<Theme | null>(null);
+  const pendingThemeRef = useRef<ThemePreference | null>(null);
   const inFlightRef = useRef(false);
   const authFailureRef = useRef(options.onAuthenticationFailure);
   const errorRef = useRef(options.onError);
@@ -34,8 +37,8 @@ export function useAccountThemePersistence(
   }, [options.onAuthenticationFailure, options.onError]);
 
   return useCallback(
-    (nextTheme: Theme) => {
-      pendingThemeRef.current = normalizeTheme(nextTheme);
+    (nextTheme: ThemePreference) => {
+      pendingThemeRef.current = normalizeThemePreference(nextTheme);
 
       if (inFlightRef.current) return;
 
