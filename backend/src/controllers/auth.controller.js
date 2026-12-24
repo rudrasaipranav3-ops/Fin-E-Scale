@@ -23,6 +23,11 @@ import { deleteUserAccount } from "../services/user-account.service.js";
 
 const MAX_PASSWORD_LENGTH = 128;
 
+function clearSessionCookies(res) {
+  clearAuthCookie(res);
+  clearThemeCookie(res);
+}
+
 /* =========================================================
    PUBLIC USER OBJECT
 ========================================================= */
@@ -1314,8 +1319,7 @@ export async function deleteOwnAccount(req, res) {
     });
 
     if (!user) {
-      clearAuthCookie(res);
-      clearThemeCookie(res);
+      clearSessionCookies(res);
 
       return res.status(401).json({
         success: false,
@@ -1343,8 +1347,7 @@ export async function deleteOwnAccount(req, res) {
     });
 
     if (result.outcome === "not_found") {
-      clearAuthCookie(res);
-      clearThemeCookie(res);
+      clearSessionCookies(res);
 
       return res.status(401).json({
         success: false,
@@ -1368,8 +1371,7 @@ export async function deleteOwnAccount(req, res) {
       });
     }
 
-    clearAuthCookie(res);
-    clearThemeCookie(res);
+    clearSessionCookies(res);
 
     logger.info(
       {
