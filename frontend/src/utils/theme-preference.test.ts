@@ -3,8 +3,11 @@ import { describe, expect, it } from "vitest";
 import {
   DEFAULT_THEME_PREFERENCE,
   RESOLVED_THEMES,
+  THEME_COOKIE_MAX_AGE_SECONDS,
+  THEME_COOKIE_NAME,
   THEME_PREFERENCES,
   THEME_STORAGE_KEY,
+  getThemePreferenceFromCookieString,
   getThemePreferenceFromSettings,
   normalizeThemePreference,
   resolveThemePreference,
@@ -15,6 +18,8 @@ describe("theme preference defaults", () => {
     expect(THEME_PREFERENCES).toEqual(["dark", "light", "system"]);
     expect(RESOLVED_THEMES).toEqual(["dark", "light"]);
     expect(DEFAULT_THEME_PREFERENCE).toBe("dark");
+    expect(THEME_COOKIE_NAME).toBe("theme_preference");
+    expect(THEME_COOKIE_MAX_AGE_SECONDS).toBe(31_536_000);
     expect(THEME_STORAGE_KEY).toBe("theme");
   });
 });
@@ -37,6 +42,50 @@ describe("normalizeThemePreference", () => {
 
   it("supports an explicit fallback", () => {
     expect(normalizeThemePreference("invalid", "system")).toBe("system");
+  });
+});
+
+describe("getThemePreferenceFromCookieString", () => {
+  it("reads valid allowlisted values from the cookie header", () => {
+    expect(
+      getThemePreferenceFromCookieString("theme_preference=dark")
+    ).toBe("dark");
+    expect(
+      getThemePreferenceFromCookieString(
+        "other=value; theme_preference=light; theme=dark"
+      )
+    ).toBe("light");
+    expect(
+      getThemePreferenceFromCookieString("theme_preference=system")
+    ).toBe("system");
+    expect(
+      getThemePreferenceFromCookieString("theme_preference=%6Cight")
+    ).toBe("light");
+  });
+
+  it("returns null when the cookie is missing or has no value", () => {
+    expect(getThemePreferenceFromCookieString(undefined)).toBeNull();
+    expect(getThemePreferenceFromCookieString(null)).toBeNull();
+    expect(getThemePreferenceFromCookieString("")).toBeNull();
+    expect(getThemePreferenceFromCookieString("other=light")).toBeNull();
+    expect(
+      getThemePreferenceFromCookieString("theme_preference=")
+    ).toBeNull();
+  });
+
+  it("returns null for unknown, malformed, or non-allowlisted values", () => {
+    expect(
+      getThemePreferenceFromCookieString("theme_preference=auto")
+    ).toBeNull();
+    expect(
+      getThemePreferenceFromCookieString("theme_preference=LIGHT")
+    ).toBeNull();
+    expect(
+      getThemePreferenceFromCookieString("theme_preference=%E0%A4%A")
+    ).toBeNull();
+    expect(
+      getThemePreferenceFromCookieString("theme=light; theme_preference=1")
+    ).toBeNull();
   });
 });
 

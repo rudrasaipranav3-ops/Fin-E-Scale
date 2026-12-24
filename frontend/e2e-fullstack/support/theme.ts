@@ -1,5 +1,10 @@
-import { expect, type Page } from "@playwright/test";
+import {
+  expect,
+  type BrowserContext,
+  type Page,
+} from "@playwright/test";
 
+import { THEME_COOKIE_NAME } from "../../src/utils/theme-preference";
 import type { Theme } from "../../e2e/support/axe";
 
 const API_URL =
@@ -26,4 +31,13 @@ export async function setAccountThemePreference(
     response.ok(),
     `Expected theme PATCH to succeed, got ${response.status()}`
   ).toBe(true);
+}
+
+/** Read the backend-issued theme preference cookie from a browser context. */
+export async function getThemePreferenceCookie(context: BrowserContext) {
+  const cookies = await context.cookies();
+
+  return (
+    cookies.find((cookie) => cookie.name === THEME_COOKIE_NAME) ?? null
+  );
 }

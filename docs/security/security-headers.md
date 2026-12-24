@@ -100,8 +100,12 @@ with credentials; CORS remains restricted by the allow-list in
 
 The public pages are statically rendered at build time. Next.js injects inline
 hydration/bootstrap scripts into the HTML, and the app includes one inline,
-static theme bootstrap script to resolve the stored light/dark/system preference before first paint
-(`frontend/src/app/layout.tsx`). Tailwind/Next styling also uses inline style
+static theme bootstrap script to resolve the account `theme_preference` cookie
+(a non-sensitive, allowlisted UI preference) with a `localStorage` fallback to
+the stored light/dark/system preference before first paint
+(`frontend/src/app/layout.tsx`). The script reads the cookie client-side and
+validates its value against the allowlist; it is never interpolated into the
+HTML or trusted for authorization. Tailwind/Next styling also uses inline style
 attributes and style tags.
 
 A nonce-based strict `script-src` would require dynamic rendering (or
@@ -115,7 +119,9 @@ plugins, framing, and arbitrary network destinations.
 Residual risk is reduced by:
 
 - React escaping of rendered data; the only `dangerouslySetInnerHTML` usage is
-  the static theme script constant in `layout.tsx` (no user input)
+  the static theme script constant in `layout.tsx` (contains only allowlisted
+  constants; the runtime cookie value is read and allowlist-validated in the
+  browser, never injected into markup or trusted for authorization)
 - No third-party analytics or ad scripts
 - `object-src 'none'`, `base-uri 'self'`, `form-action 'self'`,
   `frame-ancestors 'none'`, and `X-Frame-Options: DENY`
@@ -164,7 +170,11 @@ do not require changing the browser API contract:
   same-origin `/api/*` rewrites, so Lax does not affect legitimate requests
   while withholding the cookie from cross-site state-changing requests.
   `requireTrustedOrigin` remains as defense-in-depth for the allowed origin
-  list and any future cross-site deployment.
+  list and any future cross-site deployment. The separate `theme_preference`
+  cookie is intentionally non-HttpOnly so the static pre-paint bootstrap script
+  can read it; it is limited to the `dark`/`light`/`system` allowlist, carries
+  no personal or authentication data, is never trusted for authorization, and
+  uses the same `SameSite=Lax`, `Secure`-in-production, `Path=/` protections.
 - **No state-changing GET routes**: logout and all mutations use
   `POST`/`PATCH`/`PUT`/`DELETE` and are covered by the origin check.
 

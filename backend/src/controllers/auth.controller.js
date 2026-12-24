@@ -9,6 +9,12 @@ import {
   createSessionToken,
   setAuthCookie,
 } from "../lib/auth-session.js";
+import {
+  DEFAULT_THEME_PREFERENCE,
+  clearThemeCookie,
+  setThemeCookie,
+} from "../lib/theme-cookie.js";
+import { getUserThemePreference } from "../services/settings.service.js";
 
 /* =========================================================
    PASSWORD POLICY
@@ -317,6 +323,7 @@ export const register = async (
     ===================================================== */
 
     setAuthCookie(res, token);
+    setThemeCookie(res, DEFAULT_THEME_PREFERENCE);
 
     /* =====================================================
        RESPONSE
@@ -506,11 +513,14 @@ export const login = async (
     const token =
       createSessionToken(user);
 
+    const themePreference = await getUserThemePreference(user.id);
+
     /* =====================================================
        STORE JWT IN HTTPONLY COOKIE
     ===================================================== */
 
     setAuthCookie(res, token);
+    setThemeCookie(res, themePreference);
 
     /* =====================================================
        RESPONSE
@@ -630,6 +640,7 @@ export const me = async (
 
     if (!user) {
       clearAuthCookie(res);
+      clearThemeCookie(res);
 
       return res.status(401).json({
         success: false,
@@ -707,6 +718,7 @@ export const logout = async (
     ===================================================== */
 
     clearAuthCookie(res);
+    clearThemeCookie(res);
 
     return res.status(200).json({
       success: true,

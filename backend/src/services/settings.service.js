@@ -1,11 +1,16 @@
 import prisma from "../lib/prisma.js";
+import {
+  DEFAULT_THEME_PREFERENCE,
+  THEME_PREFERENCES,
+  normalizeThemePreference,
+} from "../lib/theme-cookie.js";
 
 const DEFAULT_SETTINGS = {
   forecastAlerts: true,
   riskAlerts: true,
   recommendationAlerts: true,
   emailNotifications: true,
-  theme: "dark",
+  theme: DEFAULT_THEME_PREFERENCE,
   dashboardDensity: "comfortable",
   defaultForecastHorizon: 30,
   defaultDateRange: "30d",
@@ -14,7 +19,7 @@ const DEFAULT_SETTINGS = {
 const ALLOWED_FORECAST_HORIZONS = [7, 14, 30, 60, 90];
 const ALLOWED_DATE_RANGES = ["7d", "30d", "90d", "180d"];
 const ALLOWED_DENSITIES = ["comfortable", "compact"];
-const ALLOWED_THEMES = ["dark", "light", "system"];
+const ALLOWED_THEMES = THEME_PREFERENCES;
 
 function validateBoolean(value, fieldName) {
   if (typeof value !== "boolean") {
@@ -114,6 +119,23 @@ export async function getUserSettings(userId) {
     },
     update: {},
   });
+}
+
+export async function getUserThemePreference(userId) {
+  if (!userId) {
+    return DEFAULT_THEME_PREFERENCE;
+  }
+
+  const settings = await prisma.userSettings.findUnique({
+    where: {
+      userId,
+    },
+    select: {
+      theme: true,
+    },
+  });
+
+  return normalizeThemePreference(settings?.theme);
 }
 
 export async function updateUserSettings(userId, payload) {

@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 
 import { resetE2EData } from "./support/seed";
+import { getThemePreferenceCookie } from "./support/theme";
 
 const EMAIL = "e2e@fin-e-scale.test";
 const PASSWORD = "E2ePassword!2345";
@@ -236,6 +237,13 @@ test("syncs account color theme across signed-in browser sessions", async ({
   await expect(themeSelect).toHaveValue("dark");
   await expect(page.locator("html")).toHaveClass(/dark/);
 
+  const initialThemeCookie = await getThemePreferenceCookie(page.context());
+
+  expect(initialThemeCookie?.value).toBe("dark");
+  expect(initialThemeCookie?.httpOnly).toBe(false);
+  expect(initialThemeCookie?.path).toBe("/");
+  expect(initialThemeCookie?.sameSite.toLowerCase()).toBe("lax");
+
   const firstThemeSave = page.waitForResponse(
     (response) =>
       response.url().endsWith("/api/settings") &&
@@ -251,6 +259,9 @@ test("syncs account color theme across signed-in browser sessions", async ({
   await expect
     .poll(() => page.evaluate(() => localStorage.getItem("theme")))
     .toBe("light");
+  await expect
+    .poll(async () => (await getThemePreferenceCookie(page.context()))?.value)
+    .toBe("light");
 
   const secondContext = await browser.newContext();
 
@@ -259,6 +270,44 @@ test("syncs account color theme across signed-in browser sessions", async ({
 
     await login(secondPage);
     await expect(secondPage.locator("html")).not.toHaveClass(/dark/);
+    expect((await getThemePreferenceCookie(secondContext))?.value).toBe(
+      "light"
+    );
+
+    await secondPage.evaluate(() =>
+      window.localStorage.removeItem("theme")
+    );
+    await secondPage.route("**/api/settings", async (route) => {
+      if (route.request().method() === "GET") {
+        await route.fulfill({
+          status: 500,
+          contentType: "application/json",
+          body: JSON.stringify({
+            success: false,
+            message: "Unable to load settings.",
+          }),
+        });
+        return;
+      }
+
+      await route.continue();
+    });
+    await secondPage.reload();
+    await expect(
+      secondPage.getByRole("heading", { name: "Welcome back, E2E." })
+    ).toBeVisible({ timeout: 20_000 });
+    await expect(secondPage.locator("html")).not.toHaveClass(/dark/);
+    await expect
+      .poll(() =>
+        secondPage.evaluate(
+          () => document.documentElement.style.colorScheme
+        )
+      )
+      .toBe("light");
+    await expect
+      .poll(() => secondPage.evaluate(() => localStorage.getItem("theme")))
+      .toBeNull();
+    await secondPage.unroute("**/api/settings");
 
     await secondPage.goto("/settings");
     await expect(
@@ -291,6 +340,9 @@ test("syncs account color theme across signed-in browser sessions", async ({
     await expect(secondPageThemeSelect).toHaveValue("system");
     await expect
       .poll(() => secondPage.evaluate(() => localStorage.getItem("theme")))
+      .toBe("system");
+    await expect
+      .poll(async () => (await getThemePreferenceCookie(secondContext))?.value)
       .toBe("system");
 
     await secondPage.emulateMedia({ colorScheme: "dark" });
@@ -328,6 +380,9 @@ test("syncs account color theme across signed-in browser sessions", async ({
     await expect
       .poll(() => secondPage.evaluate(() => localStorage.getItem("theme")))
       .toBe("light");
+    await expect
+      .poll(async () => (await getThemePreferenceCookie(secondContext))?.value)
+      .toBe("light");
 
     await secondPage.reload();
     await expect(
@@ -361,6 +416,9 @@ test("syncs account color theme across signed-in browser sessions", async ({
     await expect(secondPage.locator("html")).toHaveClass(/dark/);
     await expect
       .poll(() => secondPage.evaluate(() => localStorage.getItem("theme")))
+      .toBe("dark");
+    await expect
+      .poll(async () => (await getThemePreferenceCookie(secondContext))?.value)
       .toBe("dark");
 
     await secondPage.reload();

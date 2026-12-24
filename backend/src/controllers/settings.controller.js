@@ -1,3 +1,4 @@
+import { setThemeCookie } from "../lib/theme-cookie.js";
 import {
   getUserSettings,
   updateUserSettings,
@@ -45,6 +46,8 @@ export async function updateSettings(req, res) {
       userId,
       req.body || {}
     );
+
+    setThemeCookie(res, settings.theme);
 
     return res.status(200).json({
       success: true,

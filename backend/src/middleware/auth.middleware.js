@@ -6,6 +6,7 @@ import {
   clearAuthCookie,
   isValidCredentialVersion,
 } from "../lib/auth-session.js";
+import { clearThemeCookie } from "../lib/theme-cookie.js";
 
 /* =========================================================
    AUTHENTICATION MIDDLEWARE
@@ -164,6 +165,7 @@ export async function authenticate(req, res, next) {
 
     if (!user) {
       clearAuthCookie(res);
+      clearThemeCookie(res);
 
       return res.status(401).json({
         success: false,
@@ -187,6 +189,7 @@ export async function authenticate(req, res, next) {
       )
     ) {
       clearAuthCookie(res);
+      clearThemeCookie(res);
 
       return res.status(401).json({
         success: false,

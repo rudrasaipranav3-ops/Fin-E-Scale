@@ -11,7 +11,10 @@ import {
 
 import {
   DEFAULT_THEME_PREFERENCE,
+  THEME_COOKIE_MAX_AGE_SECONDS,
+  THEME_COOKIE_NAME,
   THEME_STORAGE_KEY,
+  getThemePreferenceFromCookieString,
   normalizeThemePreference,
   resolveThemePreference,
   type Theme,
@@ -56,8 +59,42 @@ function persistLocalPreference(preference: ThemePreference) {
   }
 }
 
+function persistThemeCookie(preference: ThemePreference) {
+  if (typeof document === "undefined" || typeof window === "undefined") {
+    return;
+  }
+
+  try {
+    const secure =
+      window.location.protocol === "https:" ? "; Secure" : "";
+
+    document.cookie = `${THEME_COOKIE_NAME}=${encodeURIComponent(
+      preference
+    )}; Path=/; Max-Age=${THEME_COOKIE_MAX_AGE_SECONDS}; SameSite=Lax${secure}`;
+  } catch {
+    // Cookies can be unavailable in restricted contexts.
+  }
+}
+
+function persistPreference(preference: ThemePreference) {
+  persistLocalPreference(preference);
+  persistThemeCookie(preference);
+}
+
 function readInitialPreference(): ThemePreference {
   if (typeof window === "undefined") return DEFAULT_THEME_PREFERENCE;
+
+  try {
+    const cookiePreference = getThemePreferenceFromCookieString(
+      document.cookie
+    );
+
+    if (cookiePreference) {
+      return cookiePreference;
+    }
+  } catch {
+    // Fall through to localStorage when document.cookie is unavailable.
+  }
 
   try {
     return normalizeThemePreference(
@@ -93,7 +130,7 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     setPreferenceState(normalized);
     setThemeState(resolved);
     applyTheme(resolved);
-    persistLocalPreference(normalized);
+    persistPreference(normalized);
   }, []);
 
   const toggleTheme = useCallback(() => {

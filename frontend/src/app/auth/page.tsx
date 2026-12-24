@@ -20,6 +20,8 @@ import {
 
 import { Button } from "@/components/ui/button";
 import { NeonParticlesCanvas } from "@/components/canvas/NeonParticles";
+import { useTheme } from "@/components/theme/theme-provider";
+import { getThemePreferenceFromCookieString } from "@/utils/theme-preference";
 
 /* =========================================================
    TYPES
@@ -54,6 +56,7 @@ const API_URL =
 
 export default function AuthPage() {
   const router = useRouter();
+  const { setTheme } = useTheme();
 
   const [authMode, setAuthMode] = useState<AuthMode>("login");
 
@@ -453,6 +456,18 @@ export default function AuthPage() {
   }
 
   /* =========================================================
+     ACCOUNT THEME
+  ========================================================= */
+
+  function applyAccountThemePreference() {
+    const nextTheme = getThemePreferenceFromCookieString(document.cookie);
+
+    if (nextTheme) {
+      setTheme(nextTheme);
+    }
+  }
+
+  /* =========================================================
      LOGIN
   ========================================================= */
 
@@ -552,6 +567,8 @@ export default function AuthPage() {
       /* ===================================================
          LOGIN SUCCESS
       =================================================== */
+
+      applyAccountThemePreference();
 
       setMessageType("success");
 
@@ -708,6 +725,8 @@ export default function AuthPage() {
       =================================================== */
 
       if (data.authenticated === true) {
+        applyAccountThemePreference();
+
         setMessageType("success");
 
         setMessage(

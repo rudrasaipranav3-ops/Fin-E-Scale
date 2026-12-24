@@ -443,6 +443,15 @@ describe("authenticated API flows", () => {
     return first.split(";")[0];
   }
 
+  function cookieHeaderFor(response, name) {
+    const setCookie = response.headers["set-cookie"];
+    const cookies = Array.isArray(setCookie) ? setCookie : [setCookie];
+
+    return cookies.find((cookie) =>
+      cookie?.toLowerCase().startsWith(`${name.toLowerCase()}=`)
+    );
+  }
+
   before(async () => {
     await seedE2EData(prisma);
   });
@@ -467,6 +476,13 @@ describe("authenticated API flows", () => {
     assert.match(serialized, /auth_token=/);
     assert.match(serialized, /HttpOnly/i);
     assert.match(serialized, /SameSite=Lax/i);
+
+    const themeCookie = cookieHeaderFor(response, "theme_preference");
+    assert.ok(themeCookie, "expected a theme preference cookie");
+    assert.match(themeCookie, /^theme_preference=dark;/);
+    assert.match(themeCookie, /SameSite=Lax/i);
+    assert.match(themeCookie, /Path=\//i);
+    assert.doesNotMatch(themeCookie, /HttpOnly/i);
 
     sessionCookie = cookieFrom(response);
   });
@@ -493,6 +509,13 @@ describe("authenticated API flows", () => {
       assert.match(serialized, /Secure/i);
       assert.match(serialized, /SameSite=Lax/i);
       assert.doesNotMatch(serialized, /SameSite=None/i);
+
+      const themeCookie = cookieHeaderFor(response, "theme_preference");
+      assert.ok(themeCookie, "expected a theme preference cookie");
+      assert.match(themeCookie, /^theme_preference=dark;/);
+      assert.match(themeCookie, /Secure/i);
+      assert.match(themeCookie, /SameSite=Lax/i);
+      assert.doesNotMatch(themeCookie, /HttpOnly/i);
     } finally {
       if (previousNodeEnv === undefined) {
         delete process.env.NODE_ENV;
@@ -1433,6 +1456,11 @@ describe("authenticated API flows", () => {
     assert.equal(updated.body.settings.defaultDateRange, "180d");
     assert.equal(updated.body.settings.emailNotifications, false);
 
+    const updatedThemeCookie = cookieHeaderFor(updated, "theme_preference");
+    assert.ok(updatedThemeCookie, "expected theme cookie on settings update");
+    assert.match(updatedThemeCookie, /^theme_preference=light;/);
+    assert.doesNotMatch(updatedThemeCookie, /HttpOnly/i);
+
     const persisted = await request(app)
       .get("/api/settings")
       .set("Cookie", sessionCookie)
@@ -1452,6 +1480,25 @@ describe("authenticated API flows", () => {
 
     assert.equal(systemUpdated.body.success, true);
     assert.equal(systemUpdated.body.settings.theme, "system");
+
+    const systemThemeCookie = cookieHeaderFor(
+      systemUpdated,
+      "theme_preference"
+    );
+    assert.ok(systemThemeCookie, "expected theme cookie on system update");
+    assert.match(systemThemeCookie, /^theme_preference=system;/);
+
+    const relogin = await request(app)
+      .post("/api/auth/login")
+      .send({
+        email: E2E_USER.email,
+        password: E2E_USER.password,
+      })
+      .expect(200);
+
+    const reloginThemeCookie = cookieHeaderFor(relogin, "theme_preference");
+    assert.ok(reloginThemeCookie, "expected saved theme cookie on login");
+    assert.match(reloginThemeCookie, /^theme_preference=system;/);
 
     const systemPersisted = await request(app)
       .get("/api/settings")
@@ -1477,6 +1524,11 @@ describe("authenticated API flows", () => {
 
       assert.equal(invalid.body.success, false);
       assert.match(invalid.body.message, pattern);
+      assert.equal(
+        cookieHeaderFor(invalid, "theme_preference"),
+        undefined,
+        "invalid settings must not rewrite the theme cookie"
+      );
     }
   });
 
@@ -1518,6 +1570,11 @@ describe("authenticated API flows", () => {
 
     assert.match(serialized, /auth_token=;/);
     assert.match(serialized, /Expires=Thu, 01 Jan 1970/i);
+
+    const clearedThemeCookie = cookieHeaderFor(response, "theme_preference");
+    assert.ok(clearedThemeCookie, "expected theme cookie to be cleared");
+    assert.match(clearedThemeCookie, /^theme_preference=;/);
+    assert.match(clearedThemeCookie, /Expires=Thu, 01 Jan 1970/i);
 
     await request(app).get("/api/auth/me").expect(401);
   });
@@ -1592,6 +1649,7 @@ describe("credential-change session revocation", () => {
       : unboundCookie;
 
     assert.match(serializedUnboundCookie, /auth_token=;/);
+    assert.match(serializedUnboundCookie, /theme_preference=;/);
 
     const wrongCredentialToken = jwt.sign(
       {
@@ -1717,6 +1775,7 @@ describe("credential-change session revocation", () => {
         : staleSetCookie;
 
       assert.match(serializedStale, /auth_token=;/);
+      assert.match(serializedStale, /theme_preference=;/);
       assert.match(serializedStale, /Expires=Thu, 01 Jan 1970/i);
     }
 
@@ -2215,6 +2274,16 @@ describe("RBAC and admin controls", () => {
       assert.equal(response.body.success, true);
       assert.equal(response.body.user.role, "user");
       assert.equal(response.body.user.passwordHash, undefined);
+
+      const setCookie = response.headers["set-cookie"];
+      const cookies = Array.isArray(setCookie) ? setCookie : [setCookie];
+      const themeCookie = cookies.find((cookie) =>
+        cookie?.startsWith("theme_preference=")
+      );
+
+      assert.ok(themeCookie, "expected default theme cookie on registration");
+      assert.match(themeCookie, /^theme_preference=dark;/);
+      assert.doesNotMatch(themeCookie, /HttpOnly/i);
 
       const stored = await prisma.user.findUnique({
         where: { email },

@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 
 import { resetE2EData } from "./support/seed";
+import { getThemePreferenceCookie } from "./support/theme";
 
 const EMAIL = "e2e@fin-e-scale.test";
 const PASSWORD = "E2ePassword!2345";
@@ -211,12 +212,17 @@ test("rejects invalid credentials without creating a session", async ({
 test("logs out and protects the dashboard again", async ({ page }) => {
   await login(page);
 
+  expect((await getThemePreferenceCookie(page.context()))?.value).toBe(
+    "dark"
+  );
+
   await page.getByRole("button", { name: "Logout", exact: true }).click();
 
   await expect(page).toHaveURL(/\/auth$/);
   await expect(
     page.getByRole("heading", { name: "Welcome back" })
   ).toBeVisible();
+  expect(await getThemePreferenceCookie(page.context())).toBeNull();
 
   await page.goto("/dashboard");
   await expect(page).toHaveURL(/\/auth$/, { timeout: 15_000 });

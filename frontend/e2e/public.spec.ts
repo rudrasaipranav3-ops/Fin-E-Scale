@@ -124,6 +124,35 @@ test.describe("theme persistence", () => {
       .toBe(true);
   });
 
+  test("prefers the account theme cookie over a stale local preference", async ({
+    context,
+    page,
+  }) => {
+    await page.goto("/");
+    await page.evaluate(() => localStorage.setItem("theme", "dark"));
+    await context.addCookies([
+      {
+        name: "theme_preference",
+        value: "light",
+        url: page.url(),
+      },
+    ]);
+    await page.reload();
+
+    await expect
+      .poll(() =>
+        page.evaluate(() =>
+          document.documentElement.classList.contains("dark")
+        )
+      )
+      .toBe(false);
+    await expect
+      .poll(() =>
+        page.evaluate(() => document.documentElement.style.colorScheme)
+      )
+      .toBe("light");
+  });
+
   test("follows the system color scheme for a stored system preference", async ({
     page,
   }) => {
