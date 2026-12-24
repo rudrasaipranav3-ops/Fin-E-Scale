@@ -15,6 +15,7 @@ import {
   setThemeCookie,
 } from "../lib/theme-cookie.js";
 import { getUserThemePreference } from "../services/settings.service.js";
+import { deleteUserAccount } from "../services/user-account.service.js";
 
 /* =========================================================
    PASSWORD POLICY
@@ -1239,6 +1240,173 @@ export async function changePassword(req, res) {
     return res.status(500).json({
       success: false,
       message: "Unable to change password.",
+    });
+  }
+}
+
+/* =========================================================
+   DELETE OWN ACCOUNT
+
+   DELETE /api/auth/account
+
+   Requires the current password and an exact email
+   confirmation. Cascade deletion and last-admin protection
+   are shared with the admin deletion service.
+========================================================= */
+
+export async function deleteOwnAccount(req, res) {
+  try {
+    const userId = req.user?.userId || req.user?.id;
+
+    if (!userId) {
+      return res.status(401).json({
+        success: false,
+        authenticated: false,
+        message: "Authentication required.",
+      });
+    }
+
+    const { currentPassword, confirmEmail } = req.body || {};
+
+    if (!currentPassword || !confirmEmail) {
+      return res.status(400).json({
+        success: false,
+        message:
+          "Current password and confirmation email are required.",
+      });
+    }
+
+    if (
+      typeof currentPassword !== "string" ||
+      typeof confirmEmail !== "string"
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid account deletion data.",
+      });
+    }
+
+    if (currentPassword.length > MAX_PASSWORD_LENGTH) {
+      return res.status(400).json({
+        success: false,
+        message:
+          "Current password must contain 128 characters or fewer.",
+      });
+    }
+
+    if (!confirmEmail.trim() || confirmEmail.trim().length > 254) {
+      return res.status(400).json({
+        success: false,
+        message:
+          "confirmEmail is required and must match your account email.",
+      });
+    }
+
+    const user = await prisma.user.findUnique({
+      where: {
+        id: userId,
+      },
+      select: {
+        id: true,
+        email: true,
+        passwordHash: true,
+      },
+    });
+
+    if (!user) {
+      clearAuthCookie(res);
+      clearThemeCookie(res);
+
+      return res.status(401).json({
+        success: false,
+        authenticated: false,
+        message: "User account not found.",
+      });
+    }
+
+    const currentPasswordValid = await bcrypt.compare(
+      currentPassword,
+      user.passwordHash
+    );
+
+    if (!currentPasswordValid) {
+      return res.status(400).json({
+        success: false,
+        message: "Current password is incorrect.",
+      });
+    }
+
+    const result = await deleteUserAccount(prisma, {
+      targetUserId: user.id,
+      actorId: user.id,
+      confirmEmail,
+    });
+
+    if (result.outcome === "not_found") {
+      clearAuthCookie(res);
+      clearThemeCookie(res);
+
+      return res.status(401).json({
+        success: false,
+        authenticated: false,
+        message: "User account not found.",
+      });
+    }
+
+    if (result.outcome === "confirmation_mismatch") {
+      return res.status(400).json({
+        success: false,
+        message:
+          "Confirmation email does not match your account email.",
+      });
+    }
+
+    if (result.outcome === "last_admin") {
+      return res.status(409).json({
+        success: false,
+        message: "At least one admin account is required.",
+      });
+    }
+
+    clearAuthCookie(res);
+    clearThemeCookie(res);
+
+    logger.info(
+      {
+        action: "auth.account.deleted",
+        userId: user.id,
+        targetRole: result.previousRole,
+        requestId: req.id,
+      },
+      "User deleted own account"
+    );
+
+    return res.status(200).json({
+      success: true,
+      authenticated: false,
+      message: "Account deleted successfully.",
+    });
+  } catch (error) {
+    if (error?.code === "P2034") {
+      return res.status(409).json({
+        success: false,
+        message:
+          "Account deletion conflicted with another change. Please retry.",
+      });
+    }
+
+    logger.error(
+      {
+        err: error,
+        requestId: req.id,
+      },
+      "Delete account error"
+    );
+
+    return res.status(500).json({
+      success: false,
+      authenticated: false,
+      message: "Unable to delete account.",
     });
   }
 }

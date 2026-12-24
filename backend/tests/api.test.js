@@ -95,6 +95,10 @@ describe("api metadata", () => {
       "POST /api/auth/change-password"
     );
     assert.equal(
+      response.body.endpoints.authentication.deleteAccount,
+      "DELETE /api/auth/account"
+    );
+    assert.equal(
       response.body.endpoints.authentication.resetPassword,
       "POST /api/auth/reset-password"
     );
@@ -1886,6 +1890,254 @@ describe("credential-change session revocation", () => {
     await login(OLD_PASSWORD).expect(401);
     const newLogin = await login(NEW_PASSWORD).expect(200);
     assert.equal(newLogin.body.user.email, EMAIL);
+  });
+});
+
+describe("self-service account deletion", () => {
+  const EMAIL = "phase25-self-delete@fin-e-scale.test";
+  const PASSWORD = "Phase25DeletePassword!2345";
+
+  let userId;
+
+  function cookieFrom(response) {
+    const setCookie = response.headers["set-cookie"];
+    const first = Array.isArray(setCookie) ? setCookie[0] : setCookie;
+
+    assert.ok(first, "expected a Set-Cookie header");
+    return first.split(";")[0];
+  }
+
+  function cookieHeaderFor(response, name) {
+    const setCookie = response.headers["set-cookie"];
+    const cookies = Array.isArray(setCookie)
+      ? setCookie
+      : setCookie
+        ? [setCookie]
+        : [];
+
+    return cookies.find(
+      (cookie) => cookie?.split(";")[0] === `${name}=`
+    );
+  }
+
+  function login(password = PASSWORD) {
+    return request(app)
+      .post("/api/auth/login")
+      .send({ email: EMAIL, password });
+  }
+
+  beforeEach(async () => {
+    await prisma.user.deleteMany({ where: { email: EMAIL } });
+
+    const passwordHash = await bcrypt.hash(PASSWORD, 4);
+    const user = await prisma.user.create({
+      data: {
+        name: "Phase 25 Self Delete User",
+        email: EMAIL,
+        passwordHash,
+        role: "user",
+        isVerified: true,
+      },
+      select: { id: true },
+    });
+
+    userId = user.id;
+
+    await prisma.dataset.create({
+      data: {
+        name: "Phase 25 deletion fixture dataset",
+        userId,
+      },
+    });
+    await prisma.customer.create({
+      data: {
+        externalId: "PHASE25-DEL-001",
+        name: "Phase 25 Deletion Customer",
+        userId,
+      },
+    });
+    await prisma.notification.create({
+      data: {
+        userId,
+        type: "forecast",
+        priority: "low",
+        title: "Phase 25 deletion fixture notification",
+        message: "Fixture row owned by the self-deleted account.",
+      },
+    });
+    await prisma.userSettings.create({
+      data: {
+        userId,
+      },
+    });
+    await prisma.passwordResetOtp.create({
+      data: {
+        userId,
+        otpHash: "phase25-pending-otp",
+        expiresAt: new Date(Date.now() + 10 * 60 * 1000),
+      },
+    });
+  });
+
+  afterEach(async () => {
+    await prisma.user.deleteMany({ where: { email: EMAIL } });
+  });
+
+  it("requires authentication, password re-auth, and email confirmation before cascade deletion", async () => {
+    await request(app)
+      .delete("/api/auth/account")
+      .send({ currentPassword: PASSWORD, confirmEmail: EMAIL })
+      .expect(401);
+
+    const loginResponse = await login().expect(200);
+    const sessionCookie = cookieFrom(loginResponse);
+
+    const invalidPayloads = [
+      [{}, "Current password and confirmation email are required."],
+      [{ currentPassword: PASSWORD }, "Current password and confirmation email are required."],
+      [{ confirmEmail: EMAIL }, "Current password and confirmation email are required."],
+      [
+        { currentPassword: 12345, confirmEmail: EMAIL },
+        "Invalid account deletion data.",
+      ],
+      [
+        { currentPassword: PASSWORD, confirmEmail: 12345 },
+        "Invalid account deletion data.",
+      ],
+      [
+        { currentPassword: "x".repeat(129), confirmEmail: EMAIL },
+        "Current password must contain 128 characters or fewer.",
+      ],
+      [
+        { currentPassword: PASSWORD, confirmEmail: "   " },
+        "confirmEmail is required and must match your account email.",
+      ],
+      [
+        { currentPassword: PASSWORD, confirmEmail: "x".repeat(255) },
+        "confirmEmail is required and must match your account email.",
+      ],
+      [
+        { currentPassword: "WrongPassword!1", confirmEmail: EMAIL },
+        "Current password is incorrect.",
+      ],
+      [
+        {
+          currentPassword: PASSWORD,
+          confirmEmail: "other@fin-e-scale.test",
+        },
+        "Confirmation email does not match your account email.",
+      ],
+    ];
+
+    for (const [payload, expectedMessage] of invalidPayloads) {
+      const invalid = await request(app)
+        .delete("/api/auth/account")
+        .set("Cookie", sessionCookie)
+        .send(payload)
+        .expect(400);
+
+      assert.equal(invalid.body.success, false);
+      assert.equal(invalid.body.message, expectedMessage);
+    }
+
+    assert.ok(
+      await prisma.user.findUnique({ where: { id: userId } }),
+      "rejected self-deletions must not remove the account"
+    );
+
+    const deleted = await request(app)
+      .delete("/api/auth/account")
+      .set("Cookie", sessionCookie)
+      .send({
+        currentPassword: PASSWORD,
+        confirmEmail: `  ${EMAIL.toUpperCase()}  `,
+      })
+      .expect(200);
+
+    assert.equal(deleted.body.success, true);
+    assert.equal(deleted.body.authenticated, false);
+    assert.equal(deleted.body.message, "Account deleted successfully.");
+    assert.equal(deleted.body.data, undefined);
+    assert.equal(deleted.body.passwordHash, undefined);
+
+    const clearedAuth = cookieHeaderFor(deleted, "auth_token");
+    const clearedTheme = cookieHeaderFor(deleted, "theme_preference");
+
+    assert.ok(clearedAuth, "expected auth cookie to be cleared");
+    assert.ok(clearedTheme, "expected theme cookie to be cleared");
+    assert.match(clearedAuth, /Expires=Thu, 01 Jan 1970/i);
+    assert.match(clearedTheme, /Expires=Thu, 01 Jan 1970/i);
+
+    assert.equal(
+      await prisma.user.findUnique({ where: { id: userId } }),
+      null
+    );
+    assert.equal(
+      await prisma.dataset.count({ where: { userId } }),
+      0
+    );
+    assert.equal(
+      await prisma.customer.count({ where: { userId } }),
+      0
+    );
+    assert.equal(
+      await prisma.notification.count({ where: { userId } }),
+      0
+    );
+    assert.equal(
+      await prisma.userSettings.count({ where: { userId } }),
+      0
+    );
+    assert.equal(
+      await prisma.passwordResetOtp.count({ where: { userId } }),
+      0
+    );
+
+    await request(app)
+      .get("/api/auth/me")
+      .set("Cookie", sessionCookie)
+      .expect(401);
+    await login().expect(401);
+  });
+
+  it("refuses self-deletion of the last remaining admin", async () => {
+    await seedE2EData(prisma);
+
+    const loginResponse = await request(app)
+      .post("/api/auth/login")
+      .send({
+        email: E2E_ADMIN.email,
+        password: E2E_ADMIN.password,
+      })
+      .expect(200);
+
+    const adminCookie = cookieFrom(loginResponse);
+
+    const blocked = await request(app)
+      .delete("/api/auth/account")
+      .set("Cookie", adminCookie)
+      .send({
+        currentPassword: E2E_ADMIN.password,
+        confirmEmail: E2E_ADMIN.email,
+      })
+      .expect(409);
+
+    assert.equal(blocked.body.success, false);
+    assert.equal(
+      blocked.body.message,
+      "At least one admin account is required."
+    );
+    assert.ok(
+      await prisma.user.findUnique({ where: { id: E2E_ADMIN.id } }),
+      "the last admin account must remain"
+    );
+
+    const stillSignedIn = await request(app)
+      .get("/api/auth/me")
+      .set("Cookie", adminCookie)
+      .expect(200);
+
+    assert.equal(stillSignedIn.body.user.email, E2E_ADMIN.email);
   });
 });
 

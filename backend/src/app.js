@@ -497,6 +497,8 @@ app.get("/api", (req, res) => {
 
         changePassword: "POST /api/auth/change-password",
 
+        deleteAccount: "DELETE /api/auth/account",
+
         forgotPassword: "POST /api/auth/forgot-password",
 
         verifyResetOtp: "POST /api/auth/verify-reset-otp",

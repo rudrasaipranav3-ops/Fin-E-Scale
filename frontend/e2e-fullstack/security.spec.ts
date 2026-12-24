@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 
 import { resetE2EData } from "./support/seed";
+import { getThemePreferenceCookie } from "./support/theme";
 
 const EMAIL = "e2e@fin-e-scale.test";
 const PASSWORD = "E2ePassword!2345";
@@ -159,4 +160,133 @@ test("changing password revokes other sessions and reissues the current session"
   } finally {
     await secondContext.close();
   }
+});
+
+test("deletes own account with password and email confirmation", async ({
+  page,
+}) => {
+  await login(page);
+  await page.goto("/settings");
+
+  await expect(
+    page.getByRole("heading", { level: 1, name: "Settings", exact: true })
+  ).toBeVisible();
+
+  const trigger = page.getByRole("button", {
+    name: "Delete your account",
+    exact: true,
+  });
+
+  await trigger.click();
+
+  const dialog = page.getByRole("dialog", {
+    name: "Delete your account",
+  });
+
+  const emailInput = dialog.getByLabel(
+    `Type ${EMAIL} to confirm`,
+    { exact: true }
+  );
+  const passwordInput = dialog.getByLabel("Current password", {
+    exact: true,
+  });
+  const cancelButton = dialog.getByRole("button", {
+    name: "Cancel",
+    exact: true,
+  });
+  const confirmButton = dialog.getByRole("button", {
+    name: "Permanently delete account",
+    exact: true,
+  });
+
+  await expect(dialog).toBeVisible();
+  await expect(emailInput).toBeFocused();
+  await expect(passwordInput).toBeVisible();
+  await expect(confirmButton).toBeDisabled();
+
+  await page.keyboard.press("Shift+Tab");
+  await expect(cancelButton).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(emailInput).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(passwordInput).toBeFocused();
+
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
+  await expect(trigger).toBeFocused();
+
+  await trigger.click();
+  await expect(dialog).toBeVisible();
+  await expect(emailInput).toBeFocused();
+
+  await emailInput.fill("wrong@fin-e-scale.test");
+  await passwordInput.fill("WrongPassword!2345");
+  await expect(confirmButton).toBeDisabled();
+
+  await emailInput.fill(`  ${EMAIL.toUpperCase()}  `);
+  await expect(confirmButton).toBeEnabled();
+
+  const rejectedResponse = page.waitForResponse(
+    (response) =>
+      response.url().endsWith("/api/auth/account") &&
+      response.request().method() === "DELETE"
+  );
+
+  await confirmButton.click();
+
+  expect((await rejectedResponse).status()).toBe(400);
+  await expect(dialog.getByRole("alert")).toContainText(
+    "Current password is incorrect."
+  );
+  await expect(dialog).toBeVisible();
+
+  const stillAuthenticated = await page.request.get(
+    `${API_URL}/api/auth/me`
+  );
+
+  expect(stillAuthenticated.status()).toBe(200);
+
+  await passwordInput.fill(PASSWORD);
+  await expect(confirmButton).toBeEnabled();
+
+  const deleteResponse = page.waitForResponse(
+    (response) =>
+      response.url().endsWith("/api/auth/account") &&
+      response.request().method() === "DELETE"
+  );
+
+  await confirmButton.click();
+
+  expect((await deleteResponse).status()).toBe(200);
+
+  await expect(page).toHaveURL(/\/auth$/, { timeout: 15_000 });
+  await expect(
+    page.getByRole("heading", { name: "Welcome back" })
+  ).toBeVisible();
+  expect(await getThemePreferenceCookie(page.context())).toBeNull();
+
+  const browserCookies = await page.context().cookies();
+  expect(
+    browserCookies.find((cookie) => cookie.name === "auth_token")
+  ).toBeUndefined();
+
+  const deletedSession = await page.request.get(
+    `${API_URL}/api/auth/me`
+  );
+
+  expect(deletedSession.status()).toBe(401);
+
+  await page.goto("/settings");
+  await expect(page).toHaveURL(/\/auth$/, { timeout: 15_000 });
+
+  await page.locator('input[type="email"]').fill(EMAIL);
+  await page.locator('input[type="password"]').fill(PASSWORD);
+  await page
+    .locator("form")
+    .getByRole("button", { name: "Login", exact: true })
+    .click();
+
+  await expect(
+    page.getByText("Invalid email or password.", { exact: true })
+  ).toBeVisible();
 });

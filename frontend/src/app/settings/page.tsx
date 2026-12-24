@@ -144,6 +144,18 @@ export default function SettingsPage() {
   const deleteReturnFocusRef = useRef<HTMLElement | null>(null);
   const deletingUserIdRef = useRef<string | null>(null);
 
+  const [showAccountDeleteModal, setShowAccountDeleteModal] =
+    useState(false);
+  const [accountDeleteEmail, setAccountDeleteEmail] = useState("");
+  const [accountDeletePassword, setAccountDeletePassword] =
+    useState("");
+  const [accountDeleteError, setAccountDeleteError] = useState("");
+  const [deletingAccount, setDeletingAccount] = useState(false);
+  const accountDeleteDialogRef = useRef<HTMLDivElement>(null);
+  const accountDeleteEmailInputRef = useRef<HTMLInputElement>(null);
+  const accountDeleteReturnFocusRef = useRef<HTMLElement | null>(null);
+  const accountDeleteBusyRef = useRef(false);
+
   const [adminMonitoring, setAdminMonitoring] =
     useState<AdminMonitoringOverview | null>(null);
   const [adminMonitoringLoading, setAdminMonitoringLoading] = useState(false);
@@ -747,6 +759,154 @@ export default function SettingsPage() {
     }
   };
 
+  const closeAccountDeleteModal = useCallback(() => {
+    if (accountDeleteBusyRef.current) return;
+
+    setShowAccountDeleteModal(false);
+    setAccountDeleteEmail("");
+    setAccountDeletePassword("");
+    setAccountDeleteError("");
+  }, []);
+
+  useEffect(() => {
+    if (!showAccountDeleteModal) return;
+
+    accountDeleteEmailInputRef.current?.focus();
+
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        if (!accountDeleteBusyRef.current) {
+          event.preventDefault();
+          closeAccountDeleteModal();
+        }
+        return;
+      }
+
+      if (event.key !== "Tab") return;
+
+      const container = accountDeleteDialogRef.current;
+      if (!container) return;
+
+      const focusable = Array.from(
+        container.querySelectorAll<HTMLElement>(
+          'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
+        )
+      ).filter((element) => element.tabIndex !== -1);
+
+      if (focusable.length === 0) {
+        event.preventDefault();
+        return;
+      }
+
+      const first = focusable[0];
+      const last = focusable[focusable.length - 1];
+      const activeElement = document.activeElement;
+
+      if (event.shiftKey) {
+        if (activeElement === first || !container.contains(activeElement)) {
+          event.preventDefault();
+          last.focus();
+        }
+      } else if (
+        activeElement === last ||
+        !container.contains(activeElement)
+      ) {
+        event.preventDefault();
+        first.focus();
+      }
+    };
+
+    document.addEventListener("keydown", handleKeyDown);
+
+    return () => {
+      document.removeEventListener("keydown", handleKeyDown);
+
+      const previousFocus = accountDeleteReturnFocusRef.current;
+
+      if (previousFocus?.isConnected) {
+        previousFocus.focus();
+      }
+
+      accountDeleteReturnFocusRef.current = null;
+    };
+  }, [showAccountDeleteModal, closeAccountDeleteModal]);
+
+  const accountDeleteConfirmationMatches =
+    user !== null &&
+    accountDeleteEmail.trim().toLowerCase() ===
+      user.email.trim().toLowerCase();
+
+  const canSubmitAccountDelete =
+    accountDeleteConfirmationMatches &&
+    accountDeletePassword.length > 0 &&
+    !deletingAccount;
+
+  const handleDeleteOwnAccount = async () => {
+    if (
+      !user ||
+      deletingAccount ||
+      accountDeleteBusyRef.current ||
+      !accountDeleteConfirmationMatches ||
+      !accountDeletePassword
+    ) {
+      return;
+    }
+
+    setAccountDeleteError("");
+    accountDeleteBusyRef.current = true;
+    setDeletingAccount(true);
+
+    try {
+      const response = await fetch(`${API_URL}/api/auth/account`, {
+        method: "DELETE",
+        credentials: "include",
+        headers: {
+          "Content-Type": "application/json",
+          Accept: "application/json",
+        },
+        body: JSON.stringify({
+          currentPassword: accountDeletePassword,
+          confirmEmail: accountDeleteEmail.trim(),
+        }),
+      });
+
+      const data = await response.json().catch(() => null);
+
+      if (response.status === 401) {
+        accountDeleteReturnFocusRef.current = null;
+        setShowAccountDeleteModal(false);
+        setAccountDeleteEmail("");
+        setAccountDeletePassword("");
+        setAccountDeleteError("");
+        router.replace("/auth");
+        return;
+      }
+
+      if (!response.ok || !data?.success) {
+        throw new Error(
+          data?.message || "Unable to delete account."
+        );
+      }
+
+      accountDeleteReturnFocusRef.current = null;
+      setShowAccountDeleteModal(false);
+      setAccountDeleteEmail("");
+      setAccountDeletePassword("");
+      setAccountDeleteError("");
+      router.replace("/auth");
+    } catch (err) {
+      console.error("Delete account error:", err);
+      setAccountDeleteError(
+        err instanceof Error
+          ? err.message
+          : "Unable to delete account."
+      );
+    } finally {
+      accountDeleteBusyRef.current = false;
+      setDeletingAccount(false);
+    }
+  };
+
   const isAdmin =
     String(user?.role || "").toLowerCase() === "admin";
 
@@ -1009,8 +1169,10 @@ export default function SettingsPage() {
                 <p className="text-xs text-foreground/60 dark:text-white/60">
                   Role changes take effect immediately and are enforced from
                   your current database role. You cannot change your own role
-                  or delete your own account. Deleting an account requires
-                  email confirmation and permanently removes its data.
+                  or delete your own account from this list. Use the Danger
+                  Zone below to delete your own account with password and
+                  email confirmation. Deleting another account requires email
+                  confirmation and permanently removes its data.
                 </p>
 
               </div>
@@ -1250,6 +1412,46 @@ export default function SettingsPage() {
               {saving ? "Saving..." : "Save Preferences"}
             </button>
           </div>
+
+          {/* Danger Zone */}
+          <SettingsCard
+            icon={
+              <Trash2
+                className="h-5 w-5 text-red-600 dark:text-red-300"
+                aria-hidden="true"
+              />
+            }
+            title="Danger Zone"
+            description="Permanently delete your account and all data owned by it."
+          >
+            <div className="flex flex-col gap-4 rounded-xl border border-red-500/20 bg-red-500/[0.04] p-4 sm:flex-row sm:items-center sm:justify-between">
+              <div>
+                <p className="text-sm font-medium text-foreground dark:text-white">
+                  Delete your account
+                </p>
+                <p className="mt-1 text-xs sm:text-sm text-foreground/60 dark:text-white/60">
+                  This permanently removes your settings, datasets, customers,
+                  products, orders, analytics, notifications, and active
+                  sessions. This action cannot be undone.
+                </p>
+              </div>
+
+              <button
+                type="button"
+                onClick={(event) => {
+                  accountDeleteReturnFocusRef.current = event.currentTarget;
+                  setAccountDeleteEmail("");
+                  setAccountDeletePassword("");
+                  setAccountDeleteError("");
+                  setShowAccountDeleteModal(true);
+                }}
+                className="inline-flex shrink-0 items-center justify-center gap-2 rounded-lg border border-red-500/20 bg-red-500/[0.06] px-4 py-2 text-sm font-medium text-red-700 transition hover:border-red-500/30 hover:bg-red-500/10 focus:outline-none focus-visible:ring-2 focus-visible:ring-red-400/40 dark:text-red-300"
+              >
+                <Trash2 className="h-4 w-4" aria-hidden="true" />
+                Delete your account
+              </button>
+            </div>
+          </SettingsCard>
 
         </div>
       </div>
@@ -1494,6 +1696,131 @@ export default function SettingsPage() {
                 className="inline-flex items-center justify-center gap-2 rounded-xl bg-red-600 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-red-500 disabled:cursor-not-allowed disabled:opacity-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-red-400"
               >
                 {deletingUserId ? "Deleting..." : "Delete account"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {showAccountDeleteModal && user && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 px-4 backdrop-blur-sm"
+          onMouseDown={(event) => {
+            if (
+              event.target === event.currentTarget &&
+              !deletingAccount
+            ) {
+              closeAccountDeleteModal();
+            }
+          }}
+        >
+          <div
+            ref={accountDeleteDialogRef}
+            className="w-full max-w-md rounded-2xl border border-border dark:border-white/10 bg-card p-6 shadow-2xl"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="delete-own-account-title"
+            aria-describedby="delete-own-account-description"
+          >
+            <div className="mb-5">
+              <h2
+                id="delete-own-account-title"
+                className="text-lg font-semibold text-foreground dark:text-white"
+              >
+                Delete your account
+              </h2>
+
+              <p
+                id="delete-own-account-description"
+                className="mt-2 text-sm text-foreground/60 dark:text-white/60"
+              >
+                This permanently deletes{" "}
+                <span className="font-medium text-foreground dark:text-white">
+                  {user.email}
+                </span>{" "}
+                and all datasets, customers, products, orders, analytics,
+                notifications, and settings owned by your account. This action
+                cannot be undone.
+              </p>
+            </div>
+
+            {accountDeleteError && (
+              <div
+                role="alert"
+                className="mb-4 rounded-xl border border-red-400/20 bg-red-400/10 px-4 py-3 text-sm text-red-700 dark:text-red-300"
+              >
+                {accountDeleteError}
+              </div>
+            )}
+
+            <div className="space-y-4">
+              <div>
+                <label
+                  htmlFor="delete-own-account-confirm-email"
+                  className="mb-2 block text-sm font-medium text-foreground dark:text-white"
+                >
+                  Type {user.email} to confirm
+                </label>
+
+                <input
+                  ref={accountDeleteEmailInputRef}
+                  id="delete-own-account-confirm-email"
+                  type="email"
+                  autoComplete="off"
+                  spellCheck={false}
+                  value={accountDeleteEmail}
+                  onChange={(event) =>
+                    setAccountDeleteEmail(event.target.value)
+                  }
+                  disabled={deletingAccount}
+                  placeholder={user.email}
+                  className="w-full rounded-xl border border-border dark:border-white/10 bg-muted dark:bg-black/30 px-4 py-3 text-sm text-foreground dark:text-white outline-none transition placeholder:text-muted-foreground dark:placeholder:text-white/30 focus:border-red-400/60 focus:ring-2 focus:ring-red-400/20 disabled:cursor-not-allowed disabled:opacity-50"
+                />
+              </div>
+
+              <div>
+                <label
+                  htmlFor="delete-own-account-password"
+                  className="mb-2 block text-sm font-medium text-foreground dark:text-white"
+                >
+                  Current password
+                </label>
+
+                <input
+                  id="delete-own-account-password"
+                  type="password"
+                  autoComplete="current-password"
+                  maxLength={128}
+                  value={accountDeletePassword}
+                  onChange={(event) =>
+                    setAccountDeletePassword(event.target.value)
+                  }
+                  disabled={deletingAccount}
+                  placeholder="Enter current password"
+                  className="w-full rounded-xl border border-border dark:border-white/10 bg-muted dark:bg-black/30 px-4 py-3 text-sm text-foreground dark:text-white outline-none transition placeholder:text-muted-foreground dark:placeholder:text-white/30 focus:border-red-400/60 focus:ring-2 focus:ring-red-400/20 disabled:cursor-not-allowed disabled:opacity-50"
+                />
+              </div>
+            </div>
+
+            <div className="mt-6 flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
+              <button
+                type="button"
+                onClick={closeAccountDeleteModal}
+                disabled={deletingAccount}
+                className="inline-flex items-center justify-center rounded-xl border border-border dark:border-white/10 bg-muted dark:bg-white/5 px-4 py-2.5 text-sm font-medium text-foreground dark:text-white transition hover:bg-muted dark:hover:bg-white/10 disabled:cursor-not-allowed disabled:opacity-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-400"
+              >
+                Cancel
+              </button>
+
+              <button
+                type="button"
+                onClick={() => void handleDeleteOwnAccount()}
+                disabled={!canSubmitAccountDelete}
+                className="inline-flex items-center justify-center gap-2 rounded-xl bg-red-600 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-red-500 disabled:cursor-not-allowed disabled:opacity-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-red-400"
+              >
+                {deletingAccount
+                  ? "Deleting..."
+                  : "Permanently delete account"}
               </button>
             </div>
           </div>

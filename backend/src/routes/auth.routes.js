@@ -9,6 +9,7 @@ import {
   verifyResetOtp,
   resetPassword,
   changePassword,
+  deleteOwnAccount,
 } from "../controllers/auth.controller.js";
 
 import {
@@ -75,6 +76,13 @@ router.post(
   authenticate,
   authRateLimiter,
   changePassword
+);
+
+router.delete(
+  "/account",
+  authenticate,
+  authRateLimiter,
+  deleteOwnAccount
 );
 
 /* =========================================================

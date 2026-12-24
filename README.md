@@ -674,6 +674,7 @@ Authentication functionality includes:
 - Protected dashboard access
 - Password change (reissues the current session cookie, signs out all other sessions, and invalidates pending password-reset OTPs)
 - Password reset (signs out all existing sessions and invalidates unused reset OTPs)
+- Self-service account deletion (requires the current password and matching email confirmation, clears both auth and theme cookies, and cascades all owned data)
 - Six-digit OTP generation
 - OTP verification
 - Password reset after successful verification
@@ -701,11 +702,19 @@ operational runbook.
   single-user lookup, aggregate summary counts, role updates, and
   admin-initiated account deletion with no credential or password-hash
   exposure.
-- Account deletion (`DELETE /api/admin/users/:id`) requires the target
-  account email in `confirmEmail`, blocks self-deletion and deleting the last
-  remaining admin inside a serializable transaction, cascades to owned
+- Admin account deletion (`DELETE /api/admin/users/:id`) requires the target
+  account email in `confirmEmail`, refuses self-deletion through the admin
+  endpoint, prevents deleting the last remaining admin inside a
+  serializable transaction, cascades to owned
   datasets/customers/orders/analytics/notifications/settings through existing
   schema relations, and emits a structured audit log without secrets or PII.
+- Any authenticated user can delete their own account through
+  `DELETE /api/auth/account` by supplying their current password and an email
+  confirmation matching their account. The endpoint is rate limited and shares
+  the same serializable cascade cleanup and last-admin protection as admin
+  deletion; success clears both `auth_token` and `theme_preference` cookies and
+  logs `auth.account.deleted` without secrets or PII. Admins use the Settings
+  **Danger Zone** for their own account rather than the User Management list.
 - The admin-only `GET /api/admin/monitoring/overview` and **Platform
   Monitoring** Settings card reduce each account's computed monitoring
   overview to aggregate counts (accounts, models, active signals, revenue
@@ -724,9 +733,10 @@ npm run admin:demote -- --email operator@example.com
 ```
 
 - Admin accounts see a **User Management** card (role changes and
-  email-confirmed account deletion) and an aggregate **Platform Monitoring**
-  card in Settings (`frontend/src/app/settings/page.tsx`); standard users do
-  not, and the API enforces authorization independently.
+  email-confirmed deletion of other accounts) and an aggregate **Platform
+  Monitoring** card in Settings (`frontend/src/app/settings/page.tsx`); standard
+  users do not, and the API enforces authorization independently. All signed-in
+  users see the **Danger Zone** card for password-confirmed self-deletion.
 
 ---
 
@@ -773,6 +783,22 @@ The backend exposes API groups for the application's major services.
 /api/monitoring
 /api/admin
 ```
+
+Session security endpoints:
+
+```text
+POST   /api/auth/change-password
+DELETE /api/auth/account
+```
+
+`DELETE /api/auth/account` is authenticated and rate limited. It requires a
+JSON body with `currentPassword` and `confirmEmail` matching the caller's
+account email (case-insensitive, surrounding whitespace ignored). Missing,
+invalid, overlong, mismatched, or wrong-password requests return safe `400`
+responses without deleting anything. Successful deletion clears both
+`auth_token` and `theme_preference`, runs the shared serializable cascade
+cleanup, refuses to delete the last remaining admin with `409`, and returns
+`authenticated: false`.
 
 Notification endpoints (authenticated, scoped to the current user):
 
@@ -1170,7 +1196,7 @@ cd frontend
 npm run test:e2e:fullstack
 ```
 
-The full-stack config starts the Express API, a deterministic ML stub, and the frontend on port 3100. Before the API starts it runs `backend/scripts/seed-e2e.js`, which idempotently creates the standard `e2e@fin-e-scale.test` account with its settings, dataset, customers, products, orders, segments, churn/CLV predictions, recommendations, market-basket analysis, forecasts, and notifications, plus a deterministic `e2e-admin@fin-e-scale.test` admin account (with settings only) for RBAC tests. The suite lives in `frontend/e2e-fullstack/` so `npm run test:e2e` stays database-free. Notification-center coverage in `frontend/e2e-fullstack/notifications.spec.ts` verifies seeded items, type/read-status filter requests, priority and inclusive date-range requests, the combined no-match state with **Clear filters**, mark-read and mark-all-read counts, **Clear read** cleanup, cursor-based **Load more** pagination, debounced search with empty state and **Clear search**, and **Oldest first** sorting. Dashboard-preference coverage in `frontend/e2e-fullstack/preferences.spec.ts` saves preferences through Settings, verifies compact spacing, the saved `60`-day horizon in the initial forecast request and selector, the saved **Last 90 Days** filter with **Last 180 Days** and **All History** available, verifies populated historical rows from the forecast run response are filtered to **Last 180 Days** (180 rows), **All History** (365 rows), **Last 90 Days** (90 rows), and **Last 7 Days** (7 rows) alongside the historical chart legend, and verifies fallback to the backend defaults (including populated 30-day historical rows) when `/api/settings` fails. Theme coverage in the same spec verifies the **Color theme** selector and header toggle PATCH the account setting and update the page, `theme_preference` cookie, and `localStorage` immediately, a second signed-in browser context receives the backend-issued light cookie on login and still renders light after reload when `localStorage` is removed and `GET /api/settings` is forced to fail (proving cookie-backed pre-paint delivery independent of the cache and post-hydration API load), selecting **System** while emulating a light device resolves light and live-switches to dark when the device color scheme changes with the `system` cookie preserved, the reloaded settings still follow system and resolve dark, the Settings header toggle persists explicit light while the device remains dark, and the dashboard header toggle persists dark across reload. The logout test also verifies the account theme cookie is present after login and cleared on logout. The both-theme accessibility and full-stack visual helpers also synchronize the seeded account theme so tested themes reflect the saved preference. Session-security coverage in `frontend/e2e-fullstack/security.spec.ts` verifies the change-password dialog focus trap/Escape/focus restore, reissued current session, revoked second-browser session, and old/new password behavior using the deterministic seeded account and reseeding fixtures before and after the test.
+The full-stack config starts the Express API, a deterministic ML stub, and the frontend on port 3100. Before the API starts it runs `backend/scripts/seed-e2e.js`, which idempotently creates the standard `e2e@fin-e-scale.test` account with its settings, dataset, customers, products, orders, segments, churn/CLV predictions, recommendations, market-basket analysis, forecasts, and notifications, plus a deterministic `e2e-admin@fin-e-scale.test` admin account (with settings only) for RBAC tests. The suite lives in `frontend/e2e-fullstack/` so `npm run test:e2e` stays database-free. Notification-center coverage in `frontend/e2e-fullstack/notifications.spec.ts` verifies seeded items, type/read-status filter requests, priority and inclusive date-range requests, the combined no-match state with **Clear filters**, mark-read and mark-all-read counts, **Clear read** cleanup, cursor-based **Load more** pagination, debounced search with empty state and **Clear search**, and **Oldest first** sorting. Dashboard-preference coverage in `frontend/e2e-fullstack/preferences.spec.ts` saves preferences through Settings, verifies compact spacing, the saved `60`-day horizon in the initial forecast request and selector, the saved **Last 90 Days** filter with **Last 180 Days** and **All History** available, verifies populated historical rows from the forecast run response are filtered to **Last 180 Days** (180 rows), **All History** (365 rows), **Last 90 Days** (90 rows), and **Last 7 Days** (7 rows) alongside the historical chart legend, and verifies fallback to the backend defaults (including populated 30-day historical rows) when `/api/settings` fails. Theme coverage in the same spec verifies the **Color theme** selector and header toggle PATCH the account setting and update the page, `theme_preference` cookie, and `localStorage` immediately, a second signed-in browser context receives the backend-issued light cookie on login and still renders light after reload when `localStorage` is removed and `GET /api/settings` is forced to fail (proving cookie-backed pre-paint delivery independent of the cache and post-hydration API load), selecting **System** while emulating a light device resolves light and live-switches to dark when the device color scheme changes with the `system` cookie preserved, the reloaded settings still follow system and resolve dark, the Settings header toggle persists explicit light while the device remains dark, and the dashboard header toggle persists dark across reload. The logout test also verifies the account theme cookie is present after login and cleared on logout. The both-theme accessibility and full-stack visual helpers also synchronize the seeded account theme so tested themes reflect the saved preference. Session-security coverage in `frontend/e2e-fullstack/security.spec.ts` verifies the change-password dialog focus trap/Escape/focus restore, reissued current session, revoked second-browser session, old/new password behavior, and the Settings **Danger Zone** self-deletion dialog (focus trap/Escape/focus restore, email-confirmation gating, wrong-password `400` without deletion, successful cascade deletion clearing both cookies, redirect to `/auth`, and rejection of the deleted account), using the deterministic seeded account and reseeding fixtures before and after each test.
 
 ### Frontend Quality Gates
 
@@ -1181,7 +1207,7 @@ The frontend suites include accessibility, keyboard-only navigation, visual regr
 The shared helper `frontend/e2e/support/axe.ts` seeds the light or dark theme before paint, waits for fonts, network idle, and entrance animations, and runs axe-core through Playwright. Only `critical` and `serious` violations fail the build; moderate/minor findings remain available in the full axe report.
 
 - `frontend/e2e/accessibility.spec.ts` scans the public landing page, login page, signup mode, and explore page in both themes.
-- `frontend/e2e-fullstack/accessibility.spec.ts` signs in and scans the dashboard overview, notification center dialog (search, sort, priority, and date controls, filters, and footer actions), command palette, customer 360 drawer, and every analytics module in both themes, plus the admin Settings page with the Platform Monitoring card, open change-password dialog, and open delete-account confirmation dialog.
+- `frontend/e2e-fullstack/accessibility.spec.ts` signs in and scans the dashboard overview, notification center dialog (search, sort, priority, and date controls, filters, and footer actions), command palette, customer 360 drawer, and every analytics module in both themes, plus the admin Settings page with the Platform Monitoring card, open change-password dialog, open admin delete-account confirmation dialog, and open self-delete Danger Zone dialog.
 
 App fixes behind these checks include theme-aware contrast tokens, explicit accessible names for icon-only controls and selects, semantic search-button labels, keyboard-focusable scrollable tables and drawer content, `aria-current` on the active palette option and dashboard section, and focus trapping/restoration for the command palette and customer drawer.
 
@@ -1251,7 +1277,7 @@ npm run test:lighthouse
 
 ### Backend
 
-Integration tests use Node's built-in test runner and Supertest. They cover API metadata, security headers, CORS, health/readiness, authentication protection, auth input validation (including password length bounds), credential-change session revocation (unbound/mismatched tokens rejected with stale-cookie clearing, password change reissuing the current session while revoking other sessions, password reset revoking all sessions, pending/used reset OTP invalidation, forged-token credential binding, and safe `400` responses), RBAC/admin controls (401/403 behavior, database-authoritative roles, user listing/search/pagination, role updates, email-confirmed account deletion with input validation, self/last-admin protection, cascade cleanup, bootstrap CLI, and aggregate platform monitoring without account records), model monitoring (401 protection, seeded model health/coverage/metrics, churn drift history, cross-user isolation, anchored revenue-window drift), monitoring alert sync (deduplication, alert preferences, cross-user isolation), notification center behavior (metadata, `401` protection, type/read-status/priority filtering, inclusive UTC date-range filtering, case-insensitive title/message/metric search, newest/oldest sorting, offset and keyset cursor pagination, global counts, invalid query `400` responses, bulk clear-read, retention-bounded read cleanup with `olderThanDays` validation, and cross-user isolation including foreign cursor rejection), forecast notification preference enforcement (created, deduplicated, and suppressed categories), settings preference validation (theme, density, default forecast horizon, and default date range persisted with invalid values rejected as safe `400`, theme cookie refreshed on successful updates, default cookie issued on registration, saved theme cookie issued on login, and theme cookie cleared on logout and stale/unbound sessions), sales forecast run response coverage (combined historical and forecast points, observed flags and revenues, persisted forecast replacement, and ML request payload), and authenticated login → cookie session → `/auth/me` → dashboard summary → customer search/profile → notifications → settings → logout flows:
+Integration tests use Node's built-in test runner and Supertest. They cover API metadata, security headers, CORS, health/readiness, authentication protection, auth input validation (including password length bounds), credential-change session revocation (unbound/mismatched tokens rejected with stale-cookie clearing, password change reissuing the current session while revoking other sessions, password reset revoking all sessions, pending/used reset OTP invalidation, forged-token credential binding, and safe `400` responses), self-service account deletion (401 protection, password re-authentication, email confirmation validation/mismatch, overlong input bounds, cascade cleanup, auth and theme cookie clearing, safe projections, and last-admin `409` protection), RBAC/admin controls (401/403 behavior, database-authoritative roles, user listing/search/pagination, role updates, email-confirmed account deletion with input validation, self/last-admin protection, cascade cleanup, bootstrap CLI, and aggregate platform monitoring without account records), model monitoring (401 protection, seeded model health/coverage/metrics, churn drift history, cross-user isolation, anchored revenue-window drift), monitoring alert sync (deduplication, alert preferences, cross-user isolation), notification center behavior (metadata, `401` protection, type/read-status/priority filtering, inclusive UTC date-range filtering, case-insensitive title/message/metric search, newest/oldest sorting, offset and keyset cursor pagination, global counts, invalid query `400` responses, bulk clear-read, retention-bounded read cleanup with `olderThanDays` validation, and cross-user isolation including foreign cursor rejection), forecast notification preference enforcement (created, deduplicated, and suppressed categories), settings preference validation (theme, density, default forecast horizon, and default date range persisted with invalid values rejected as safe `400`, theme cookie refreshed on successful updates, default cookie issued on registration, saved theme cookie issued on login, and theme cookie cleared on logout and stale/unbound sessions), sales forecast run response coverage (combined historical and forecast points, observed flags and revenues, persisted forecast replacement, and ML request payload), and authenticated login → cookie session → `/auth/me` → dashboard summary → customer search/profile → notifications → settings → logout flows:
 
 ```powershell
 cd backend
@@ -1540,7 +1566,7 @@ The backend applies:
 - A CORS allow-list covering the production frontend and scoped Vercel preview URLs
 - CSRF defense-in-depth: allowlisted-origin CORS, `Origin`/`Referer` validation for unsafe methods, and `HttpOnly` `SameSite=Lax` session cookies (`Secure` in production)
 - Credential-bound sessions: JWTs carry an HMAC credential version derived from `User.passwordHash`; `authenticate` loads `passwordHash` server-side, rejects unbound or mismatched tokens with `401`, and clears stale cookies; password changes reissue the current cookie while revoking other sessions, password resets revoke all sessions, both invalidate unused reset OTPs transactionally, and registration/change/reset enforce 8-128 character passwords with safe `400` responses
-- Role-based access control on `/api/admin/*` with database-authoritative admin middleware, safe user projections (no password hashes), self-role change prevention, email-confirmed admin account deletion with self-delete and last-admin protection, cascade cleanup in serializable transactions, structured role-change/deletion audit logs, and a credential-safe operator CLI for admin bootstrap
+- Role-based access control on `/api/admin/*` with database-authoritative admin middleware, safe user projections (no password hashes), self-role change prevention, email-confirmed admin account deletion with self-delete and last-admin protection, password- and email-confirmed self-service account deletion on the rate-limited `DELETE /api/auth/account` route, shared serializable cascade cleanup, structured role-change/deletion audit logs, and a credential-safe operator CLI for admin bootstrap
 - Read-only, authenticated, user-scoped model monitoring on `GET /api/monitoring/overview` computed from persisted ML outputs and completed-order windows with no cross-user data exposure
 - Authenticated, user-scoped `POST /api/monitoring/alerts` syncs active model health and revenue drift signals to deduplicated in-app notifications under the user's alert preferences, with no schema migration or external delivery
 - Admin-only `GET /api/admin/monitoring/overview` returns aggregate account/model/signal/revenue-drift/monitoring-notification counts across all accounts with no PII, per-account rows, or side effects
@@ -1971,6 +1997,8 @@ Phase 22 adds account-synced light/dark theme preferences without schema changes
 Phase 23 adds an OS-driven `system` theme preference without schema changes: `UserSettings.theme` now accepts `dark`, `light`, or `system` through validated `PATCH /api/settings` requests (default remains `dark`), and invalid values return safe `400` responses. `frontend/src/utils/theme-preference.ts` now distinguishes saved `ThemePreference` values from resolved `Theme` values and resolves `system` against `(prefers-color-scheme: dark)`; `ThemeProvider` tracks live device color-scheme changes while system is selected, keeps `localStorage` caching and cross-tab synchronization, and the root layout bootstrap script resolves `system` before first paint. The Settings **Color theme** selector adds **System**, header toggles resolve to an explicit opposite theme, and account persistence PATCHes all three values. Backend assertions, utility unit tests, public system live-switch E2E coverage, and two-browser full-stack coverage were added, with details and verification evidence tracked in `docs/operations/phase-23-checklist.md`.
 
 Phase 24 adds cookie-backed pre-paint account theme delivery without schema changes and without dynamic rendering: backend `theme_preference` cookie helpers in `backend/src/lib/theme-cookie.js` issue the allowlisted preference (`dark`/`light`/`system`, `SameSite=Lax`, `Secure` in production, one-year lifetime, intentionally non-HttpOnly and never used for authorization), with default `dark` on registration, the saved `UserSettings.theme` on login, refreshes on successful `PATCH /api/settings`, no rewrite on invalid `400` requests, and clearing on logout and stale/unbound session rejection. The static root-layout bootstrap script reads the cookie before first paint with `localStorage` fallback, `ThemeProvider` keeps both in sync, and the auth page applies the newly issued account cookie immediately after login/registration so first sign-in in a fresh browser avoids the default-theme flash. Backend integration tests, theme utility unit tests, public cookie-precedence E2E coverage (19/19), and two-browser full-stack cookie/pre-paint coverage (30/30) were added, with details and verification evidence tracked in `docs/operations/phase-24-checklist.md`.
+
+Phase 25 adds self-service account deletion without schema changes: authenticated, rate-limited `DELETE /api/auth/account` requires the caller's current password plus a case-insensitive `confirmEmail` matching the signed-in account, returns safe `400` responses for missing/non-string/overlong/blank/mismatched/wrong-password input, reuses the shared serializable `deleteUserAccount` cascade and last-admin `409` guard, clears both `auth_token` and `theme_preference` on success, omits user/credential data from the response, and emits a structured `auth.account.deleted` audit log without secrets or PII. The Settings **Danger Zone** card opens a focus-trapped, focus-restoring self-deletion dialog requiring the typed account email and current password, announces safe errors, and redirects to `/auth` after deletion. Backend integration tests (63/63), full-stack security and both-theme accessibility coverage (31/31 non-visual, plus 19/19 public), `docs/security/rbac.md`, and `docs/operations/phase-25-checklist.md` were updated; details and verification evidence are tracked in `docs/operations/phase-25-checklist.md`.
 
 ---
 

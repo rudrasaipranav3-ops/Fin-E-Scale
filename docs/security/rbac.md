@@ -49,6 +49,12 @@ Rules enforced by the backend:
   existing sessions. Registration, password change, and password reset enforce
   an 8-128 character password bound and return safe `400` responses for invalid
   types or values.
+- `DELETE /api/auth/account` is authenticated and rate limited. It requires
+  the current password and a `confirmEmail` matching the caller's own account
+  email, uses the shared serializable cascade-deletion service, blocks deleting
+  the last remaining admin, clears both `auth_token` and `theme_preference` on
+  success, and returns safe `400`/`401`/`409` responses without exposing
+  credentials.
 - Only the normalized values `user` and `admin` can be assigned through the API
   or the bootstrap CLI. Unknown values assigned directly in the database grant no
   admin access (`requireAdmin` denies them with `403`).
@@ -127,6 +133,37 @@ Details are documented in
 
 ---
 
+## Self-Service Account Deletion
+
+- `DELETE /api/auth/account` uses `authenticate` and `authRateLimiter`. It
+  requires a JSON body with `currentPassword` and `confirmEmail`. The password
+  is verified with bcrypt against the current database hash; the email must
+  match the signed-in account (case-insensitive, surrounding whitespace
+  ignored).
+- Missing, non-string, overlong (password over 128 characters or `confirmEmail`
+  over 254 characters), blank, mismatched, or incorrect-password requests
+  return safe `400` responses and never delete data. Unauthenticated requests
+  return `401`.
+- Deletion reuses `deleteUserAccount` in `backend/src/services/user-account.service.js`,
+  including its serializable transaction, existing schema cascade behavior,
+  and last-admin guard. Deleting the last remaining admin returns `409`
+  `"At least one admin account is required."`; serialization conflicts return
+  `409`. The response omits user records and contains no `passwordHash`,
+  reset OTP, or credential data.
+- Success clears both `auth_token` and `theme_preference` cookies, returns
+  `200` with `success: true`, `authenticated: false`, and logs structured
+  `auth.account.deleted` metadata (`userId`, `targetRole`, `requestId`) without
+  email addresses, passwords, or tokens.
+- In Settings, the **Danger Zone** card opens a focus-trapped dialog that moves
+  focus to the email confirmation field, traps Tab/Shift+Tab, closes with
+  Escape, Cancel, or backdrop while idle, restores focus to the trigger, and
+  enables **Permanently delete account** only when the typed email matches the
+  account and the current password is non-empty. On success the client returns
+  to `/auth`. Admin account deletion through `/api/admin/users/:id` still
+  refuses self-deletion; admins use their own Danger Zone dialog instead.
+
+---
+
 ## Middleware
 
 - `backend/src/middleware/auth.middleware.js` — verifies the `auth_token`
@@ -194,7 +231,7 @@ Account-deletion safeguards:
   match the target account email (case-insensitive, surrounding whitespace
   ignored). Missing, blank, non-string, overlong (more than 254 characters), or
   mismatched values return `400` without deleting anything.
-- An admin cannot delete their own account through the API (`400`).
+- An admin cannot delete their own account through `DELETE /api/admin/users/:id` (`400`); self-deletion is available only through the separate `DELETE /api/auth/account` password-and-email-confirmed flow.
 - Deleting the last remaining admin account is refused (`409`); deletion runs
   inside a serializable transaction so concurrent deletions cannot remove all
   admin accounts and serialization conflicts return `409` (`P2034`).
@@ -216,14 +253,16 @@ Account-deletion safeguards:
 when the authenticated user's role is `admin`. Admins can review user
 name/email, change roles, and delete other accounts from the settings page;
 the admin's own role selector is disabled and no delete button is rendered for
-their own row. Deleting an account opens a confirmation dialog that moves
+their own row. Deleting another account opens a confirmation dialog that moves
 focus to the email confirmation field, traps Tab/Shift+Tab inside the dialog,
 closes with Escape or Cancel (restoring focus to the trigger), and enables the
 **Delete account** action only when the typed email matches the target
 (case-insensitive). A successful deletion removes the row, announces the
 result, and refreshes aggregate platform monitoring. Standard users do not see
 the card, and the API still enforces authorization if a non-admin calls the
-endpoint directly.
+endpoint directly. All signed-in users, including admins, see the **Danger
+Zone** card for deleting their own account through the password- and
+email-confirmed self-service dialog.
 
 Admins also see a read-only **Platform Monitoring** card backed by
 `GET /api/admin/monitoring/overview`. It displays aggregate account, model,
@@ -291,6 +330,9 @@ Behavior and safety properties:
     rejection, unknown-user `404`, last-admin refusal, case-insensitive
     confirmation, cascade cleanup of owned fixtures, safe response projection,
     and preservation of unrelated accounts
+  - self-service deletion authentication/password re-authentication, email
+    confirmation validation/mismatch, overlong input bounds, cascade cleanup,
+    auth and theme cookie clearing, safe responses, and last-admin protection
   - bootstrap CLI promote/demote flow
 - `frontend/e2e-fullstack/admin.spec.ts` verifies the admin settings cards,
   role updates, disabled self-role selector, email-confirmed account deletion
@@ -309,14 +351,17 @@ Behavior and safety properties:
   caller's settings.
 - `frontend/e2e-fullstack/security.spec.ts` verifies the change-password dialog
   copy, focus trap, Escape/focus restore, reissued current session, revoked
-  second browser session (`401`), old-password rejection, and new-password
-  login against the seeded account, reseeding the fixtures before and after the
-  test.
+  second browser session (`401`), old-password rejection, new-password login,
+  and the self-deletion Danger Zone dialog (focus trap/Escape/focus restore,
+  email-confirmation gating, wrong-password `400` without deletion, successful
+  deletion clearing both cookies and redirecting to `/auth`, rejected deleted
+  credentials), reseeding the fixtures before and after each test.
 - `frontend/e2e-fullstack/accessibility.spec.ts` scans the open notification
   dialog on the standard dashboard and the admin Settings page with the
-  Platform Monitoring card, open change-password dialog, and open
-  delete-account confirmation dialog in both themes; the Settings page passes
-  label association for preference selects and contrast checks.
+  Platform Monitoring card, open change-password dialog, open admin
+  delete-account confirmation dialog, and open self-delete Danger Zone dialog
+  in both themes; the Settings page passes label association for preference
+  selects and contrast checks.
 
 ---
 
@@ -325,10 +370,10 @@ Behavior and safety properties:
 - Role assignment is application-enforced against the existing string column;
   no database constraint or enum migration was added to preserve deployment
   compatibility.
-- Admin account deletion is permanent (hard delete with no soft-delete or
-  recovery window). There is no self-service admin request flow, account
-  suspension workflow, or audit-log UI; use the CLI and structured
-  application logs for bootstrap and audit review.
+- Account deletion (admin-initiated or self-service) is permanent (hard delete
+  with no soft-delete or recovery window). There is no self-service admin
+  request flow, account suspension workflow, or audit-log UI; use the CLI and
+  structured application logs for bootstrap and audit review.
 - Aggregate platform monitoring is counts-only; per-account cross-user
   monitoring drill-down, scheduled evaluations, and configurable thresholds
   remain future work.

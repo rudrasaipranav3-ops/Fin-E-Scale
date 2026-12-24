@@ -240,5 +240,32 @@ for (const theme of THEMES) {
       .getByRole("button", { name: "Cancel", exact: true })
       .click();
     await expect(deleteDialog).toBeHidden();
+
+    const selfDeleteTrigger = page.getByRole("button", {
+      name: "Delete your account",
+      exact: true,
+    });
+
+    await selfDeleteTrigger.click();
+
+    const selfDeleteDialog = page.getByRole("dialog", {
+      name: "Delete your account",
+    });
+
+    await expect(selfDeleteDialog).toBeVisible();
+    await expect(
+      selfDeleteDialog.getByLabel(`Type ${ADMIN_EMAIL} to confirm`)
+    ).toBeFocused();
+    await expect(
+      selfDeleteDialog.getByLabel("Current password", { exact: true })
+    ).toBeVisible();
+
+    await waitForVisualStability(page);
+    await expectNoSeriousAccessibilityViolations(page);
+
+    await selfDeleteDialog
+      .getByRole("button", { name: "Cancel", exact: true })
+      .click();
+    await expect(selfDeleteDialog).toBeHidden();
   });
 }
