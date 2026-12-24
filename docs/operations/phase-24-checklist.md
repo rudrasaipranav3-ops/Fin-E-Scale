@@ -48,7 +48,20 @@ Related documents:
 
 ## 24C. Release Verification (2026-12-24)
 
-Pending implementation commit, CI run, production deployment, and release evidence update.
+| Check | Result |
+| --- | --- |
+| Commit pushed to `main` | Done - implementation commit `3732f7da0856675420c6bc179143049c8fa31daa` (`feat: apply Phase 24 cookie-backed theme delivery`), which is the verified production release; this evidence update is a follow-up docs commit |
+| GitHub Actions CI (`frontend`, `backend`, `full-stack-e2e`, `lighthouse`, `ml`) | Success on `3732f7d` - run `51561508650`, 5/5 jobs green (`Frontend typecheck, build, lint, test`, `Backend integration tests`, `Full-stack authenticated E2E`, `Lighthouse performance budgets`, `ML service tests`) |
+| CodeQL status | Success - run `51561508562` on `3732f7d` (`Analyze (javascript-typescript)` and `Analyze (python)`) |
+| Open CodeQL / Dependabot alerts and open PRs | 0 open CodeQL alerts, 0 open Dependabot alerts; 2 open Dependabot major PRs deferred (#17 `motion` 12 -> 15 and #18 `typescript` 5.9 -> 7.1) |
+| Vercel production release | Frontend `X-Release` and `app-release` meta tag `3732f7da0856675420c6bc179143049c8fa31daa`; `/api/health` and `/api/ready` JSON `release` match |
+| Production static pre-paint delivery | `/`, `/auth`, `/explore`, `/dashboard`, and `/settings` return 200 with matching `X-Release`; rendered HTML includes the allowlisted `theme_preference` pre-paint bootstrap and `prefers-color-scheme` resolution, and CSP remains static-build compatible (`script-src 'self' 'unsafe-inline'`, no `'unsafe-eval'`, no interpolated cookie value) |
+| Production `/api/health` and `/api/ready` | `/api/health` 200 (`status=OK`, PostgreSQL connected, release matches); `/api/ready` 200 (`status=READY`, database + ML service true, release matches) |
+| Production unauthenticated route protection | `GET /api/settings`, `PATCH /api/settings` with `{ "theme": "system" }`, `DELETE /api/admin/users/nonexistent-user` with a JSON `confirmEmail` body, `DELETE /api/notifications/read?olderThanDays=30`, and `POST /api/auth/change-password` with a JSON body all returned `401` with `success: false`, `authenticated: false`, and `"Authentication required."` |
+| Production smoke test | Local `node scripts/ops/smoke-test.mjs --base-url https://fin-e-scale.vercel.app` passed 6/6 public checks with 1 optional authenticated check skipped (no local smoke credentials), release `3732f7da0856675420c6bc179143049c8fa31daa`; manual `Production smoke test` workflow success - run `51562321520` on `3732f7d` |
+| Production manual uptime workflow | Success - run `51562324998` on `3732f7d` |
+| Scheduled workflow recheck | Latest observed scheduled uptime success `51552994205` on `8d5ad2a`; scheduled backup success `51559242542` on `8d5ad2a` (observed before this release deployment) |
+| Working tree clean except untouched `recommendation-log.json` | Confirmed before the evidence commit; `recommendation-log.json` remains untracked and untouched (0 bytes) |
 
 ---
 
