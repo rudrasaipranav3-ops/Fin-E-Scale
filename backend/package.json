@@ -40,7 +40,7 @@
   },
   "devDependencies": {
     "nodemon": "^3.1.14",
-    "prisma": "^7.10.1",
+    "prisma": "^8.0.1",
     "supertest": "^7.3.2"
   },
   "overrides": {
