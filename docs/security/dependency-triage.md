@@ -2,9 +2,9 @@
 
 Triage date: **2026-12-17** (Phase 7 production hardening; updated for the
 Phase 8 Prisma 7 upgrade, updated 2026-12-22 for newly published advisories
-in Prisma's transitive `mysql2` dependency and Pillow, and updated 2026-12-23
+in Prisma's transitive `mysql2` dependency and Pillow, updated 2026-12-23
 for the high-severity advisory in the frontend's transitive `es-toolkit`
-dependency).
+dependency, and updated 2026-12-31 for the moderate `minimatch` advisory).
 
 No breaking `--force` upgrades were applied blindly. Runtime dependencies were
 upgraded, transitive fixes were applied through lockfile updates, and the
@@ -106,6 +106,13 @@ vulnerabilities, and ML tests pass in a clean virtual environment.
 | Surface | Advisory | Resolution |
 | --- | --- | --- |
 | Frontend (`recharts` -> `es-toolkit`) | GHSA-mc5p-3gj7-h877 (high): `es-toolkit >=1.26.0, <1.53.1` `compat` `template` compiles attacker-controlled options into executable source; `recharts@3.11.3` pinned `es-toolkit@1.50.0` | Dependabot PR #20 bumped the transitive `es-toolkit` from `1.50.0` to `1.54.0` in `frontend/package-lock.json`; merged as `5c034df`. Fresh `npm ci` and `npm audit --audit-level=high` report 0 vulnerabilities; typecheck, lint, 24/24 unit tests, production build, and 26/26 full-stack non-visual E2E pass |
+
+### 2026-12-31 advisory
+
+| Surface | Advisory | Resolution |
+| --- | --- | --- |
+| Backend and frontend (`minimatch`) | GHSA-p9q2-3w37-w9wr (moderate): superlinear compile-time CPU DoS in `mergeRows` via repeated `#mergeKeys` recomputation; affected `>=11.0.0, <11.0.25` (backend nodemon override `11.0.13`, frontend eslint/ts-morph/glob trees `11.0.13`/`11.0.18`) | Ran `npm audit fix` (no `--force`) in both lockfiles during Phase 26: `minimatch` resolved to `11.0.31`, with semver-compatible lockfile refreshes (`@sentry/node` and `@sentry/nextjs` `11.28.0` -> `11.30.0`, `ws` `8.23.3` -> `8.23.4`). `npm audit --audit-level=high` passes both surfaces with 0 high/critical vulnerabilities; Dependabot alerts #8/#9 and PRs #26/#27 target the same fix and are superseded once this lockfile update lands |
+| Backend and frontend (`@sentry/bundler-plugins` -> `glob@14.0.9`) | GHSA-ph72-6qx5-m2gq and GHSA-w4g8-mp59-hhc3 (moderate): `glob` child-ignore pattern handling; affected `9.2.0 - 15.0.13` | No non-breaking fix is available: `npm audit fix --force` would downgrade Sentry to 10.x, a breaking change that is not applied. The remaining advisories are below the high/critical CI audit gate and are build-time tooling paths; revisit when `@sentry/bundler-plugins` ships a patched `glob` range |
 
 ---
 
@@ -225,10 +232,12 @@ ready matched `5c034df`, manual smoke run `51248968816`, and manual uptime run
 
 Added/maintained gates:
 
-- **Frontend job**: `npm audit --audit-level=high` after `npm ci` (currently 0
-  vulnerabilities).
-- **Backend job**: `npm audit --audit-level=high` after `npm ci` (currently 0
-  vulnerabilities).
+- **Frontend job**: `npm audit --audit-level=high` after `npm ci` (passes with
+  0 high/critical vulnerabilities; moderate `glob` advisories via
+  `@sentry/bundler-plugins` remain below the gate).
+- **Backend job**: `npm audit --audit-level=high` after `npm ci` (passes with
+  0 high/critical vulnerabilities; moderate `glob` advisories via
+  `@sentry/bundler-plugins` remain below the gate).
 - **ML job**: `python -m pip install pip-audit` followed by
   `python -m pip_audit -r requirements-dev.txt` (currently 0 vulnerabilities).
 

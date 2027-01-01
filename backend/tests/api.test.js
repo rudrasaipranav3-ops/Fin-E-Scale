@@ -29,6 +29,9 @@ const { updateUserRole } = await import(
 const { deleteUserAccount } = await import(
   "../src/services/user-account.service.js"
 );
+const { buildAccountExport } = await import(
+  "../src/services/account-export.service.js"
+);
 const { createSafeFileName } = await import(
   "../src/middleware/upload.middleware.js"
 );
@@ -97,6 +100,10 @@ describe("api metadata", () => {
     assert.equal(
       response.body.endpoints.authentication.deleteAccount,
       "DELETE /api/auth/account"
+    );
+    assert.equal(
+      response.body.endpoints.authentication.exportAccountData,
+      "GET /api/auth/account/export"
     );
     assert.equal(
       response.body.endpoints.authentication.resetPassword,
@@ -2138,6 +2145,524 @@ describe("self-service account deletion", () => {
       .expect(200);
 
     assert.equal(stillSignedIn.body.user.email, E2E_ADMIN.email);
+  });
+});
+
+describe("self-service account data export", () => {
+  const EMAIL = "phase26-export@fin-e-scale.test";
+  const OTHER_EMAIL = "phase26-other@fin-e-scale.test";
+  const PASSWORD = "Phase26ExportPassword!2345";
+  const OTP_HASH = "phase26-secret-reset-otp-hash";
+  const OTHER_NOTIFICATION_TITLE = "Phase 26 other user notification";
+  const NOTIFICATION_TITLE = "Phase 26 export fixture notification";
+
+  const USER_ID = "phase26-export-user";
+  const OTHER_USER_ID = "phase26-other-user";
+  const DATASET_ID = "phase26-dataset";
+  const OTHER_DATASET_ID = "phase26-other-dataset";
+  const CUSTOMER_ID = "phase26-customer";
+  const OTHER_CUSTOMER_ID = "phase26-other-customer";
+  const PRODUCT_ID = "phase26-product";
+  const ORDER_ID = "phase26-order";
+  const ORDER_ITEM_ID = "phase26-order-item";
+  const SEGMENT_ID = "phase26-segment";
+  const CHURN_ID = "phase26-churn";
+  const CLV_ID = "phase26-clv";
+  const RECOMMENDATION_ID = "phase26-recommendation";
+  const BASKET_ID = "phase26-market-basket";
+  const RULE_ID = "phase26-market-basket-rule";
+  const FORECAST_ID = "phase26-forecast";
+  const NOTIFICATION_ID = "phase26-notification";
+  const OTHER_NOTIFICATION_ID = "phase26-other-notification";
+
+  let passwordHash;
+  let otherPasswordHash;
+
+  function cookieFrom(response) {
+    const setCookie = response.headers["set-cookie"];
+    const first = Array.isArray(setCookie) ? setCookie[0] : setCookie;
+
+    assert.ok(first, "expected a Set-Cookie header");
+    return first.split(";")[0];
+  }
+
+  function login(email = EMAIL) {
+    return request(app)
+      .post("/api/auth/login")
+      .send({ email, password: PASSWORD });
+  }
+
+  beforeEach(async () => {
+    await prisma.user.deleteMany({
+      where: { email: { in: [EMAIL, OTHER_EMAIL] } },
+    });
+
+    passwordHash = await bcrypt.hash(PASSWORD, 4);
+    otherPasswordHash = await bcrypt.hash(PASSWORD, 4);
+
+    await prisma.user.create({
+      data: {
+        id: USER_ID,
+        name: "Phase 26 Export User",
+        email: EMAIL,
+        passwordHash,
+        role: "user",
+        isVerified: true,
+      },
+    });
+
+    await prisma.user.create({
+      data: {
+        id: OTHER_USER_ID,
+        name: "Phase 26 Other User",
+        email: OTHER_EMAIL,
+        passwordHash: otherPasswordHash,
+        role: "user",
+        isVerified: true,
+      },
+    });
+
+    await prisma.userSettings.create({
+      data: {
+        userId: USER_ID,
+        forecastAlerts: false,
+        riskAlerts: true,
+        recommendationAlerts: false,
+        emailNotifications: true,
+        theme: "light",
+        dashboardDensity: "compact",
+        defaultForecastHorizon: 60,
+        defaultDateRange: "90d",
+      },
+    });
+
+    await prisma.dataset.create({
+      data: {
+        id: DATASET_ID,
+        name: "Phase 26 Export Dataset",
+        originalName: "phase26-export.csv",
+        description: "Phase 26 export fixture dataset.",
+        fileName: "phase26-export.csv",
+        rowCount: 1,
+        status: "completed",
+        userId: USER_ID,
+      },
+    });
+
+    await prisma.customer.create({
+      data: {
+        id: CUSTOMER_ID,
+        externalId: "PHASE26-CUST-001",
+        name: "Phase 26 Export Customer",
+        email: "phase26-customer@fin-e-scale.test",
+        phone: "555-2600",
+        country: "US",
+        city: "Testville",
+        age: 34,
+        gender: "female",
+        totalOrders: 1,
+        totalSpent: 100,
+        averageOrderValue: 100,
+        lastPurchaseAt: new Date("2026-11-20T10:00:00.000Z"),
+        userId: USER_ID,
+        datasetId: DATASET_ID,
+      },
+    });
+
+    await prisma.product.create({
+      data: {
+        id: PRODUCT_ID,
+        externalId: "PHASE26-PROD-001",
+        name: "Phase 26 Export Product",
+        category: "Electronics",
+        subCategory: "Audio",
+        description: "Phase 26 export fixture product.",
+        price: 100,
+        cost: 60,
+        stock: 5,
+        brand: "Phase 26",
+        userId: USER_ID,
+        datasetId: DATASET_ID,
+      },
+    });
+
+    await prisma.order.create({
+      data: {
+        id: ORDER_ID,
+        externalId: "PHASE26-ORDER-001",
+        orderDate: new Date("2026-11-20T10:00:00.000Z"),
+        status: "completed",
+        totalAmount: 100,
+        discount: 5,
+        shippingCost: 2,
+        paymentMethod: "card",
+        channel: "online",
+        userId: USER_ID,
+        customerId: CUSTOMER_ID,
+        datasetId: DATASET_ID,
+        items: {
+          create: [
+            {
+              id: ORDER_ITEM_ID,
+              quantity: 1,
+              unitPrice: 100,
+              discount: 0,
+              totalPrice: 100,
+              productId: PRODUCT_ID,
+            },
+          ],
+        },
+      },
+    });
+
+    await prisma.customerSegment.create({
+      data: {
+        id: SEGMENT_ID,
+        segmentName: "Phase 26 Loyal",
+        clusterNumber: 1,
+        description: "Phase 26 segment description.",
+        score: 0.91,
+        customerId: CUSTOMER_ID,
+        userId: USER_ID,
+        datasetId: DATASET_ID,
+        createdAt: new Date("2026-12-01T08:00:00.000Z"),
+      },
+    });
+
+    await prisma.churnPrediction.create({
+      data: {
+        id: CHURN_ID,
+        churnProbability: 0.2,
+        riskLevel: "low",
+        predictedChurn: false,
+        modelVersion: "phase26-churn",
+        predictionDate: new Date("2026-12-01T09:00:00.000Z"),
+        customerId: CUSTOMER_ID,
+        userId: USER_ID,
+        datasetId: DATASET_ID,
+      },
+    });
+
+    await prisma.cLVPrediction.create({
+      data: {
+        id: CLV_ID,
+        predictedValue: 123.45,
+        confidenceScore: 0.8,
+        modelVersion: "phase26-clv",
+        predictionDate: new Date("2026-12-01T09:30:00.000Z"),
+        customerId: CUSTOMER_ID,
+        userId: USER_ID,
+        datasetId: DATASET_ID,
+      },
+    });
+
+    await prisma.productRecommendation.create({
+      data: {
+        id: RECOMMENDATION_ID,
+        score: 0.75,
+        algorithm: "phase26-algorithm",
+        reason: "Phase 26 recommendation reason.",
+        generatedAt: new Date("2026-12-01T10:00:00.000Z"),
+        customerId: CUSTOMER_ID,
+        productId: PRODUCT_ID,
+        userId: USER_ID,
+        datasetId: DATASET_ID,
+      },
+    });
+
+    await prisma.marketBasketAnalysis.create({
+      data: {
+        id: BASKET_ID,
+        algorithm: "apriori",
+        modelVersion: "phase26-basket",
+        transactionCount: 1,
+        uniqueProductCount: 1,
+        frequentItemsetCount: 1,
+        associationRuleCount: 1,
+        averageConfidence: 0.66,
+        maximumLift: 1.8,
+        strongestRule: {
+          antecedents: [PRODUCT_ID],
+          consequents: [PRODUCT_ID],
+          support: 0.5,
+          confidence: 0.66,
+          lift: 1.8,
+        },
+        frequentItemsets: [
+          {
+            items: [PRODUCT_ID],
+            support: 0.5,
+            count: 1,
+          },
+        ],
+        generatedAt: new Date("2026-12-01T10:30:00.000Z"),
+        userId: USER_ID,
+        datasetId: DATASET_ID,
+        rules: {
+          create: [
+            {
+              id: RULE_ID,
+              antecedent: [PRODUCT_ID],
+              consequent: [PRODUCT_ID],
+              support: 0.5,
+              confidence: 0.66,
+              lift: 1.8,
+              userId: USER_ID,
+            },
+          ],
+        },
+      },
+    });
+
+    await prisma.salesForecast.create({
+      data: {
+        id: FORECAST_ID,
+        forecastDate: new Date("2026-12-20T00:00:00.000Z"),
+        predictedRevenue: 1234.56,
+        expectedOrders: 10,
+        predictedOrders: 10,
+        predictedAOV: 123.46,
+        lowerBound: 1000,
+        upperBound: 1400,
+        mae: 18.5,
+        rmse: 24.2,
+        mape: 8.4,
+        wape: 7.9,
+        smape: 8.1,
+        evaluationDays: 30,
+        algorithm: "phase26-forecast",
+        modelVersion: "phase26-v1",
+        generatedAt: new Date("2026-12-12T06:00:00.000Z"),
+        userId: USER_ID,
+        datasetId: DATASET_ID,
+      },
+    });
+
+    await prisma.notification.create({
+      data: {
+        id: NOTIFICATION_ID,
+        type: "forecast",
+        priority: "high",
+        title: NOTIFICATION_TITLE,
+        message: "Fixture notification owned by the exporting account.",
+        read: false,
+        relatedMetric: "revenue",
+        userId: USER_ID,
+      },
+    });
+
+    await prisma.passwordResetOtp.create({
+      data: {
+        userId: USER_ID,
+        otpHash: OTP_HASH,
+        expiresAt: new Date(Date.now() + 10 * 60 * 1000),
+      },
+    });
+
+    await prisma.dataset.create({
+      data: {
+        id: OTHER_DATASET_ID,
+        name: "Phase 26 Other Dataset",
+        userId: OTHER_USER_ID,
+      },
+    });
+
+    await prisma.customer.create({
+      data: {
+        id: OTHER_CUSTOMER_ID,
+        externalId: "PHASE26-OTHER-CUST-001",
+        name: "Phase 26 Other Customer",
+        userId: OTHER_USER_ID,
+        datasetId: OTHER_DATASET_ID,
+      },
+    });
+
+    await prisma.notification.create({
+      data: {
+        id: OTHER_NOTIFICATION_ID,
+        type: "risk",
+        title: OTHER_NOTIFICATION_TITLE,
+        message: "Fixture notification owned by another account.",
+        userId: OTHER_USER_ID,
+      },
+    });
+  });
+
+  afterEach(async () => {
+    await prisma.user.deleteMany({
+      where: { email: { in: [EMAIL, OTHER_EMAIL] } },
+    });
+  });
+
+  it("requires authentication and returns null for an unknown account", async () => {
+    const unauthenticated = await request(app)
+      .get("/api/auth/account/export")
+      .expect(401);
+
+    assert.equal(unauthenticated.body.success, false);
+    assert.equal(unauthenticated.body.authenticated, false);
+    assert.equal(unauthenticated.body.message, "Authentication required.");
+
+    assert.equal(await buildAccountExport(prisma, "phase26-missing"), null);
+    assert.equal(await buildAccountExport(prisma, ""), null);
+  });
+
+  it("exports only the signed-in user's data without credentials or other users' records", async () => {
+    const loginResponse = await login().expect(200);
+    const sessionCookie = cookieFrom(loginResponse);
+
+    const response = await request(app)
+      .get("/api/auth/account/export")
+      .set("Cookie", sessionCookie)
+      .expect(200);
+
+    assert.match(
+      response.headers["content-type"],
+      /^application\/json;\s*charset=utf-8/i
+    );
+    assert.equal(response.headers["cache-control"], "no-store");
+    assert.equal(response.headers["pragma"], "no-cache");
+    assert.match(
+      response.headers["content-disposition"],
+      /^attachment; filename="fin-e-scale-account-export-\d{4}-\d{2}-\d{2}\.json"$/
+    );
+
+    const data = response.body;
+
+    assert.equal(data.formatVersion, 1);
+    assert.match(data.exportedAt, /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/);
+    assert.equal(
+      response.headers["content-disposition"],
+      `attachment; filename="fin-e-scale-account-export-${data.exportedAt.slice(0, 10)}.json"`
+    );
+
+    assert.equal(data.account.id, USER_ID);
+    assert.equal(data.account.name, "Phase 26 Export User");
+    assert.equal(data.account.email, EMAIL);
+    assert.equal(data.account.role, "user");
+    assert.equal(data.account.isVerified, true);
+    assert.equal("passwordHash" in data.account, false);
+
+    assert.equal(data.settings.userId, undefined);
+    assert.equal(data.settings.forecastAlerts, false);
+    assert.equal(data.settings.riskAlerts, true);
+    assert.equal(data.settings.recommendationAlerts, false);
+    assert.equal(data.settings.emailNotifications, true);
+    assert.equal(data.settings.theme, "light");
+    assert.equal(data.settings.dashboardDensity, "compact");
+    assert.equal(data.settings.defaultForecastHorizon, 60);
+    assert.equal(data.settings.defaultDateRange, "90d");
+
+    assert.equal(data.datasets.length, 1);
+    assert.equal(data.datasets[0].id, DATASET_ID);
+    assert.equal(data.datasets[0].name, "Phase 26 Export Dataset");
+    assert.equal(data.datasets[0].userId, undefined);
+
+    assert.equal(data.customers.length, 1);
+    assert.equal(data.customers[0].id, CUSTOMER_ID);
+    assert.equal(data.customers[0].externalId, "PHASE26-CUST-001");
+    assert.equal(data.customers[0].userId, undefined);
+
+    assert.equal(data.products.length, 1);
+    assert.equal(data.products[0].id, PRODUCT_ID);
+    assert.equal(data.products[0].name, "Phase 26 Export Product");
+    assert.equal(data.products[0].userId, undefined);
+
+    assert.equal(data.orders.length, 1);
+    assert.equal(data.orders[0].id, ORDER_ID);
+    assert.equal(data.orders[0].totalAmount, 100);
+    assert.equal(data.orders[0].userId, undefined);
+    assert.equal(data.orders[0].items.length, 1);
+    assert.equal(data.orders[0].items[0].id, ORDER_ITEM_ID);
+    assert.equal(data.orders[0].items[0].productId, PRODUCT_ID);
+    assert.equal(data.orders[0].items[0].quantity, 1);
+    assert.equal(data.orders[0].items[0].totalPrice, 100);
+
+    assert.equal(data.analytics.segments.length, 1);
+    assert.equal(data.analytics.segments[0].id, SEGMENT_ID);
+    assert.equal(data.analytics.segments[0].userId, undefined);
+    assert.equal(data.analytics.churnPredictions.length, 1);
+    assert.equal(data.analytics.churnPredictions[0].id, CHURN_ID);
+    assert.equal(data.analytics.churnPredictions[0].churnProbability, 0.2);
+    assert.equal(data.analytics.clvPredictions.length, 1);
+    assert.equal(data.analytics.clvPredictions[0].id, CLV_ID);
+    assert.equal(data.analytics.clvPredictions[0].predictedValue, 123.45);
+    assert.equal(data.analytics.recommendations.length, 1);
+    assert.equal(data.analytics.recommendations[0].id, RECOMMENDATION_ID);
+    assert.equal(data.analytics.recommendations[0].reason, "Phase 26 recommendation reason.");
+    assert.equal(data.analytics.marketBasketAnalyses.length, 1);
+    assert.equal(data.analytics.marketBasketAnalyses[0].id, BASKET_ID);
+    assert.equal(data.analytics.marketBasketAnalyses[0].userId, undefined);
+    assert.equal(data.analytics.marketBasketAnalyses[0].rules.length, 1);
+    assert.equal(data.analytics.marketBasketAnalyses[0].rules[0].id, RULE_ID);
+    assert.equal(data.analytics.marketBasketAnalyses[0].rules[0].lift, 1.8);
+    assert.equal(data.analytics.salesForecasts.length, 1);
+    assert.equal(data.analytics.salesForecasts[0].id, FORECAST_ID);
+    assert.equal(data.analytics.salesForecasts[0].predictedRevenue, 1234.56);
+
+    assert.equal(data.notifications.length, 1);
+    assert.equal(data.notifications[0].id, NOTIFICATION_ID);
+    assert.equal(data.notifications[0].title, NOTIFICATION_TITLE);
+    assert.equal(data.notifications[0].userId, undefined);
+
+    const serialized = JSON.stringify(data);
+
+    assert.equal(serialized.includes("passwordHash"), false);
+    assert.equal(serialized.includes("otpHash"), false);
+    assert.equal(serialized.includes("resetOtps"), false);
+    assert.equal(serialized.includes("passwordReset"), false);
+    assert.equal(serialized.includes(passwordHash), false);
+    assert.equal(serialized.includes(otherPasswordHash), false);
+    assert.equal(serialized.includes(OTP_HASH), false);
+    assert.equal(serialized.includes(OTHER_EMAIL), false);
+    assert.equal(serialized.includes(OTHER_USER_ID), false);
+    assert.equal(serialized.includes(OTHER_DATASET_ID), false);
+    assert.equal(serialized.includes(OTHER_CUSTOMER_ID), false);
+    assert.equal(serialized.includes(OTHER_NOTIFICATION_ID), false);
+    assert.equal(serialized.includes(OTHER_NOTIFICATION_TITLE), false);
+  });
+
+  it("isolates another account and returns empty collections when it has no owned data", async () => {
+    const loginResponse = await login(OTHER_EMAIL).expect(200);
+    const otherCookie = cookieFrom(loginResponse);
+
+    const response = await request(app)
+      .get("/api/auth/account/export")
+      .set("Cookie", otherCookie)
+      .expect(200);
+
+    const data = response.body;
+
+    assert.equal(data.account.id, OTHER_USER_ID);
+    assert.equal(data.account.email, OTHER_EMAIL);
+    assert.equal(data.settings, null);
+    assert.equal(data.datasets.length, 1);
+    assert.equal(data.datasets[0].id, OTHER_DATASET_ID);
+    assert.equal(data.customers.length, 1);
+    assert.equal(data.customers[0].id, OTHER_CUSTOMER_ID);
+    assert.deepEqual(data.products, []);
+    assert.deepEqual(data.orders, []);
+    assert.deepEqual(data.analytics, {
+      segments: [],
+      churnPredictions: [],
+      clvPredictions: [],
+      recommendations: [],
+      marketBasketAnalyses: [],
+      salesForecasts: [],
+    });
+    assert.equal(data.notifications.length, 1);
+    assert.equal(data.notifications[0].id, OTHER_NOTIFICATION_ID);
+    assert.equal(data.notifications[0].title, OTHER_NOTIFICATION_TITLE);
+
+    const serialized = JSON.stringify(data);
+
+    assert.equal(serialized.includes(EMAIL), false);
+    assert.equal(serialized.includes(USER_ID), false);
+    assert.equal(serialized.includes(DATASET_ID), false);
+    assert.equal(serialized.includes(CUSTOMER_ID), false);
+    assert.equal(serialized.includes(ORDER_ID), false);
+    assert.equal(serialized.includes(NOTIFICATION_TITLE), false);
+    assert.equal(serialized.includes(OTP_HASH), false);
   });
 });
 

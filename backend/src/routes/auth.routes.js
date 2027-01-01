@@ -10,6 +10,7 @@ import {
   resetPassword,
   changePassword,
   deleteOwnAccount,
+  exportOwnAccount,
 } from "../controllers/auth.controller.js";
 
 import {
@@ -76,6 +77,13 @@ router.post(
   authenticate,
   authRateLimiter,
   changePassword
+);
+
+router.get(
+  "/account/export",
+  authenticate,
+  authRateLimiter,
+  exportOwnAccount
 );
 
 router.delete(

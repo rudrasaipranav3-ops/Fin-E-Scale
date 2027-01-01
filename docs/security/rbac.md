@@ -8,6 +8,7 @@ Related documents:
 
 - [`../operations/phase-9-checklist.md`](../operations/phase-9-checklist.md) — implementation and verification record
 - [`../operations/phase-21-checklist.md`](../operations/phase-21-checklist.md) — session-revocation and password-security record
+- [`../operations/phase-26-checklist.md`](../operations/phase-26-checklist.md) - account-export implementation and verification record
 - [`secret-management.md`](./secret-management.md) — credential handling rules
 - [`../operations/monitoring.md`](../operations/monitoring.md) — production smoke and uptime checks
 - [`../operations/incident-response.md`](../operations/incident-response.md) — incident response runbook
@@ -55,6 +56,13 @@ Rules enforced by the backend:
   the last remaining admin, clears both `auth_token` and `theme_preference` on
   success, and returns safe `400`/`401`/`409` responses without exposing
   credentials.
+- `GET /api/auth/account/export` is authenticated and rate limited. It returns a
+  downloadable JSON attachment of the caller's own account data inside one read
+  transaction, uses explicit safe field selections, never selects or serializes
+  `passwordHash` or `PasswordResetOtp` records, excludes other users' rows even
+  for admins, sends `Cache-Control: no-store` with a safe attachment filename,
+  exposes only `Content-Disposition` through CORS for the download filename, and
+  returns a safe `401` for unauthenticated or vanished accounts.
 - Only the normalized values `user` and `admin` can be assigned through the API
   or the bootstrap CLI. Unknown values assigned directly in the database grant no
   admin access (`requireAdmin` denies them with `403`).
@@ -161,6 +169,47 @@ Details are documented in
   account and the current password is non-empty. On success the client returns
   to `/auth`. Admin account deletion through `/api/admin/users/:id` still
   refuses self-deletion; admins use their own Danger Zone dialog instead.
+
+---
+
+## Self-Service Account Data Export
+
+- `GET /api/auth/account/export` uses `authenticate` and `authRateLimiter`. It
+  derives the export scope exclusively from `req.user`, never from a path,
+  query, or body parameter, so an authenticated user can only export their own
+  account. The admin role does not broaden this scope.
+- `buildAccountExport` in `backend/src/services/account-export.service.js` runs
+  one repeatable-read Prisma array transaction with explicit `select` lists so
+  the export reflects a consistent snapshot. Password hashes
+  and reset OTP records/tokens are never selected. The response contains
+  `formatVersion: 1`, `exportedAt`, the safe account profile, settings (or
+  `null` when absent), datasets, customers, products, orders with items,
+  analytics results (segments, churn predictions, CLV predictions,
+  recommendations, market-basket analyses with only the rules nested under the
+  caller's analyses, and sales forecasts), and notifications. Ownership fields
+  such as `userId` are omitted from each record.
+- Successful responses send `200` with
+  `Content-Type: application/json; charset=utf-8`,
+  `Content-Disposition: attachment; filename="fin-e-scale-account-export-YYYY-MM-DD.json"`,
+  `Cache-Control: no-store`, and `Pragma: no-cache`. The filename is derived
+  from server time only. The CORS configuration exposes `Content-Disposition`
+  so the browser download client can read that server-generated name.
+  Unauthenticated or vanished-account requests return `401` with
+  `success: false`, `authenticated: false`, and
+  `"Authentication required."`; the vanished-account path clears both session
+  cookies. Controller failures return a safe `500` without database details,
+  and success logs `auth.account.exported` with `userId` and `requestId` only.
+- In Settings, the **Account Data Export** card is visible to every signed-in
+  user. Its **Export account data** button shows a disabled **Exporting...**
+  state, disables conflicting clicks, aborts in-flight work and ignores stale
+  responses on unmount, sends the cookie-authenticated request with
+  `cache: "no-store"`, redirects to `/auth` on `401`, announces errors in an
+  alert and success in a status message, and downloads the JSON blob using the
+  sanitized server filename (falling back to
+  `fin-e-scale-account-export.json` for missing or unsafe headers). Visible
+  button text and accessible names stay aligned.
+- No schema migration is required, and no new secrets or environment variables
+  are required for this feature.
 
 ---
 
@@ -362,6 +411,15 @@ Behavior and safety properties:
   delete-account confirmation dialog, and open self-delete Danger Zone dialog
   in both themes; the Settings page passes label association for preference
   selects and contrast checks.
+- `frontend/e2e-fullstack/account-export.spec.ts` verifies the Settings export
+  flow against the real seeded API: response status/headers, server filename
+  and JSON payload contents/exclusions, recoverable failing state while the
+  button is disabled as **Exporting...**, and unauthorized redirect to `/auth`.
+  `frontend/e2e-fullstack/accessibility.spec.ts` also scans the standard user
+  Settings page with the Account Data Export card in both themes.
+- `frontend/src/utils/account-export.test.ts` verifies quoted/unquoted
+  `Content-Disposition` filename parsing, fallback behavior, and rejection of
+  unsafe paths or non-JSON names.
 
 ---
 
@@ -387,3 +445,9 @@ Behavior and safety properties:
   but there is no per-device session list, individual remote-device sign-out,
   server-side session store, password history, or MFA. Tokens are invalidated on
   credential change rather than via a schema migration.
+- Account data export is a synchronous snapshot within one request. Very large
+  accounts may approach the serverless request duration or response-size limits
+  (`vercel.json` caps backend functions at 35 seconds), in which case an
+  asynchronous export job/streaming download would be a future enhancement.
+  There is no import/restore flow, and exported JSON contains customer PII and
+  account data, so users should store downloaded files securely.

@@ -10,6 +10,7 @@ import {
   normalizeThemePreference,
   type ThemePreference,
 } from "@/utils/theme-preference";
+import { getAccountExportFilename } from "@/utils/account-export";
 import {
   Activity,
   User,
@@ -24,6 +25,7 @@ import {
   Loader2,
   RefreshCw,
   Trash2,
+  FileDown,
 } from "lucide-react";
 
 type AuthUser = {
@@ -104,6 +106,13 @@ export default function SettingsPage() {
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
 
+  const [exportingAccountData, setExportingAccountData] = useState(false);
+  const [accountExportError, setAccountExportError] = useState("");
+  const [accountExportSuccess, setAccountExportSuccess] = useState("");
+  const exportRequestIdRef = useRef(0);
+  const exportAbortControllerRef = useRef<AbortController | null>(null);
+  const exportMountedRef = useRef(true);
+
   const { setTheme } = useTheme();
 
   const handleAuthenticationFailure = useCallback(() => {
@@ -155,6 +164,17 @@ export default function SettingsPage() {
   const accountDeleteEmailInputRef = useRef<HTMLInputElement>(null);
   const accountDeleteReturnFocusRef = useRef<HTMLElement | null>(null);
   const accountDeleteBusyRef = useRef(false);
+
+  useEffect(() => {
+    exportMountedRef.current = true;
+
+    return () => {
+      exportMountedRef.current = false;
+      exportRequestIdRef.current += 1;
+      exportAbortControllerRef.current?.abort();
+      exportAbortControllerRef.current = null;
+    };
+  }, []);
 
   const [adminMonitoring, setAdminMonitoring] =
     useState<AdminMonitoringOverview | null>(null);
@@ -907,6 +927,117 @@ export default function SettingsPage() {
     }
   };
 
+  const handleExportAccountData = async () => {
+    if (exportingAccountData) return;
+
+    const requestId = ++exportRequestIdRef.current;
+
+    exportAbortControllerRef.current?.abort();
+    const controller = new AbortController();
+    exportAbortControllerRef.current = controller;
+
+    setExportingAccountData(true);
+    setAccountExportError("");
+    setAccountExportSuccess("");
+
+    let downloadUrl: string | null = null;
+
+    try {
+      const response = await fetch(
+        `${API_URL}/api/auth/account/export`,
+        {
+          method: "GET",
+          credentials: "include",
+          headers: {
+            Accept: "application/json",
+          },
+          cache: "no-store",
+          signal: controller.signal,
+        }
+      );
+
+      if (
+        !exportMountedRef.current ||
+        requestId !== exportRequestIdRef.current ||
+        controller.signal.aborted
+      ) {
+        return;
+      }
+
+      if (response.status === 401) {
+        router.replace("/auth");
+        return;
+      }
+
+      if (!response.ok) {
+        const data = await response.json().catch(() => null);
+
+        throw new Error(
+          data?.message ||
+            "Unable to export account data. Please try again."
+        );
+      }
+
+      const blob = await response.blob();
+
+      if (
+        !exportMountedRef.current ||
+        requestId !== exportRequestIdRef.current ||
+        controller.signal.aborted
+      ) {
+        return;
+      }
+
+      const filename = getAccountExportFilename(
+        response.headers.get("Content-Disposition")
+      );
+
+      downloadUrl = URL.createObjectURL(blob);
+
+      const anchor = document.createElement("a");
+      anchor.href = downloadUrl;
+      anchor.download = filename;
+      anchor.rel = "noopener";
+      anchor.style.display = "none";
+      document.body.appendChild(anchor);
+      anchor.click();
+      anchor.remove();
+
+      setAccountExportSuccess(
+        `Account data export downloaded: ${filename}`
+      );
+    } catch (err) {
+      if (
+        controller.signal.aborted ||
+        !exportMountedRef.current ||
+        requestId !== exportRequestIdRef.current
+      ) {
+        return;
+      }
+
+      console.error("Export account data error:", err);
+
+      setAccountExportError(
+        err instanceof Error && err.name !== "TypeError" && err.message
+          ? err.message
+          : "Unable to export account data. Please try again."
+      );
+    } finally {
+      if (downloadUrl) {
+        const urlToRevoke = downloadUrl;
+        window.setTimeout(() => URL.revokeObjectURL(urlToRevoke), 1000);
+      }
+
+      if (exportRequestIdRef.current === requestId) {
+        exportAbortControllerRef.current = null;
+
+        if (exportMountedRef.current) {
+          setExportingAccountData(false);
+        }
+      }
+    }
+  };
+
   const isAdmin =
     String(user?.role || "").toLowerCase() === "admin";
 
@@ -1007,6 +1138,74 @@ export default function SettingsPage() {
                 value="Active"
               />
 
+            </div>
+          </SettingsCard>
+
+          {/* Account data export */}
+          <SettingsCard
+            icon={
+              <FileDown
+                className="h-5 w-5 text-foreground/70 dark:text-white/70"
+                aria-hidden="true"
+              />
+            }
+            title="Account Data Export"
+            description="Download a portable JSON copy of the data owned by your account."
+          >
+            <div className="space-y-4">
+              {accountExportError && (
+                <div
+                  role="alert"
+                  className="rounded-xl border border-red-400/20 bg-red-400/10 px-4 py-3 text-sm text-red-700 dark:text-red-300"
+                >
+                  {accountExportError}
+                </div>
+              )}
+
+              {accountExportSuccess && (
+                <div
+                  role="status"
+                  className="rounded-xl border border-emerald-400/20 bg-emerald-400/10 px-4 py-3 text-sm text-emerald-700 dark:text-emerald-300"
+                >
+                  {accountExportSuccess}
+                </div>
+              )}
+
+              <div className="flex flex-col gap-4 rounded-xl border border-border dark:border-white/10 bg-muted dark:bg-white/[0.025] p-4 sm:flex-row sm:items-center sm:justify-between">
+                <div>
+                  <p className="text-sm font-medium text-foreground dark:text-white">
+                    Download your data
+                  </p>
+                  <p className="mt-1 text-xs sm:text-sm text-foreground/60 dark:text-white/60">
+                    Includes your profile, settings, datasets, customers,
+                    products, orders, analytics results, and notifications.
+                    Passwords and password reset codes are never included.
+                  </p>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => void handleExportAccountData()}
+                  disabled={exportingAccountData}
+                  aria-busy={exportingAccountData}
+                  className="inline-flex shrink-0 items-center justify-center gap-2 rounded-lg border border-border dark:border-white/15 bg-muted dark:bg-white/5 px-4 py-2 text-sm font-medium text-foreground dark:text-white transition hover:bg-muted dark:hover:bg-white/10 disabled:cursor-not-allowed disabled:opacity-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-400"
+                >
+                  {exportingAccountData ? (
+                    <Loader2
+                      className="h-4 w-4 animate-spin"
+                      aria-hidden="true"
+                    />
+                  ) : (
+                    <FileDown
+                      className="h-4 w-4"
+                      aria-hidden="true"
+                    />
+                  )}
+                  {exportingAccountData
+                    ? "Exporting..."
+                    : "Export account data"}
+                </button>
+              </div>
             </div>
           </SettingsCard>
 

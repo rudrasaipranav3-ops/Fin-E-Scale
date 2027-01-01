@@ -16,6 +16,10 @@ import {
 } from "../lib/theme-cookie.js";
 import { getUserThemePreference } from "../services/settings.service.js";
 import { deleteUserAccount } from "../services/user-account.service.js";
+import {
+  buildAccountExport,
+  buildAccountExportFilename,
+} from "../services/account-export.service.js";
 
 /* =========================================================
    PASSWORD POLICY
@@ -1409,6 +1413,80 @@ export async function deleteOwnAccount(req, res) {
       success: false,
       authenticated: false,
       message: "Unable to delete account.",
+    });
+  }
+}
+
+/* =========================================================
+   EXPORT OWN ACCOUNT DATA
+
+   GET /api/auth/account/export
+
+   Returns a downloadable JSON snapshot scoped strictly
+   to the signed-in user. Password hashes and reset OTP
+   records are never selected or serialized.
+========================================================= */
+
+export async function exportOwnAccount(req, res) {
+  try {
+    const userId = req.user?.userId || req.user?.id;
+
+    if (!userId) {
+      return res.status(401).json({
+        success: false,
+        authenticated: false,
+        message: "Authentication required.",
+      });
+    }
+
+    const exportedAt = new Date();
+    const exportData = await buildAccountExport(prisma, userId, {
+      exportedAt,
+    });
+
+    if (!exportData) {
+      clearSessionCookies(res);
+
+      return res.status(401).json({
+        success: false,
+        authenticated: false,
+        message: "Authentication required.",
+      });
+    }
+
+    const filename = buildAccountExportFilename(exportedAt);
+
+    res.setHeader("Cache-Control", "no-store");
+    res.setHeader("Pragma", "no-cache");
+    res.setHeader(
+      "Content-Disposition",
+      `attachment; filename="${filename}"`
+    );
+    res.setHeader("Content-Type", "application/json; charset=utf-8");
+
+    logger.info(
+      {
+        action: "auth.account.exported",
+        userId,
+        requestId: req.id,
+      },
+      "User exported own account data"
+    );
+
+    return res.status(200).send(JSON.stringify(exportData, null, 2));
+  } catch (error) {
+    logger.error(
+      {
+        err: error,
+        requestId: req.id,
+      },
+      "Export account data error"
+    );
+
+    return res.status(500).json({
+      success: false,
+      authenticated: false,
+      message: "Unable to export account data.",
     });
   }
 }

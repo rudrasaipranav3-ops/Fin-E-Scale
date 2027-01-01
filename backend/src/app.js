@@ -166,6 +166,12 @@ const corsOptions = {
   methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
 
   allowedHeaders: ["Content-Type", "Authorization"],
+
+  /*
+   * Allow the browser download client to read the server-provided attachment
+   * filename for the account data export.
+   */
+  exposedHeaders: ["Content-Disposition"],
 };
 
 /*
@@ -496,6 +502,8 @@ app.get("/api", (req, res) => {
         logout: "POST /api/auth/logout",
 
         changePassword: "POST /api/auth/change-password",
+
+        exportAccountData: "GET /api/auth/account/export",
 
         deleteAccount: "DELETE /api/auth/account",
 

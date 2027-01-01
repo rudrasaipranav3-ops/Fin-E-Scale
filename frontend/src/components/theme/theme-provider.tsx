@@ -177,11 +177,19 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     }
 
     const mediaQuery = window.matchMedia("(prefers-color-scheme: dark)");
-    const handleChange = (event: MediaQueryListEvent) => {
-      const nextTheme = resolveThemePreference("system", event.matches);
+    const applySystemTheme = (prefersDark: boolean) => {
+      const nextTheme = resolveThemePreference("system", prefersDark);
 
       setThemeState(nextTheme);
       applyTheme(nextTheme);
+    };
+
+    // Reconcile with the current OS scheme in case it changed before hydration
+    // attached this listener.
+    applySystemTheme(mediaQuery.matches);
+
+    const handleChange = (event: MediaQueryListEvent) => {
+      applySystemTheme(event.matches);
     };
 
     mediaQuery.addEventListener("change", handleChange);

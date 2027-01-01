@@ -165,6 +165,41 @@ for (const theme of THEMES) {
 }
 
 for (const theme of THEMES) {
+  test(`standard user settings and account export pass axe — ${theme} theme`, async ({
+    page,
+  }) => {
+    test.setTimeout(60_000);
+    await setThemePreference(page, theme);
+    await login(page);
+    await setAccountThemePreference(page, theme);
+    await page.goto("/settings");
+
+    await expect(
+      page.getByRole("heading", { level: 1, name: "Settings", exact: true })
+    ).toBeVisible();
+    await expect(page.locator("html")).toHaveClass(
+      theme === "dark" ? /dark/ : /^(?!.*dark)/
+    );
+    await expect(
+      page.getByRole("heading", {
+        level: 2,
+        name: "Account Data Export",
+        exact: true,
+      })
+    ).toBeVisible();
+    await expect(
+      page.getByRole("button", {
+        name: "Export account data",
+        exact: true,
+      })
+    ).toBeVisible();
+
+    await waitForVisualStability(page);
+    await expectNoSeriousAccessibilityViolations(page);
+  });
+}
+
+for (const theme of THEMES) {
   test(`admin platform monitoring settings pass axe — ${theme} theme`, async ({
     page,
   }) => {
