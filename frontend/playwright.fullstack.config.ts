@@ -65,6 +65,14 @@ export default defineConfig({
         LOG_LEVEL: "warn",
         JWT_SECRET:
           process.env.JWT_SECRET || "fullstack-e2e-only-jwt-secret",
+        /*
+         * Every spec shares the loopback IP, so a full run can exceed the
+         * production API limit. Raise the test-server limits so the suite
+         * stays deterministic; production defaults are unchanged.
+         */
+        API_RATE_LIMIT: "10000",
+        AUTH_RATE_LIMIT: "10000",
+        LOGIN_RATE_LIMIT: "10000",
       },
       reuseExistingServer: !process.env.CI,
       timeout: 120_000,
