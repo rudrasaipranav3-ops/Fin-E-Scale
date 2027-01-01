@@ -51,9 +51,22 @@ Related documents:
 
 ---
 
-## 26C. Release Verification
+## 26C. Release Verification (2027-01-01)
 
-PENDING
+| Check | Result |
+| --- | --- |
+| Commit pushed to `main` | Done - final implementation commit `cd74c124f84ed46afa2e78d573a75cdce301df78` (`test: raise full-stack E2E rate limits`), following feature commit `0ee53152f3dc2e997ee372c788be2f90191254e2` (`feat: apply Phase 26 self-service account data export`). The final implementation commit is the verified production release; this evidence update lands in a follow-up docs-only commit that carries identical application code |
+| GitHub Actions CI (`frontend`, `backend`, `full-stack-e2e`, `lighthouse`, `ml`) | Success on `cd74c12` - run `53104376838` (CI #118), 5/5 jobs green (`Frontend typecheck, build, lint, test`, `Backend integration tests`, `Full-stack authenticated E2E`, `Lighthouse performance budgets`, `ML service tests`). The initial Phase 26 run (CI #114, `53103419953`) failed only the full-stack visual spec with `429` after the expanded 38-test suite crossed the production 600-request/15 min API limit from one loopback IP; `cd74c12` raises the Playwright-started backend's rate limits so the suite is deterministic |
+| CodeQL status | Success - run `53104376834` (CodeQL #107) on `cd74c12` (`Analyze (javascript-typescript)` and `Analyze (python)`), with 0 open CodeQL alerts |
+| Open CodeQL / Dependabot alerts and open PRs | 0 open CodeQL alerts. 4 open Dependabot alerts (#11-#14) for the known `glob@14.0.9` transitive path under `@sentry/bundler-plugins` (2 moderate GHSA-ph72-6qx5-m2gq, 2 low GHSA-w4g8-mp59-hhc3) with no non-breaking fix; below the high/critical CI audit gate and documented in `docs/security/dependency-triage.md`. The `minimatch` alerts #8/#9 and PRs #26/#27 are resolved/closed. Open PRs: deferred majors #17 (`motion` 12 -> 15), #18 (`typescript` 5.9 -> 7.1), #23 (`nodemailer` 10 -> 11), #25 (`prisma` 7 -> 8), plus grouped/minor PRs #22 (ML), #29 (backend), and #30 (frontend) |
+| Vercel production release | Frontend `X-Release` and `app-release` meta tag `cd74c124f84ed46afa2e78d573a75cdce301df78`; `/api/health` and `/api/ready` JSON `release` match |
+| Production static routes and CSP | `/`, `/auth`, `/explore`, `/dashboard`, and `/settings` return 200 with matching `X-Release` and `app-release` meta; CSP keeps static-build-compatible `script-src 'self' 'unsafe-inline'` with no `'unsafe-eval'`; rendered HTML still includes the allowlisted `theme_preference` pre-paint bootstrap and `prefers-color-scheme` resolution |
+| Production `/api/health` and `/api/ready` | `/api/health` 200 (`status=OK`, PostgreSQL connected, release matches); `/api/ready` 200 (`status=READY`, database + ML service true, release matches) |
+| Production unauthenticated export protection and CORS | `GET /api/auth/account/export` returns `401` with `success: false`, `authenticated: false`, and `"Authentication required."`; the response exposes `Access-Control-Expose-Headers: Content-Disposition`, and an `OPTIONS` preflight from `https://fin-e-scale.vercel.app` returns `204` with `Access-Control-Allow-Origin` and `Access-Control-Expose-Headers: Content-Disposition` |
+| Production smoke test | Local `node scripts/ops/smoke-test.mjs --base-url https://fin-e-scale.vercel.app` passed 6/6 public checks with 1 optional authenticated check skipped (no local smoke credentials), release `cd74c12`; manual `Production smoke test` workflow #53 (`53104980001`) success on `cd74c12` with 10/10 checks passed including authenticated login, `/api/auth/me`, dashboard summary, and logout |
+| Production manual uptime workflow | Success - run `53104982136` (Uptime monitoring #102) on `cd74c12` |
+| Scheduled workflow recheck | Latest observed scheduled uptime success #97 on `cc2a0ce` (observed before this release deployment) |
+| Working tree clean except untouched `recommendation-log.json` | Confirmed before the evidence commit; `recommendation-log.json` remains untracked and untouched (0 bytes) |
 
 ---
 
@@ -93,18 +106,20 @@ Vercel:
 GitHub:
 
 1. No new repository secret or variable is needed for Phase 26. Current
-   repository configuration (2026-12-31): secrets `BACKUP_ENCRYPTION_KEY`,
-   `PROD_DATABASE_URL`, `SMOKE_EMAIL`, `SMOKE_PASSWORD`; variable
-   `UPTIME_BASE_URL=https://fin-e-scale.vercel.app`. `UPTIME_ML_URL` stays
-   unset because the ML service is an internal binding.
+   repository configuration (observed 2027-01-01): secrets
+   `BACKUP_ENCRYPTION_KEY`, `PROD_DATABASE_URL`, `SMOKE_EMAIL`,
+   `SMOKE_PASSWORD`; variable `UPTIME_BASE_URL=https://fin-e-scale.vercel.app`.
+   `UPTIME_ML_URL` stays unset because the ML service is an internal binding.
 2. Open **Actions** and confirm the push to `main` runs `CI` to 5/5 green
    (`Frontend typecheck, build, lint, test`, `Backend integration tests`,
    `Full-stack authenticated E2E`, `Lighthouse performance budgets`, `ML
    service tests`) and `CodeQL` succeeds.
 3. Open **Security -> Code scanning** and confirm 0 open CodeQL alerts. Check
-   **Security -> Dependabot alerts** as well: the Phase 26 lockfile refresh
-   resolves the two moderate `minimatch` alerts (GHSA-p9q2-3w37-w9wr) tracked by
-   PRs #26/#27; those PRs are superseded by the lockfile update.
+   **Security -> Dependabot alerts** as well: the four remaining open alerts
+   (#11-#14) are the moderate/low transitive `glob` advisories under
+   `@sentry/bundler-plugins` with no non-breaking fix, documented in
+   `docs/security/dependency-triage.md`. The `minimatch` alerts #8/#9 and
+   PRs #26/#27 were resolved when the Phase 26 lockfile update landed.
 4. After the deployment is verified, run **Actions -> Production smoke test ->
    Run workflow** on `main`, then **Actions -> Uptime monitoring -> Run
    workflow**, and confirm both succeed. No credentials need to be copied into
@@ -247,12 +262,13 @@ Local/other:
   job/streaming download; there is no import/restore flow or UI preview/filter,
   and exported JSON contains customer PII and account data, so users should
   store downloaded files securely.
-- Dependency follow-ups: moderate `glob` advisories under
-  `@sentry/bundler-plugins` have no non-breaking fix yet (`docs/security/dependency-triage.md`);
-  open Dependabot PRs are tracked separately. Deferred major PRs remain #17
-  (`motion` 12 -> 15) and #18 (`typescript` 5.9 -> 7.1, currently failing CI
-  checks); other open Dependabot PRs observed on 2026-12-31 are #21 (backend
-  Sentry, superseded by the Phase 26 lockfile refresh), #22 (ML minor/patch
-  group), #23 (`nodemailer` 10 -> 11 major), #24 (frontend minor/patch group,
-  overlaps the Phase 26 lockfile refresh), #25 (`prisma` 7 -> 8 major), and
-  #26/#27 (`minimatch`, superseded by the Phase 26 lockfile refresh).
+- Dependency follow-ups: moderate and low `glob` advisories under
+  `@sentry/bundler-plugins` have no non-breaking fix yet
+  (`docs/security/dependency-triage.md`); Dependabot tracks them as four open
+  alerts (#11-#14) across the backend and frontend manifests. Open Dependabot
+  PRs observed on 2027-01-01: deferred majors #17 (`motion` 12 -> 15), #18
+  (`typescript` 5.9 -> 7.1, currently failing CI checks), #23 (`nodemailer`
+  10 -> 11), and #25 (`prisma` 7 -> 8), plus grouped/minor PRs #22 (ML),
+  #29 (backend), and #30 (frontend). PRs #21 (backend Sentry), #26, and #27
+  (`minimatch`) were superseded by the Phase 26 lockfile refresh and are no
+  longer open.
