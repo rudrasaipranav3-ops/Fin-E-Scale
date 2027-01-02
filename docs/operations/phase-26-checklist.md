@@ -161,6 +161,18 @@ Local/other:
 2. Confirm the old credential no longer authenticates, and review GitHub audit
    logs/secret-scanning alerts for unexpected access.
 
+Completion evidence (2027-01-02): created separate named Prisma Postgres
+connections `fin-e-scale-app` (pooled runtime URL) and `fin-e-scale-backup`
+(direct URL for `pg_dump`), updated Vercel `DATABASE_URL`/`POSTGRES_URL`/
+`PRISMA_DATABASE_URL`, the GitHub Actions `PROD_DATABASE_URL` secret, and the
+untracked local root `.env`, then revoked the exposed `Prisma Postgres API Key`
+connection and confirmed its authentication is rejected. Production was
+redeployed and `/api/health`, `/api/ready`, and the public smoke test passed on
+release `d4ecdb0`. Manual encrypted backup workflow run `#17` (`53249136690`)
+succeeded with the rotated backup credential. The replacement credential is
+not yet copied into an operator password manager because no vault is accessible
+from this environment.
+
 ### 3. Sentry error tracking and source maps (deferred, provider-gated)
 
 1. Create or select two Sentry projects (Next.js frontend and Node.js backend)
@@ -185,6 +197,19 @@ Local/other:
 5. No GitHub secret is needed unless source-map upload is later moved from
    Vercel builds into CI.
 
+Completion status (2027-01-02): created the Sentry organization
+`rudra-sai-pranav` and one shared project `fin-e-scale` (Vercel Services shares
+project environment variables across services, so both frontend and backend
+send events there; backend events are tagged `component: api`). Added
+`SENTRY_DSN`, `NEXT_PUBLIC_SENTRY_DSN`, `SENTRY_ENVIRONMENT=production`, and
+`NEXT_PUBLIC_SENTRY_ENVIRONMENT=production` to Vercel Production and redeployed.
+Controlled backend and headless-browser verification errors arrived in Sentry
+with release `d4ecdb0af9ba0ecf52d487c2fbf0a7dcc663d8bb`, environment
+`production`, and no cookies, headers, request bodies, or user identifiers; the
+production CSP `connect-src` includes the Sentry ingestion origin. Source-map
+upload remains pending a durable Sentry org auth token (`SENTRY_ORG`,
+`SENTRY_PROJECT`, and `SENTRY_AUTH_TOKEN` stay unset together until then).
+
 ### 4. Uptime failure webhook (deferred, provider-gated)
 
 1. Create an incoming webhook in Slack or Discord (or any HTTPS JSON endpoint).
@@ -198,6 +223,13 @@ Local/other:
    `base_url` input (for example `https://fin-e-scale.invalid`) against a test
    channel, or by using a temporary test webhook, and confirm the failure
    notification arrives and contains no secrets.
+
+Completion status (2027-01-02): `UPTIME_ML_URL` remains intentionally unset
+because the ML service is an internal Vercel service binding already probed by
+`/api/ready`. `ALERT_WEBHOOK_URL` remains unset because no Slack, Discord, or
+generic HTTPS endpoint was provided; no test notification was sent. GitHub
+Actions failure emails remain the active notification channel until a webhook
+URL is supplied.
 
 ### 5. Prisma Postgres backup/PITR and object storage (deferred)
 
@@ -218,13 +250,15 @@ Local/other:
 
 ## 26E. Deferred / Follow-ups Carried Forward
 
-- **Urgent (from Phase 8):** rotate the production Prisma Postgres credentials
-  exposed in git history and update Vercel, local, and backup secrets using
-  section 26D.2 (`docs/security/secret-management.md`).
-- Phase 8 external items remain credential/provider-gated: Sentry DSN,
-  source-map and controlled-error verification, `ALERT_WEBHOOK_URL`, Prisma
-  Postgres backup/PITR verification, and the long-term object-storage backup
-  adapter (section 26D.3-26D.5).
+- **Completed (2027-01-02, from Phase 8):** production Prisma Postgres
+  credentials exposed in git history were rotated using section 26D.2; the old
+  connection was revoked and Vercel, local `.env`, and backup secrets were
+  updated and verified.
+- Phase 8 external items still provider-gated: durable Sentry org auth token
+  and browser source-map upload verification, `ALERT_WEBHOOK_URL` delivery,
+  operator password-manager copy of the rotated database credential, Prisma
+  Postgres PITR restore drill, and the long-term object-storage backup adapter
+  (section 26D.3-26D.5).
 - Phase 9 future enhancements: database-level role constraint/enum, audit-log
   UI (requires a new `AuditLog` table/migration), account suspension
   (`User` suspension field/migration), soft-delete/recovery window for account

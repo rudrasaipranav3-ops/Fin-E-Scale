@@ -53,8 +53,12 @@ signal codes, aggregate schema, and preference mapping.
 
 Sentry is **optional and environment-gated**. When no DSN is configured the
 application makes no Sentry network calls, and the browser SDK is not loaded
-into the client bundle. Configure it separately for the frontend and backend
-Sentry projects.
+into the client bundle. Because the Vercel Services project shares environment
+variables across its frontend, backend, and ML services, production uses one
+Sentry project (`fin-e-scale` under organization `rudra-sai-pranav`) for both
+services. Backend events carry `component: api` tags and browser/server events
+come from the Next.js SDK; separate projects would require service-specific
+variable names in application code.
 
 ### Backend (`backend/`)
 
@@ -184,11 +188,17 @@ Vercel supplies `VERCEL_GIT_COMMIT_SHA` automatically. CI builds pass
 7. Configure source map upload as described below and redeploy the frontend
    build.
 
-Current status (2026-12-17): Sentry DSNs, org/project, and auth token are not
-yet configured in Vercel because no Sentry account/credentials are available in
-this environment. The application and source-map upload wiring are in place and
-remain inert until those variables are set; a controlled error verification
-against Sentry is pending account access.
+Current status (2027-01-02): Sentry project `fin-e-scale` exists under
+organization `rudra-sai-pranav`. Vercel Production has `SENTRY_DSN`,
+`NEXT_PUBLIC_SENTRY_DSN`, `SENTRY_ENVIRONMENT=production`, and
+`NEXT_PUBLIC_SENTRY_ENVIRONMENT=production` configured. Controlled backend and
+browser verification errors on release `d4ecdb0af9ba0ecf52d487c2fbf0a7dcc663d8bb`
+arrived in Sentry with `environment: production`, matching `release`, and no
+cookies, headers, request bodies, or user identifiers; the production CSP also
+allows the Sentry ingestion origin in `connect-src`. Source-map upload
+variables (`SENTRY_ORG`, `SENTRY_PROJECT`, `SENTRY_AUTH_TOKEN`) remain unset
+until a durable org auth token is created, so builds currently emit no browser
+source maps and skip upload.
 
 ### Source Maps and Readable Stack Traces
 
@@ -323,10 +333,12 @@ the optional webhook alert step:
    failed run URL, and release SHA to the webhook. Without
    `ALERT_WEBHOOK_URL` the step logs a skip message and makes no network call.
 
-Current status (2026-12-17): `UPTIME_BASE_URL` is set to
-`https://fin-e-scale.vercel.app`; `ALERT_WEBHOOK_URL` is not configured yet
-because no Slack/Discord/generic webhook endpoint is available. Add the secret
-and optionally `ALERT_WEBHOOK_FORMAT` when a channel webhook exists.
+Current status (2027-01-02): `UPTIME_BASE_URL` is set to
+`https://fin-e-scale.vercel.app`; `UPTIME_ML_URL` stays unset by design
+because the ML service is an internal Vercel service binding already checked
+through `/api/ready`. `ALERT_WEBHOOK_URL` is still unset because no
+Slack/Discord/generic webhook endpoint has been provided; add the secret and
+optionally `ALERT_WEBHOOK_FORMAT` when a channel webhook exists.
 
 Webhook payloads:
 

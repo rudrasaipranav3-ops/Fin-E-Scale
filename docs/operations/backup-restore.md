@@ -67,9 +67,19 @@ the commands below; always restore to a new instance/branch first.
   backup schedule and retention window, and run a provider PITR test to a new
   instance/branch, once console access is available.
 - Automated encrypted backups are uploaded as GitHub Actions artifacts with
-  30-day retention (verified by production run `49997055650`); long-term
-  object-storage retention is still a follow-up item. The drill dump containing
-  production data was deleted after validation.
+  30-day retention (verified by production runs `49997055650` and `#17` /
+  `53249136690`); long-term object-storage retention is still a follow-up item.
+  The drill dump containing production data was deleted after validation.
+- Credential rotation evidence (2027-01-02): the exposed `Prisma Postgres API
+  Key` connection was revoked and rejected. Production and the backup workflow
+  now use separate named connections (`fin-e-scale-app` pooled for runtime,
+  `fin-e-scale-backup` direct for `pg_dump`). Manual `Production backup` run
+  `#17` succeeded against the rotated credential and uploaded its encrypted
+  artifact and manifest.
+- Point-in-time recovery is available on the current plan; the Prisma CLI
+  reported a rolling recovery window spanning at least the preceding backup
+  day. A provider restore into a throwaway database has not yet been performed
+  from this environment.
 
 ---
 

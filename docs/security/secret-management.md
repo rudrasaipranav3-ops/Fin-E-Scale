@@ -48,17 +48,33 @@ required; removing the file from the current tree is not sufficient.**
 
 Immediate rotation checklist:
 
-- [ ] Rotate the Prisma Postgres password/user used by production (Prisma
+- [x] Rotate the Prisma Postgres password/user used by production (Prisma
       Console or provider API). Do not reuse the old password anywhere.
-- [ ] Update the backend Vercel service environment variables that carry the
+      Completed 2027-01-02: created per-consumer connections `fin-e-scale-app`
+      (pooled runtime URL) and `fin-e-scale-backup` (direct backup URL), then
+      revoked the exposed `Prisma Postgres API Key` connection.
+- [x] Update the backend Vercel service environment variables that carry the
       production connection string (`DATABASE_URL`, `POSTGRES_URL`,
-      `PRISMA_DATABASE_URL` as applicable).
-- [ ] Update the operator's local root `.env` (untracked) and any password
-      manager entries.
-- [ ] Redeploy the backend and verify `GET /api/health`, `GET /api/ready`, and
+      `PRISMA_DATABASE_URL` as applicable). All three now hold the new pooled
+      app connection in Production.
+- [x] Update the operator's local root `.env` (untracked) with the new
+      connection URL.
+- [ ] Store the replacement credential in the operator's password manager/vault
+      (no vault is accessible from this build environment).
+- [x] Redeploy the backend and verify `GET /api/health`, `GET /api/ready`, and
       `node scripts/ops/smoke-test.mjs --base-url https://fin-e-scale.vercel.app`.
-- [ ] Confirm the old credential no longer authenticates.
+      Verified on 2027-01-02 on release `d4ecdb0`; `/api/health` reported
+      `databaseStatus: "connected"`, `/api/ready` reported `READY`, and the
+      production smoke test passed 6/6 public checks (authenticated workflow
+      10/10 verified separately in GitHub Actions).
+- [x] Confirm the old credential no longer authenticates. The revoked
+      connection is rejected by Prisma Postgres with an invalid-credentials
+      error.
 - [ ] Review GitHub audit logs/secret-scanning alerts for unexpected access.
+- [x] Update the GitHub Actions `PROD_DATABASE_URL` secret to the new direct
+      backup connection and verify the encrypted backup workflow. Manual run
+      `#17` (`53249136690`) succeeded on 2027-01-02 and uploaded the encrypted
+      artifact and manifest.
 - [x] Decide on git-history purge: **deferred** (2026-12-19). The repository is
       public and clones, forks, and caches may retain the old `.env`, so history
       rewriting is not a substitute for rotation. Revisit only after rotation
